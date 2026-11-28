@@ -2,8 +2,11 @@
 # 2026-11-28
 
 from PySide import QtGui, QtCore
-import FreeCADGui, FreeCAD, Draft
+import FreeCADGui, FreeCAD, Draft, Part
+import importlib
+import math
 import os
+import sys
 
 # --- Multilang support -------------------------------------------------------
 
@@ -45,7 +48,9 @@ TRANSLATIONS = {
         # Messages de sélection
         "invalid_selection_title": "Sélection invalide",
         "invalid_selection_msg": "Sélectionnez une FACE appartenant à un Body PartDesign.",
-        "non_planar_msg": "La face sélectionnée n'est pas plane.",
+        "non_planar_msg": "La face sélectionnée doit être plane, cylindrique ou conique.",
+        "need_operation_msg": "Sur une face courbe, cochez Pad ou Cavité.",
+        "wrap_error_msg": "Impossible d'enrouler le texte :",
 
         # Fenêtre principale
         "window_title": "Réglages du texte",
@@ -64,6 +69,43 @@ TRANSLATIONS = {
         "cavity_checkbox": "Cavité",
         "cavity_label": "Cavité :",
         "live_preview": "Voir en temps réel",
+        "parametric_checkbox": "Texte attaché à la face (suit les modifications de la pièce)",
+        "parametric_tooltip": "Décoché : le texte est figé. Il est calculé une fois, puis ne bouge plus. "
+                              "Le fichier fonctionne sur n'importe quel ordinateur.\n"
+                              "Coché : le texte reste attaché à la face et suit la pièce, "
+                              "mais le fichier dépend de cette macro.",
+        "parametric_warn_title": "Attention : texte attaché à la face",
+        "parametric_warn_text":
+            "<b>Texte attaché (case cochée)</b><br>"
+            "Le texte reste lié à la face choisie. Si vous modifiez la pièce (rayon, hauteur, "
+            "position…), il se recalcule et suit la surface. Vous pouvez aussi modifier plus tard "
+            "son contenu, sa profondeur ou sa position dans les propriétés.<br>"
+            "Pour cela, la macro dépose le fichier <i>{file}</i> dans le dossier "
+            "<i>{folder}</i>.<br><br>"
+            "<b>Texte figé (case décochée, recommandé)</b><br>"
+            "Le texte est calculé une seule fois, au moment où vous validez. Il n'est plus lié à "
+            "la face : si vous modifiez la pièce ensuite, le texte reste où il était. Il peut "
+            "alors flotter au-dessus de la surface ou s'y enfoncer. Pour l'adapter, il faut le "
+            "supprimer et relancer la macro. En contrepartie, le fichier fonctionne sur "
+            "n'importe quel ordinateur.<br><br>"
+            "<b>Le risque du texte attaché</b><br>"
+            "Le recalcul du texte attaché dépend du code de cette macro. Sur un ordinateur où "
+            "la macro n'a jamais été lancée :<br>"
+            "&nbsp;&nbsp;• le texte ne sera PAS recalculé ;<br>"
+            "&nbsp;&nbsp;• toute modification faite AVANT le texte (rayon, hauteur…) sera PERDUE "
+            "dans la pièce finale, SANS AUCUN message d'erreur ;<br>"
+            "&nbsp;&nbsp;• les fonctions placées APRÈS le texte seront calculées sur une pièce "
+            "périmée ;<br>"
+            "&nbsp;&nbsp;• la pièce semblera correcte, mais elle sera fausse.<br><br>"
+            "N'attachez le texte que si vous ne partagez pas ce fichier, ou si chaque personne "
+            "qui le reçoit lance la macro une fois avant de modifier la pièce (l'ouvrir puis "
+            "la fermer suffit).",
+        "parametric_warn_question": "Attacher quand même le texte à la face ?",
+        "parametric_warn_yes": "J'ai compris, attacher le texte",
+        "parametric_warn_no": "Non, garder le texte figé",
+        "repaired_title": "Textes attachés réactivés",
+        "repaired_msg": "{} texte(s) attaché(s) ont été réactivés. Ils suivent de nouveau les "
+                        "modifications de la pièce, sur cet ordinateur et aux prochaines ouvertures.",
 
         # Boutons
         "btn_apply": "Appliquer",
@@ -90,7 +132,9 @@ TRANSLATIONS = {
         # Selection messages
         "invalid_selection_title": "Invalid selection",
         "invalid_selection_msg": "Select a FACE belonging to a PartDesign Body.",
-        "non_planar_msg": "The selected face is not planar.",
+        "non_planar_msg": "The selected face must be planar, cylindrical or conical.",
+        "need_operation_msg": "On a curved face, check Pad or Pocket.",
+        "wrap_error_msg": "Unable to wrap the text:",
 
         # Main window
         "window_title": "Text settings",
@@ -109,6 +153,42 @@ TRANSLATIONS = {
         "cavity_checkbox": "Pocket",
         "cavity_label": "Pocket:",
         "live_preview": "Live preview",
+        "parametric_checkbox": "Text attached to the face (follows changes to the part)",
+        "parametric_tooltip": "Unchecked: the text is frozen. It is computed once, then never moves. "
+                              "The file works on any computer.\n"
+                              "Checked: the text stays attached to the face and follows the part, "
+                              "but the file depends on this macro.",
+        "parametric_warn_title": "Warning: text attached to the face",
+        "parametric_warn_text":
+            "<b>Attached text (box checked)</b><br>"
+            "The text stays linked to the chosen face. If you modify the part (radius, height, "
+            "position…), it is recomputed and follows the surface. You can also change its "
+            "content, depth or position later in the properties.<br>"
+            "To do so, the macro places the file <i>{file}</i> in the folder "
+            "<i>{folder}</i>.<br><br>"
+            "<b>Frozen text (box unchecked, recommended)</b><br>"
+            "The text is computed only once, when you click OK. It is no longer linked to the "
+            "face: if you modify the part afterwards, the text stays where it was. It may then "
+            "float above the surface or sink into it. To adapt it, delete it and run the macro "
+            "again. In return, the file works on any computer.<br><br>"
+            "<b>The risk of attached text</b><br>"
+            "Recomputing attached text depends on the code of this macro. On a computer where "
+            "the macro has never been run:<br>"
+            "&nbsp;&nbsp;• the text will NOT be recomputed;<br>"
+            "&nbsp;&nbsp;• any change made BEFORE the text (radius, height…) will be LOST "
+            "in the final part, WITHOUT ANY error message;<br>"
+            "&nbsp;&nbsp;• features placed AFTER the text will be computed on an outdated "
+            "part;<br>"
+            "&nbsp;&nbsp;• the part will look right, but it will be wrong.<br><br>"
+            "Only attach the text if you do not share this file, or if everyone who receives "
+            "it runs the macro once before modifying the part (opening and closing it is "
+            "enough).",
+        "parametric_warn_question": "Attach the text to the face anyway?",
+        "parametric_warn_yes": "I understand, attach the text",
+        "parametric_warn_no": "No, keep frozen text",
+        "repaired_title": "Attached texts reactivated",
+        "repaired_msg": "{} attached text(s) have been reactivated. They follow changes to the "
+                        "part again, on this computer and the next time the file is opened.",
 
         # Buttons
         "btn_apply": "Apply",
@@ -137,6 +217,46 @@ macro_fullpath = __file__
 macro_path = os.path.dirname(macro_fullpath)
 macro_name = os.path.splitext(os.path.basename(macro_fullpath))[0]
 ini_path = os.path.join(macro_path, macro_name + ".ini")
+
+
+# --- Copie de la macro en module importable (texte paramétrique seulement) ---
+# Un texte enroulé paramétrique est une fonction PartDesign en Python. À la
+# réouverture d'un fichier, FreeCAD ne charge son code que s'il vient de
+# FreeCAD ou d'un addon installé. Dans ce cas seulement, la macro se recopie
+# dans <profil>/Mod/TextSurface sous le nom TextSurfaceWrap.py, et la fonction
+# est créée depuis cette copie. Le texte figé (par défaut) n'a besoin de rien.
+WRAP_MODULE = "TextSurfaceWrap"
+
+
+def wrapModuleDir():
+    return os.path.normpath(os.path.join(FreeCAD.getUserAppDataDir(), "Mod", "TextSurface"))
+
+
+def loadWrapModule():
+    """Installe et importe la copie de la macro ; None en cas d'échec."""
+    src = os.path.realpath(macro_fullpath)
+    dst_dir = wrapModuleDir()
+    dst = os.path.join(dst_dir, WRAP_MODULE + ".py")
+    try:
+        with open(src, "rb") as f:
+            data = f.read()
+        old = None
+        if os.path.exists(dst):
+            with open(dst, "rb") as f:
+                old = f.read()
+        if old != data:
+            os.makedirs(dst_dir, exist_ok=True)
+            with open(dst, "wb") as f:
+                f.write(data)
+            FreeCAD.Console.PrintMessage("TextSurface : module installé dans {}\n".format(dst_dir))
+        if dst_dir not in sys.path:
+            sys.path.insert(0, dst_dir)
+        module = importlib.import_module(WRAP_MODULE)
+        return importlib.reload(module)  # prend en compte une version mise à jour
+    except Exception as e:
+        FreeCAD.Console.PrintWarning(
+            "TextSurface : module non installé ({}). Le texte sera figé.\n".format(e))
+        return None
 
 # Léger décollement du texte pendant l'édition, pour qu'il ne soit pas
 # masqué par la face (z-fighting). Il n'est pas conservé à la validation.
@@ -245,6 +365,388 @@ def getViewUp(body):
         return None
 
 
+# =============================================================================
+# Texte enroulé sur un cylindre ou un cône (fonction PartDesign paramétrique)
+# =============================================================================
+#
+# Principe : un cylindre et un cône se déroulent à plat sans déformation.
+# Le texte plat est posé sur ce déroulé, puis chaque point est reporté sur la
+# surface. Les lettres gardent leur taille ; sur un cône, seul subsiste le
+# léger « éventail » imposé par la géométrie (comme sur un gobelet).
+#
+# Construction du volume : contours des lettres tracés dans l'espace (u, v) de
+# la surface, faces sur la surface, puis épaisseur le long de la normale.
+# Méthode voisine de « Sketch on surface » de l'atelier Curves (Chris_G).
+
+V = FreeCAD.Vector
+
+UP_AXES = ["+U", "-U", "+V", "-V"]
+
+# Recouvrement avec la pièce, pour des booléens nets (mm)
+OVERLAP = 0.05
+
+
+# -----------------------------------------------------------------------------
+# Déroulé de la surface
+# -----------------------------------------------------------------------------
+
+def isWrappable(face):
+    return isinstance(face.Surface, (Part.Cylinder, Part.Cone))
+
+
+class Development:
+    """Correspondance isométrique entre les paramètres (u, v) de la surface et
+    le plan déroulé (X, Y).
+
+    Cylindre : P(u,v) = O + R(cos u X + sin u Y) + v Z
+               déroulé (R u, v)
+    Cône     : P(u,v) = O + (R + v sin a)(cos u X + sin u Y) + v cos a Z
+               déroulé polaire : rayon rho = v + R/sin a (distance au sommet),
+               angle psi = u sin a
+    """
+
+    def __init__(self, surface):
+        self.surface = surface
+        self.R = surface.Radius
+        if isinstance(surface, Part.Cylinder):
+            self.kind = "cylinder"
+        elif isinstance(surface, Part.Cone):
+            self.kind = "cone"
+            self.s = math.sin(surface.SemiAngle)
+            if abs(self.s) < 1e-9:
+                self.kind = "cylinder"
+        else:
+            raise ValueError("Surface non développable : " + surface.__class__.__name__)
+
+    def dev(self, u, v):
+        if self.kind == "cylinder":
+            return (self.R * u, v)
+        rho = v + self.R / self.s
+        psi = u * self.s
+        return (rho * math.cos(psi), rho * math.sin(psi))
+
+    def inv(self, X, Y, psi_ref):
+        if self.kind == "cylinder":
+            return (X / self.R, Y)
+        rho = math.hypot(X, Y)
+        if self.s < 0:  # le rayon polaire a le signe de sin a sur la surface
+            rho = -rho
+        psi = math.atan2(Y / rho, X / rho)
+        # Reste continu autour du point d'ancrage (texte à cheval sur la couture)
+        while psi - psi_ref > math.pi:
+            psi -= 2 * math.pi
+        while psi - psi_ref < -math.pi:
+            psi += 2 * math.pi
+        return (psi / self.s, rho - self.R / self.s)
+
+    def psi(self, u):
+        return u * self.s if self.kind == "cone" else 0.0
+
+    def jacobian(self, u, v):
+        """Vecteurs unitaires du déroulé correspondant à +u et +v."""
+        if self.kind == "cylinder":
+            return (1.0, 0.0), (0.0, 1.0)
+        psi = u * self.s
+        rho = v + self.R / self.s
+        su = 1.0 if rho * self.s > 0 else -1.0
+        return (-math.sin(psi) * su, math.cos(psi) * su), (math.cos(psi), math.sin(psi))
+
+
+def surfaceTangents(surface, u, v):
+    h = 1e-6
+    p = surface.value(u, v)
+    tu = surface.value(u + h, v) - p
+    tv = surface.value(u, v + h) - p
+    tu.normalize()
+    tv.normalize()
+    return tu, tv
+
+
+def outwardSign(face, u, v):
+    """+1 si la normale de la surface sort de la matière, -1 sinon (alésage)."""
+    nf = face.normalAt(u, v)
+    ns = face.Surface.normal(u, v)
+    return 1.0 if nf.dot(ns) >= 0 else -1.0
+
+
+def chooseUpAxis(face, u, v, view_up=None):
+    """Choisit le « haut » du texte parmi ±U (autour) et ±V (le long) au point
+    d'ancrage : le plus proche du haut de l'écran, sinon de +Z, sinon de +Y."""
+    surface = face.Surface
+    tu, tv = surfaceTangents(surface, u, v)
+    n = face.normalAt(u, v)
+    candidates = {"+U": tu, "-U": tu * -1, "+V": tv, "-V": tv * -1}
+    # Petit bonus : à égalité, le texte court le long de l'axe (haut = autour)
+    bonus = {"+U": 0.01, "-U": 0.01, "+V": 0.0, "-V": 0.0}
+
+    for ref in (view_up, V(0, 0, 1), V(0, 1, 0)):
+        if ref is None:
+            continue
+        r = ref - n * ref.dot(n)
+        if r.Length < 1e-3:
+            continue
+        r.normalize()
+        return max(UP_AXES, key=lambda k: candidates[k].dot(r) + bonus[k])
+    return "+V"
+
+
+# -----------------------------------------------------------------------------
+# Construction du volume du texte
+# -----------------------------------------------------------------------------
+
+def _signedArea(pts):
+    a = 0.0
+    for i in range(len(pts)):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % len(pts)]
+        a += x1 * y2 - x2 * y1
+    return a / 2.0
+
+
+def _edgeSamples(edge):
+    n = max(12, int(edge.Length / 0.25) + 1)
+    return edge.discretize(Number=n)
+
+
+def _dist(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def _chainLoop(wire):
+    """Points (x, y) de chaque arête d'une boucle, parcourues bout à bout, avec
+    des extrémités communes rigoureusement identiques."""
+    chain = [[(p.x, p.y) for p in _edgeSamples(e)] for e in wire.OrderedEdges]
+    if len(chain) > 1:
+        a, b = chain[0], chain[1]
+        if min(_dist(a[0], b[0]), _dist(a[0], b[-1])) < min(_dist(a[-1], b[0]), _dist(a[-1], b[-1])):
+            a.reverse()
+        for i in range(1, len(chain)):
+            if _dist(chain[i][-1], chain[i - 1][-1]) < _dist(chain[i][0], chain[i - 1][-1]):
+                chain[i].reverse()
+    for i in range(len(chain)):
+        chain[i][-1] = chain[(i + 1) % len(chain)][0]
+    return chain
+
+
+def _mapLoops(text_shape, to_uv):
+    """Pour chaque lettre (face du texte) : liste de boucles, la première est le
+    contour extérieur ; chaque boucle est une liste d'arêtes, chaque arête une
+    liste de points (u, v)."""
+    glyphs = []
+    for f in text_shape.Faces:
+        wires = [f.OuterWire] + [w for w in f.Wires if not w.isSame(f.OuterWire)]
+        loops = []
+        for w in wires:
+            loops.append([[to_uv(x, y) for (x, y) in pts] for pts in _chainLoop(w)])
+        glyphs.append(loops)
+    return glyphs
+
+
+def _loopOrient(edges, ccw):
+    poly = [p for e in edges for p in e[:-1]]
+    if (_signedArea(poly) > 0) != ccw:
+        edges = [list(reversed(e)) for e in reversed(edges)]
+    return edges
+
+
+def _wireOnSurface(edges, surface):
+    out = []
+    for pts in edges:
+        c2d = Part.Geom2d.BSplineCurve2d()
+        c2d.interpolate([FreeCAD.Base.Vector2d(u, v) for (u, v) in pts])
+        out.append(c2d.toShape(surface, c2d.FirstParameter, c2d.LastParameter))
+    w = Part.Wire(out)
+    w.fixTolerance(1e-6)
+    return w
+
+
+def _orientedLoops(loops):
+    """Contour extérieur dans le sens direct (u, v), trous dans l'autre sens."""
+    return [_loopOrient(l, i == 0) for i, l in enumerate(loops)]
+
+
+def _faceOnSurface(wires, surface):
+    f = Part.Face(surface, wires[0])
+    f.validate()
+    if len(wires) > 1:
+        f.cutHoles(wires[1:])
+        f.validate()
+    return f
+
+
+def _offsetSurface(surface, d):
+    return surface if abs(d) < 1e-12 else Part.OffsetSurface(surface, d)
+
+
+def _ruledSolid(loops, s0, s1):
+    """Solide entre la lettre posée sur s0 et sur s1 (parois réglées)."""
+    loops = _orientedLoops(loops)
+    w0 = [_wireOnSurface(l, s0) for l in loops]
+    w1 = [_wireOnSurface(l, s1) for l in loops]
+    faces = [_faceOnSurface(w0, s0), _faceOnSurface(w1, s1)]
+    for a, b in zip(w0, w1):
+        for e0, e1 in zip(a.Edges, b.Edges):
+            faces.append(Part.makeRuledSurface(e0, e1))
+    shell = Part.Shell(faces)
+    shell.sewShape()
+    solid = Part.Solid(shell)
+    solid.fixTolerance(1e-5)
+    if solid.Volume < 0:
+        solid.reverse()
+    if not solid.isValid():
+        solid.fix(1e-5, 1e-5, 1e-4)
+    return solid
+
+
+def wrappedTextSolid(face, text_shape, anchor_u, anchor_v, up_axis="+V",
+                     offset_x=0.0, offset_y=0.0, lift=0.0, angle=0.0,
+                     mirror=False, depth=1.0, additive=True):
+    """Volume du texte enroulé sur la face (repère de la forme de la face).
+
+    additive=True : relief de hauteur depth vers l'extérieur.
+    additive=False : outil de gravure de profondeur depth vers l'intérieur.
+    """
+    surface = face.Surface
+    D = Development(surface)
+    u0, v0 = anchor_u, anchor_v
+    k = outwardSign(face, u0, v0)
+
+    # Repère du texte au point d'ancrage (3D), puis exprimé dans le déroulé
+    tu, tv = surfaceTangents(surface, u0, v0)
+    n_out = surface.normal(u0, v0) * k
+    up3 = {"+U": tu, "-U": tu * -1, "+V": tv, "-V": tv * -1}[up_axis]
+    x3 = up3.cross(n_out)
+    ja, jb = D.jacobian(u0, v0)
+
+    def to_dev(t):
+        a, b = t.dot(tu), t.dot(tv)
+        return (a * ja[0] + b * jb[0], a * ja[1] + b * jb[1])
+
+    Tx, Ty = to_dev(x3), to_dev(up3)
+    X0, Y0 = D.dev(u0, v0)
+    psi0 = D.psi(u0)
+    ca, sa = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+
+    def to_uv(x, y):
+        if mirror:
+            x = -x
+        x, y = x * ca - y * sa + offset_x, x * sa + y * ca + offset_y
+        X = X0 + x * Tx[0] + y * Ty[0]
+        Y = Y0 + x * Tx[1] + y * Ty[1]
+        return D.inv(X, Y, psi0)
+
+    # Niveaux le long de la normale sortante (k ramène au sens de la surface)
+    if additive:
+        a0, a1 = lift - OVERLAP, lift + depth
+    else:
+        a0, a1 = lift + OVERLAP, lift - depth
+    s0 = _offsetSurface(surface, a0 * k)
+    s1 = _offsetSurface(surface, a1 * k)
+
+    solids = []
+    for loops in _mapLoops(text_shape, to_uv):
+        try:
+            solids.append(_ruledSolid(loops, s0, s1))
+        except Exception as e:
+            FreeCAD.Console.PrintWarning("TextSurface : lettre ignorée ({})\n".format(e))
+    if not solids:
+        raise RuntimeError("Aucune lettre n'a pu être construite")
+    return Part.makeCompound(solids) if len(solids) > 1 else solids[0]
+
+
+def defaultAnchor(face, picked_point=None):
+    """Paramètres (u, v) du point cliqué, ou du milieu de la face."""
+    if picked_point is not None:
+        try:
+            u, v = face.Surface.parameter(picked_point)
+            return u, v
+        except Exception:
+            pass
+    u0, u1, v0, v1 = face.ParameterRange
+    return 0.5 * (u0 + u1), 0.5 * (v0 + v1)
+
+
+# -----------------------------------------------------------------------------
+# Fonction PartDesign paramétrique
+# -----------------------------------------------------------------------------
+
+class WrappedText:
+    """Proxy des objets PartDesign::FeatureAdditivePython /
+    FeatureSubtractivePython « texte enroulé »."""
+
+    def __init__(self, obj):
+        obj.Proxy = self
+        self.setProperties(obj)
+
+    def setProperties(self, obj):
+        props = [
+            ("App::PropertyLinkSub", "Face", "Support face (cylinder or cone)"),
+            ("App::PropertyLink", "Text", "ShapeString to wrap"),
+            ("App::PropertyFloat", "AnchorU", "Anchor U parameter on the surface"),
+            ("App::PropertyFloat", "AnchorV", "Anchor V parameter on the surface"),
+            ("App::PropertyEnumeration", "UpAxis", "Text up direction on the surface"),
+            ("App::PropertyDistance", "OffsetX", "Offset along the text"),
+            ("App::PropertyDistance", "OffsetY", "Offset across the text"),
+            ("App::PropertyDistance", "Lift", "Offset along the normal"),
+            ("App::PropertyAngle", "TextAngle", "Text rotation on the surface"),
+            ("App::PropertyBool", "Mirror", "Mirrored text"),
+            ("App::PropertyLength", "Depth", "Relief height or pocket depth"),
+        ]
+        for typ, name, doc in props:
+            if not hasattr(obj, name):
+                obj.addProperty(typ, name, "TextSurface", doc)
+                if name == "UpAxis":
+                    obj.UpAxis = UP_AXES
+                    obj.UpAxis = "+V"
+
+    def onDocumentRestored(self, obj):
+        self.setProperties(obj)
+
+    def execute(self, obj):
+        if not obj.Face or not obj.Text:
+            return
+        src, subs = obj.Face
+        face = src.Shape.getElement(subs[0])
+        additive = "Additive" in obj.TypeId
+        tool = wrappedTextSolid(
+            face, obj.Text.Shape, obj.AnchorU, obj.AnchorV, obj.UpAxis,
+            obj.OffsetX.Value, obj.OffsetY.Value, obj.Lift.Value,
+            obj.TextAngle.Value, obj.Mirror, obj.Depth.Value, additive)
+        obj.AddSubShape = tool
+        base = obj.BaseFeature.Shape if obj.BaseFeature else None
+        if base is None or base.isNull():
+            result = tool
+        elif additive:
+            result = base.fuse(tool)
+        else:
+            result = base.cut(tool)
+        if len(result.Solids) == 1:
+            result = result.Solids[0]
+        obj.Shape = result
+
+    # Sérialisation (rien à stocker : tout est dans les propriétés)
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+
+def makeWrappedText(body, name, additive, face_obj, face_name, text_obj, **params):
+    typ = "PartDesign::FeatureAdditivePython" if additive else "PartDesign::FeatureSubtractivePython"
+    obj = body.newObject(typ, name)
+    WrappedText(obj)
+    if FreeCAD.GuiUp:
+        # Sans cela, la fonction PartDesign Python n'a pas de mode
+        # d'affichage et la pièce devient invisible.
+        obj.ViewObject.Proxy = 0
+    obj.Face = (face_obj, [face_name])
+    obj.Text = text_obj
+    for key, val in params.items():
+        setattr(obj, key, val)
+    return obj
+
+
 class TextSurfaceApp:
 
     def __init__(self):
@@ -258,6 +760,11 @@ class TextSurfaceApp:
         self.baseOffset = FreeCAD.Placement()
         self.normalLocal = FreeCAD.Vector(0, 0, 1)
         self.dlg = None
+        # Mode face courbe (cylindre / cône)
+        self.curved = False
+        self.anchorU = 0.0
+        self.anchorV = 0.0
+        self.upAxis = "+V"
 
     # ------------------------------------------------
     # Trouver le Body parent
@@ -318,7 +825,45 @@ class TextSurfaceApp:
     # ------------------------------------------------
     # Preview PAD / CAVITÉ (même direction que le résultat final)
     # ------------------------------------------------
+    def wrapParams(self):
+        """Paramètres du texte enroulé, lus dans la fenêtre."""
+        d = self.dlg
+        additive = not d.cavityCheck.isChecked()
+        return dict(
+            AnchorU=self.anchorU,
+            AnchorV=self.anchorV,
+            UpAxis=self.upAxis,
+            OffsetX=d.xSpin.value(),
+            OffsetY=d.ySpin.value(),
+            Lift=d.zSpin.value(),
+            TextAngle=d.rotSpin.value(),
+            Mirror=d.mirrorCheck.isChecked(),
+            Depth=d.padSpin.value() if additive else d.cavitySpin.value(),
+        ), additive
+
+    def showWrapPreview(self, color, name):
+        self.clearPreview()
+        p, additive = self.wrapParams()
+        face = self.selObj.Shape.getElement(self.nomFace)
+        try:
+            tool = wrappedTextSolid(
+                face, self.nouvelleShapeString.Shape, p["AnchorU"], p["AnchorV"],
+                p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
+                p["Mirror"], p["Depth"], additive)
+        except Exception as e:
+            FreeCAD.Console.PrintError("{} {}\n".format(tr("wrap_error_msg"), e))
+            return
+        tool.Placement = self.bodyOfFace.getGlobalPlacement().multiply(tool.Placement)
+        obj = self.doc.addObject("Part::Feature", name)
+        obj.Shape = tool
+        obj.ViewObject.Transparency = 50
+        obj.ViewObject.ShapeColor = color
+        self.previewObj = obj
+
     def showPreview(self, depth, color, name):
+        if self.curved:
+            self.showWrapPreview(color, name)
+            return
         self.clearPreview()
 
         pl_body_global = self.bodyOfFace.getGlobalPlacement()
@@ -347,7 +892,19 @@ class TextSurfaceApp:
         ss = self.nouvelleShapeString
         mirror = self.dlg.mirrorCheck.isChecked()
 
-        if self.dlg.padCheck.isChecked():
+        if self.curved:
+            p, additive = self.wrapParams()
+            name = tr("pad_object_name") if additive else tr("cavity_object_name")
+            module = loadWrapModule() if self.dlg.parametricCheck.isChecked() else None
+            if module is not None:
+                # Paramétrique : suit les modifications de la pièce
+                module.makeWrappedText(
+                    self.bodyOfFace, name, additive, self.selObj, self.nomFace, ss, **p)
+                ss.Visibility = False
+            else:
+                self.makeFrozenText(name, additive, p)
+
+        elif self.dlg.padCheck.isChecked():
             pad = self.bodyOfFace.newObject("PartDesign::Pad", tr("pad_object_name"))
             pad.Profile = ss
             pad.Length = self.dlg.padSpin.value()
@@ -362,6 +919,24 @@ class TextSurfaceApp:
             ss.Visibility = False
 
         self.doc.recompute()
+
+    def makeFrozenText(self, name, additive, p):
+        """Texte figé : volume calculé une fois, ajouté par un Booléen PartDesign.
+        Uniquement des objets FreeCAD standard : le fichier fonctionne partout,
+        mais le texte ne suit pas une modification de la pièce."""
+        face = self.selObj.Shape.getElement(self.nomFace)
+        tool = wrappedTextSolid(
+            face, self.nouvelleShapeString.Shape, p["AnchorU"], p["AnchorV"],
+            p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
+            p["Mirror"], p["Depth"], additive)
+        shape_obj = self.doc.addObject("Part::Feature", name + "_Forme")
+        shape_obj.Shape = tool  # repère du Body, placement nul (attendu par le Booléen)
+        shape_obj.Visibility = False
+        boolean = self.bodyOfFace.newObject("PartDesign::Boolean", name)
+        boolean.Type = "Fuse" if additive else "Cut"
+        boolean.addObjects([shape_obj])
+        # Le texte plat ne sert plus à rien
+        self.doc.removeObject(self.nouvelleShapeString.Name)
 
     def finish(self, accepted):
         """Termine l'opération : valide ou annule tout en une étape d'Annuler."""
@@ -416,7 +991,12 @@ class TextSurfaceApp:
         # --- Sélection valide ---
         self.nomFace = selEx[0].SubElementNames[0]
 
-        if not isPlanarFace(self.selObj.Shape.getElement(self.nomFace)):
+        face = self.selObj.Shape.getElement(self.nomFace)
+        if isPlanarFace(face):
+            self.curved = False
+        elif isWrappable(face):
+            self.curved = True
+        else:
             QtGui.QMessageBox.warning(
                 None,
                 tr("invalid_selection_title"),
@@ -436,8 +1016,20 @@ class TextSurfaceApp:
         self.nouvelleShapeString.Justification = u"Middle-Center"
         self.bodyOfFace.addObject(self.nouvelleShapeString)
 
-        self.setupAttachment()
-        self.setUserOffset(0, 0, 0, 0, False, lift=EDIT_LIFT)
+        if self.curved:
+            # Texte plat, caché, au repère du Body : il sert de source au
+            # texte enroulé (modifier son contenu met à jour la pièce).
+            picked = None
+            if selEx[0].PickedPoints:
+                picked = self.bodyOfFace.getGlobalPlacement().inverse().multVec(
+                    selEx[0].PickedPoints[0])
+            self.anchorU, self.anchorV = defaultAnchor(face, picked)
+            self.upAxis = chooseUpAxis(
+                face, self.anchorU, self.anchorV, getViewUp(self.bodyOfFace))
+            self.nouvelleShapeString.Visibility = False
+        else:
+            self.setupAttachment()
+            self.setUserOffset(0, 0, 0, 0, False, lift=EDIT_LIFT)
         self.nouvelleShapeString.recompute()
 
         # --- Ouvrir la fenêtre non-modale ---
@@ -445,6 +1037,11 @@ class TextSurfaceApp:
         textsurfdialog = TextAdjustDialog(self, FreeCADGui.getMainWindow())
         self.dlg = textsurfdialog
         textsurfdialog.show()
+
+        if self.curved:
+            # Sur une face courbe, le texte n'est visible que par l'aperçu
+            textsurfdialog.padCheck.setChecked(True)
+            textsurfdialog.updatePreview()
 
 
 class TextAdjustDialog(QtGui.QDialog):
@@ -553,6 +1150,15 @@ class TextAdjustDialog(QtGui.QDialog):
         cavityLayout.addWidget(self.cavityCheck)
         layout.addRow(tr("cavity_label"), cavityLayout)
 
+        # --- Texte paramétrique (faces courbes uniquement) ---
+        self.parametricCheck = QtGui.QCheckBox(tr("parametric_checkbox"))
+        self.parametricCheck.setToolTip(tr("parametric_tooltip"))
+        self.parametricCheck.setChecked(False)
+        self.parametricCheck.toggled.connect(self.onParametricToggled)
+        layout.addRow(self.parametricCheck)
+        # Sur une face plane, le Pad PartDesign est toujours paramétrique
+        self.parametricCheck.setVisible(app.curved)
+
         # --- Voir en temps réel ---
         self.livePreviewCheck = QtGui.QCheckBox(tr("live_preview"))
         self.livePreviewCheck.setChecked(False)
@@ -588,7 +1194,31 @@ class TextAdjustDialog(QtGui.QDialog):
         self.close()
         self.deleteLater()
 
+    def onParametricToggled(self, checked):
+        if not checked:
+            return
+        box = QtGui.QMessageBox(self)
+        box.setIcon(QtGui.QMessageBox.Warning)
+        box.setWindowTitle(tr("parametric_warn_title"))
+        box.setTextFormat(QtCore.Qt.RichText)
+        box.setText(tr("parametric_warn_text").format(
+            file=WRAP_MODULE + ".py", folder=wrapModuleDir()))
+        box.setInformativeText(tr("parametric_warn_question"))
+        yes = box.addButton(tr("parametric_warn_yes"), QtGui.QMessageBox.AcceptRole)
+        no = box.addButton(tr("parametric_warn_no"), QtGui.QMessageBox.RejectRole)
+        box.setDefaultButton(no)
+        box.setEscapeButton(no)
+        # exec() avec PySide6 (FreeCAD 1.2+), exec_() avec PySide2
+        (getattr(box, "exec", None) or box.exec_)()
+        if box.clickedButton() is not yes:
+            self.parametricCheck.blockSignals(True)
+            self.parametricCheck.setChecked(False)
+            self.parametricCheck.blockSignals(False)
+
     def onAccept(self):
+        if self.app.curved and not (self.padCheck.isChecked() or self.cavityCheck.isChecked()):
+            QtGui.QMessageBox.information(self, tr("window_title"), tr("need_operation_msg"))
+            return
         if not self.finished_:
             self.finished_ = True
             # Valeurs définitives, sans le décollement d'édition
@@ -642,6 +1272,18 @@ class TextAdjustDialog(QtGui.QDialog):
             saveFontToIni(font_path)
 
         self.shape.Size = self.sizeSpin.value()
+
+        if self.app.curved:
+            # Les réglages sont lus directement par l'aperçu / la fonction finale
+            if self.livePreviewCheck.isChecked() or forcePreview:
+                self.shape.recompute()
+                if self.padCheck.isChecked():
+                    self.app.showPadPreview()
+                elif self.cavityCheck.isChecked():
+                    self.app.showPocketPreview()
+                else:
+                    self.app.clearPreview()
+            return
 
         self.app.setUserOffset(
             self.xSpin.value(),
@@ -716,7 +1358,48 @@ class TextAdjustDialog(QtGui.QDialog):
             self.applyChanges()
 
 
+def isAttachedText(obj):
+    """Texte attaché créé par cette macro (repérable par ses propriétés)."""
+    return (obj.TypeId in ("PartDesign::FeatureAdditivePython",
+                           "PartDesign::FeatureSubtractivePython")
+            and hasattr(obj, "AnchorU") and hasattr(obj, "UpAxis") and hasattr(obj, "Face"))
+
+
+def repairAttachedTexts():
+    """Réactive les textes attachés dont le code n'a pas pu être chargé à
+    l'ouverture du fichier (macro jamais lancée sur cet ordinateur).
+    Installe le module, rattache le calcul aux objets et recalcule.
+    Retourne le nombre de textes réactivés."""
+    broken = []
+    for doc in FreeCAD.listDocuments().values():
+        for obj in doc.Objects:
+            if isAttachedText(obj) and type(obj.Proxy).__name__ != "WrappedText":
+                broken.append(obj)
+    if not broken:
+        return 0
+    module = loadWrapModule()
+    if module is None:
+        return 0
+    docs = set()
+    for obj in broken:
+        module.WrappedText(obj)
+        if FreeCAD.GuiUp and obj.ViewObject and obj.ViewObject.Proxy is None:
+            obj.ViewObject.Proxy = 0
+        obj.touch()
+        docs.add(obj.Document)
+    for doc in docs:
+        doc.recompute()
+    FreeCAD.Console.PrintMessage("TextSurface : {} texte(s) attaché(s) réactivé(s)\n".format(len(broken)))
+    return len(broken)
+
+
 def main():
+    repaired = repairAttachedTexts()
+    if repaired and not FreeCADGui.Selection.getSelectionEx():
+        # Lancée seulement pour réactiver un fichier reçu : on s'arrête là
+        QtGui.QMessageBox.information(
+            None, tr("repaired_title"), tr("repaired_msg").format(repaired))
+        return
     app = TextSurfaceApp()
     app.run()
 
