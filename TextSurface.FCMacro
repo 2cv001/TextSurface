@@ -1,9 +1,8 @@
 # TextSurface.FCMacro
-# 2026-05-11 18:55
+# 2026-11-28
 
 from PySide import QtGui, QtCore
 import FreeCADGui, FreeCAD, Draft
-from statistics import mean
 import os
 
 # --- Multilang support -------------------------------------------------------
@@ -31,9 +30,14 @@ def get_user_language():
         return "en"
 
 
+_LANG = None
+
+
 def tr(key):
-    lang = get_user_language()
-    return TRANSLATIONS.get(lang, TRANSLATIONS["en"]).get(key, key)
+    global _LANG
+    if _LANG is None:
+        _LANG = get_user_language()
+    return TRANSLATIONS.get(_LANG, TRANSLATIONS["en"]).get(key, key)
 
 
 TRANSLATIONS = {
@@ -41,6 +45,7 @@ TRANSLATIONS = {
         # Messages de sélection
         "invalid_selection_title": "Sélection invalide",
         "invalid_selection_msg": "Sélectionnez une FACE appartenant à un Body PartDesign.",
+        "non_planar_msg": "La face sélectionnée n'est pas plane.",
 
         # Fenêtre principale
         "window_title": "Réglages du texte",
@@ -49,7 +54,7 @@ TRANSLATIONS = {
         "label_text": "Texte :",
         "label_font": "Police :",
         "label_text_size": "Taille du texte :",
-        "mirror_checkbox": "Miroir (MapReversed)",
+        "mirror_checkbox": "Miroir",
         "label_offset_x": "Offset X :",
         "label_offset_y": "Offset Y :",
         "label_offset_z": "Offset Z :",
@@ -64,6 +69,7 @@ TRANSLATIONS = {
         "btn_apply": "Appliquer",
         "btn_validate": "Valider",
         "btn_cancel": "Abandon",
+        "btn_browse": "Choisir…",
 
         # Dialogue de police
         "font_dialog_title": "Choisir une police TrueType",
@@ -75,12 +81,16 @@ TRANSLATIONS = {
         # Noms d’objets dans l’arborescence
         "pad_object_name": "Pad_Texte",
         "cavity_object_name": "Cavite_Texte",
+
+        # Transaction (Annuler/Rétablir)
+        "transaction_name": "Texte sur surface",
     },
 
     "en": {
         # Selection messages
         "invalid_selection_title": "Invalid selection",
         "invalid_selection_msg": "Select a FACE belonging to a PartDesign Body.",
+        "non_planar_msg": "The selected face is not planar.",
 
         # Main window
         "window_title": "Text settings",
@@ -89,7 +99,7 @@ TRANSLATIONS = {
         "label_text": "Text:",
         "label_font": "Font:",
         "label_text_size": "Text size:",
-        "mirror_checkbox": "Mirror (MapReversed)",
+        "mirror_checkbox": "Mirror",
         "label_offset_x": "Offset X:",
         "label_offset_y": "Offset Y:",
         "label_offset_z": "Offset Z:",
@@ -104,6 +114,7 @@ TRANSLATIONS = {
         "btn_apply": "Apply",
         "btn_validate": "OK",
         "btn_cancel": "Cancel",
+        "btn_browse": "Browse…",
 
         # Font dialog
         "font_dialog_title": "Choose a TrueType font",
@@ -115,6 +126,9 @@ TRANSLATIONS = {
         # Object names in tree
         "pad_object_name": "Pad_Text",
         "cavity_object_name": "Pocket_Text",
+
+        # Transaction (Undo/Redo)
+        "transaction_name": "Text on surface",
     }
 }
 
@@ -124,7 +138,10 @@ macro_path = os.path.dirname(macro_fullpath)
 macro_name = os.path.splitext(os.path.basename(macro_fullpath))[0]
 ini_path = os.path.join(macro_path, macro_name + ".ini")
 
-OFFSET_INITIAL = 0.001
+# Léger décollement du texte pendant l'édition, pour qu'il ne soit pas
+# masqué par la face (z-fighting). Il n'est pas conservé à la validation.
+EDIT_LIFT = 0.001
+
 
 # --- Charger la police depuis le INI si présent ---
 def loadFontFromIni(default_font):
@@ -136,28 +153,110 @@ def loadFontFromIni(default_font):
                         font = line.split("=", 1)[1].strip()
                         if os.path.exists(font):
                             return font
-        except:
+        except Exception:
             pass
     return default_font
+
 
 # --- Sauvegarder la police dans le INI ---
 def saveFontToIni(font_path):
     try:
         with open(ini_path, "w", encoding="utf-8") as f:
             f.write("font=" + font_path)
-    except:
+    except Exception:
         pass
+
+
+# --- Géométrie ---------------------------------------------------------------
+
+def isPlanarFace(face):
+    try:
+        return face.findPlane() is not None
+    except Exception:
+        return face.Surface.TypeId == "Part::GeomPlane"
+
+
+def faceCenterAndNormal(face):
+    """Centre de la face et normale sortante en ce point (repère de la forme)."""
+    center = face.CenterOfMass
+    u, v = face.Surface.parameter(center)
+    normal = face.normalAt(u, v)  # tient compte de l'orientation de la face
+    normal.normalize()
+    return center, normal
+
+
+def chooseUpDirection(normal, view_up=None):
+    """Direction « haut » du texte, dans le plan de la face.
+
+    On ne garde que les projections des axes ±X, ±Y, ±Z sur la face, pour que le
+    texte reste aligné sur les axes de la pièce. Parmi elles, on prend celle qui
+    se rapproche le plus du haut de l'écran (view_up). Sans vue, on préfère Z,
+    puis Y. Le petit bonus départage les cas symétriques (vue isométrique).
+    """
+    bonus = {"Z": 0.02, "Y": 0.01, "X": 0.0}
+    axes = (("X", FreeCAD.Vector(1, 0, 0)),
+            ("Y", FreeCAD.Vector(0, 1, 0)),
+            ("Z", FreeCAD.Vector(0, 0, 1)))
+
+    ref = None
+    if view_up is not None:
+        ref = view_up - normal * view_up.dot(normal)
+        if ref.Length < 1e-3:
+            ref = None
+        else:
+            ref.normalize()
+
+    best, best_score = None, None
+    for name, axis in axes:
+        for sign in (1, -1):
+            a = axis * sign
+            p = a - normal * a.dot(normal)
+            if p.Length < 0.3:  # axe presque perpendiculaire à la face
+                continue
+            p.normalize()
+            if ref is not None:
+                score = p.dot(ref) + bonus[name]
+            else:
+                # sans vue : on veut l'axe pointant vers +Z/+Y/+X
+                score = (2.0 if sign > 0 else 0.0) + bonus[name] * 10
+            if best_score is None or score > best_score:
+                best, best_score = p, score
+    return best
+
+
+def computeTextPlacement(face, view_up=None):
+    """Placement voulu du texte : origine au centre de la face, Z = normale
+    sortante, Y = haut de lecture, X = sens de lecture."""
+    center, n = faceCenterAndNormal(face)
+    up = chooseUpDirection(n, view_up)
+    x = up.cross(n)
+    x.normalize()
+    rot = FreeCAD.Rotation(x, up, n, "ZXY")
+    return FreeCAD.Placement(center, rot)
+
+
+def getViewUp(body):
+    """Haut de l'écran exprimé dans le repère du Body (ou None sans vue 3D)."""
+    try:
+        view = FreeCADGui.ActiveDocument.ActiveView
+        up = view.getCameraOrientation().multVec(FreeCAD.Vector(0, 1, 0))
+        return body.getGlobalPlacement().Rotation.inverted().multVec(up)
+    except Exception:
+        return None
 
 
 class TextSurfaceApp:
 
     def __init__(self):
+        self.doc = None
         self.selObj = None
         self.nomFace = None
         self.bodyOfFace = None
         self.nouvelleShapeString = None
         self.previewObj = None
         self.FichierPoliceDeCaracteres = None
+        self.baseOffset = FreeCAD.Placement()
+        self.normalLocal = FreeCAD.Vector(0, 0, 1)
         self.dlg = None
 
     # ------------------------------------------------
@@ -171,125 +270,112 @@ class TextSurfaceApp:
         return None
 
     # ------------------------------------------------
-    # Effacer le preview global
+    # Placement du texte
+    # ------------------------------------------------
+    def setupAttachment(self):
+        """Attache le ShapeString à la face et calcule le décalage qui l'oriente
+        correctement (normale sortante, texte lisible depuis la vue)."""
+        ss = self.nouvelleShapeString
+        face = self.selObj.Shape.getElement(self.nomFace)
+        _, self.normalLocal = faceCenterAndNormal(face)
+        desired = computeTextPlacement(face, getViewUp(self.bodyOfFace))
+
+        ss.MapReversed = False
+        ss.AttachmentOffset = FreeCAD.Placement()
+        ss.AttachmentSupport = [(self.selObj, self.nomFace)]
+        ss.MapMode = 'FlatFace'
+        ss.recompute()
+
+        # Placement final = placement d'attache * offset
+        self.baseOffset = ss.Placement.inverse().multiply(desired)
+
+    def setUserOffset(self, x, y, z, angle, mirror, lift=0.0):
+        """Offsets et rotation exprimés dans le repère du texte.
+        Le miroir retourne le texte (Z vers l'intérieur) ; l'extrusion est
+        ensuite inversée pour rester du bon côté."""
+        user = FreeCAD.Placement(
+            FreeCAD.Vector(x, y, z + lift),
+            FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), angle)
+        )
+        if mirror:
+            user = user.multiply(FreeCAD.Placement(
+                FreeCAD.Vector(0, 0, 0),
+                FreeCAD.Rotation(FreeCAD.Vector(0, 1, 0), 180)
+            ))
+        self.nouvelleShapeString.AttachmentOffset = self.baseOffset.multiply(user)
+
+    # ------------------------------------------------
+    # Effacer le preview
     # ------------------------------------------------
     def clearPreview(self):
         if self.previewObj:
             try:
-                FreeCAD.ActiveDocument.removeObject(self.previewObj.Name)
+                self.doc.removeObject(self.previewObj.Name)
             except Exception:
                 pass
             self.previewObj = None
 
     # ------------------------------------------------
-    # Preview PAD
+    # Preview PAD / CAVITÉ (même direction que le résultat final)
     # ------------------------------------------------
+    def showPreview(self, depth, color, name):
+        self.clearPreview()
+
+        pl_body_global = self.bodyOfFace.getGlobalPlacement()
+        shape_copy = self.nouvelleShapeString.Shape.copy()
+        shape_copy.Placement = pl_body_global.multiply(self.nouvelleShapeString.Placement)
+
+        normal_global = pl_body_global.Rotation.multVec(self.normalLocal)
+        extruded = shape_copy.extrude(normal_global * depth)
+
+        obj = self.doc.addObject("Part::Feature", name)
+        obj.Shape = extruded
+        obj.ViewObject.Transparency = 70
+        obj.ViewObject.ShapeColor = color
+        self.previewObj = obj
+
     def showPadPreview(self):
-        self.clearPreview()
-        doc = FreeCAD.ActiveDocument
+        self.showPreview(self.dlg.padSpin.value(), (0.3, 0.8, 1.0), "PreviewPad")
 
-        shape_copy = self.nouvelleShapeString.Shape.copy()
-
-        pl_string_local = self.nouvelleShapeString.Placement
-        pl_body_global = self.bodyOfFace.getGlobalPlacement()
-
-        shape_copy.Placement = pl_body_global.multiply(pl_string_local)
-
-        face = self.selObj.Shape.getElement(self.nomFace)
-        normal_local = face.normalAt(0, 0)
-        normal_global = pl_body_global.Rotation.multVec(normal_local)
-
-        extruded = shape_copy.extrude(normal_global * self.dlg.padSpin.value())
-
-        obj = doc.addObject("Part::Feature", "PreviewPad")
-        obj.Shape = extruded
-        obj.ViewObject.Transparency = 70
-        obj.ViewObject.ShapeColor = (0.3, 0.8, 1.0)
-
-        self.previewObj = obj
-
-    # ------------------------------------------------
-    # Preview CAVITÉ
-    # ------------------------------------------------
     def showPocketPreview(self):
-        self.clearPreview()
-        doc = FreeCAD.ActiveDocument
-
-        shape_copy = self.nouvelleShapeString.Shape.copy()
-
-        pl_string_local = self.nouvelleShapeString.Placement
-        pl_body_global = self.bodyOfFace.getGlobalPlacement()
-
-        shape_copy.Placement = pl_body_global.multiply(pl_string_local)
-
-        face = self.selObj.Shape.getElement(self.nomFace)
-        normal_local = face.normalAt(0, 0)
-        normal_global = pl_body_global.Rotation.multVec(normal_local)
-
-        extruded = shape_copy.extrude(normal_global * (-self.dlg.cavitySpin.value()))
-
-        obj = doc.addObject("Part::Feature", "PreviewPocket")
-        obj.Shape = extruded
-        obj.ViewObject.Transparency = 70
-        obj.ViewObject.ShapeColor = (1.0, 0.4, 0.4)
-
-        self.previewObj = obj
+        self.showPreview(-self.dlg.cavitySpin.value(), (1.0, 0.4, 0.4), "PreviewPocket")
 
     # ------------------------------------------------
-    # Correction automatique du miroir
+    # Résultat final
     # ------------------------------------------------
-    def autoFixMirrorDirection(self):
-        face = self.selObj.Shape.getElement(self.nomFace)
-        normal_face = face.normalAt(0, 0)
-        normal_face.normalize()
-
-        # Cas face horizontale
-        if abs(normal_face.z) > 0.999:
-            if normal_face.z < 0:
-                self.nouvelleShapeString.MapReversed = True
-            else:
-                self.nouvelleShapeString.MapReversed = False
-            return
-
-        # Cas face non horizontale
-        global_rot = self.nouvelleShapeString.getGlobalPlacement().Rotation
-        normal_text = global_rot.multVec(FreeCAD.Vector(0, 0, 1))
-        normal_text.normalize()
-
-        dot = normal_text.dot(normal_face)
-
-        if dot < 0:
-            self.nouvelleShapeString.MapReversed = not self.nouvelleShapeString.MapReversed
-
-    # ------------------------------------------------
-    # Programme principal
-    # ------------------------------------------------
-
     def applyFinalResult(self):
-        doc = FreeCAD.ActiveDocument
+        ss = self.nouvelleShapeString
+        mirror = self.dlg.mirrorCheck.isChecked()
 
         if self.dlg.padCheck.isChecked():
-            self.autoFixMirrorDirection()
             pad = self.bodyOfFace.newObject("PartDesign::Pad", tr("pad_object_name"))
-            pad.Profile = (self.nouvelleShapeString, ["Face1"])
+            pad.Profile = ss
             pad.Length = self.dlg.padSpin.value()
-            pad.AllowMultiFace = False
-            self.nouvelleShapeString.MapReversed = self.dlg.mirrorCheck.isChecked()
-            self.nouvelleShapeString.ViewObject.Visibility = False  # ← IMPORTANT
+            pad.Reversed = mirror
+            ss.Visibility = False
 
         elif self.dlg.cavityCheck.isChecked():
-            self.autoFixMirrorDirection()
             pocket = self.bodyOfFace.newObject("PartDesign::Pocket", tr("cavity_object_name"))
-            pocket.Profile = self.nouvelleShapeString
+            pocket.Profile = ss
             pocket.Length = self.dlg.cavitySpin.value()
-            pocket.AllowMultiFace = False
-            pocket.ReferenceAxis = (self.nouvelleShapeString, ["N_Axis"])
-            self.nouvelleShapeString.MapReversed = self.dlg.mirrorCheck.isChecked()
-            self.nouvelleShapeString.ViewObject.Visibility = False
-        doc.recompute()
+            pocket.Reversed = mirror
+            ss.Visibility = False
 
-    def cancelOperation(self):
-        FreeCAD.ActiveDocument.removeObject(self.nouvelleShapeString.Name)
+        self.doc.recompute()
+
+    def finish(self, accepted):
+        """Termine l'opération : valide ou annule tout en une étape d'Annuler."""
+        self.clearPreview()
+        if accepted:
+            self.doc.commitTransaction()
+        else:
+            try:
+                if self.doc.getObject(self.nouvelleShapeString.Name):
+                    self.doc.removeObject(self.nouvelleShapeString.Name)
+            except Exception:
+                pass
+            self.doc.abortTransaction()
+            self.doc.recompute()
 
     def run(self):
 
@@ -330,62 +416,41 @@ class TextSurfaceApp:
         # --- Sélection valide ---
         self.nomFace = selEx[0].SubElementNames[0]
 
-        TailleCaracteres = 4
-        TextParDefaut = tr("default_text")
+        if not isPlanarFace(self.selObj.Shape.getElement(self.nomFace)):
+            QtGui.QMessageBox.warning(
+                None,
+                tr("invalid_selection_title"),
+                tr("non_planar_msg")
+            )
+            return
+
+        self.doc = self.selObj.Document
+        self.doc.openTransaction(tr("transaction_name"))
 
         self.nouvelleShapeString = Draft.makeShapeString(
-            String=TextParDefaut,
+            String=tr("default_text"),
             FontFile=self.FichierPoliceDeCaracteres,
-            Size=TailleCaracteres,
+            Size=4,
             Tracking=0.0
         )
-
-        plm = FreeCAD.Placement()
-        plm.Base = FreeCAD.Vector(0, 0, 0)
-        plm.Rotation.Q = (0, 0, 0, 0)
-
-        self.nouvelleShapeString.Placement = plm
-        self.nouvelleShapeString.AttachmentSupport = None
-
-        self.bodyOfFace.addObjects([self.nouvelleShapeString])
-
-        self.nouvelleShapeString.AttachmentOffset = FreeCAD.Placement(
-            FreeCAD.Vector(0, 0, 0),
-            FreeCAD.Rotation(0, 0, 0)
-        )
-        self.nouvelleShapeString.MapReversed = False
-        self.nouvelleShapeString.AttachmentSupport = [(self.selObj, self.nomFace)]
-        self.nouvelleShapeString.MapPathParameter = 0.0
-        self.nouvelleShapeString.MapMode = 'InertialCS'
         self.nouvelleShapeString.Justification = u"Middle-Center"
-        self.nouvelleShapeString.AttachmentOffset.Base.z = OFFSET_INITIAL
+        self.bodyOfFace.addObject(self.nouvelleShapeString)
 
+        self.setupAttachment()
+        self.setUserOffset(0, 0, 0, 0, False, lift=EDIT_LIFT)
         self.nouvelleShapeString.recompute()
 
-        # Correction miroir initiale
-        self.autoFixMirrorDirection()
-
         # --- Ouvrir la fenêtre non-modale ---
-        mainwin = FreeCADGui.getMainWindow()
-
         global textsurfdialog
-        textsurfdialog = TextAdjustDialog(self)  # on passe l'app
-        textsurfdialog.setParent(mainwin)  # ← CRUCIAL : parent = FreeCAD
-        textsurfdialog.setWindowFlags(
-            QtCore.Qt.Window |
-            QtCore.Qt.WindowTitleHint |
-            QtCore.Qt.WindowCloseButtonHint |
-            QtCore.Qt.WindowMinMaxButtonsHint |
-            QtCore.Qt.WindowStaysOnTopHint  # ← reste au-dessus de FreeCAD
-        )
-        self.dlg = textsurfdialog  # ← CRUCIAL pour preview/padSpin/etc.
+        textsurfdialog = TextAdjustDialog(self, FreeCADGui.getMainWindow())
+        self.dlg = textsurfdialog
         textsurfdialog.show()
 
 
 class TextAdjustDialog(QtGui.QDialog):
-    def __init__(self, app):
-        super(TextAdjustDialog, self).__init__()
-        # Rendre la fenêtre indépendante mais au-dessus de FreeCAD
+    def __init__(self, app, parent=None):
+        super(TextAdjustDialog, self).__init__(parent)
+        # Fenêtre indépendante, mais au-dessus de FreeCAD
         self.setWindowFlags(
             QtCore.Qt.Window |
             QtCore.Qt.WindowTitleHint |
@@ -396,7 +461,7 @@ class TextAdjustDialog(QtGui.QDialog):
 
         self.app = app
         self.shape = app.nouvelleShapeString
-        self.previewObj = None
+        self.finished_ = False
 
         self.setWindowTitle(tr("window_title"))
 
@@ -411,8 +476,7 @@ class TextAdjustDialog(QtGui.QDialog):
         # --- Police de caractères ---
         self.fontEdit = QtGui.QLineEdit(app.FichierPoliceDeCaracteres)
         self.fontEdit.setMinimumWidth(300)
-        self.fontBtn = QtGui.QPushButton(tr("btn_apply"))  # label "Choisir…" remplacé par une clé dédiée si besoin
-        self.fontBtn.setText("Choisir…" if get_user_language() == "fr" else "Browse…")
+        self.fontBtn = QtGui.QPushButton(tr("btn_browse"))
         self.fontBtn.clicked.connect(self.chooseFont)
 
         fontLayout = QtGui.QHBoxLayout()
@@ -431,21 +495,18 @@ class TextAdjustDialog(QtGui.QDialog):
 
         # --- Miroir ---
         self.mirrorCheck = QtGui.QCheckBox(tr("mirror_checkbox"))
-        self.mirrorCheck.setChecked(self.shape.MapReversed)
+        self.mirrorCheck.setChecked(False)
         layout.addRow(self.mirrorCheck)
         self.mirrorCheck.toggled.connect(self.onUserChangedSomething)
 
-        # --- Offsets ---
+        # --- Offsets (dans le repère du texte) ---
         self.xSpin = QtGui.QDoubleSpinBox()
         self.ySpin = QtGui.QDoubleSpinBox()
         self.zSpin = QtGui.QDoubleSpinBox()
         for spin in (self.xSpin, self.ySpin, self.zSpin):
             spin.setRange(-1000, 1000)
             spin.setDecimals(3)
-
-        self.xSpin.setValue(self.shape.AttachmentOffset.Base.x)
-        self.ySpin.setValue(self.shape.AttachmentOffset.Base.y)
-        self.zSpin.setValue(self.shape.AttachmentOffset.Base.z)
+            spin.setValue(0)
 
         layout.addRow(tr("label_offset_x"), self.xSpin)
         layout.addRow(tr("label_offset_y"), self.ySpin)
@@ -484,8 +545,6 @@ class TextAdjustDialog(QtGui.QDialog):
         self.cavityCheck = QtGui.QCheckBox(tr("cavity_checkbox"))
         self.cavityCheck.toggled.connect(self.onCavityToggled)
 
-        self.padSpin.valueChanged.connect(self.onUserChangedSomething)
-        self.cavitySpin.valueChanged.connect(self.onUserChangedSomething)
         self.padSpin.valueChanged.connect(self.onDepthChanged)
         self.cavitySpin.valueChanged.connect(self.onDepthChanged)
 
@@ -520,41 +579,34 @@ class TextAdjustDialog(QtGui.QDialog):
         self.setLayout(layout)
 
     # ------------------------------------------------
-    # Acceptation
+    # Validation / abandon
     # ------------------------------------------------
-
     def onCancel(self):
-        # 1. Supprimer le ShapeString provisoire
-        self.app.cancelOperation()
-
-        # 2. Supprimer le PreviewPad / PreviewPocket
-        self.app.clearPreview()
-
-        # 3. Fermer la fenêtre
+        if not self.finished_:
+            self.finished_ = True
+            self.app.finish(accepted=False)
         self.close()
-
-        # 4. Détruire proprement
         self.deleteLater()
 
     def onAccept(self):
-        # 1. Appliquer les changements en cours
-        self.applyChanges()
-
-        # 2. Corriger l’offset si l’utilisateur n’a rien modifié
-        if abs(self.shape.AttachmentOffset.Base.z - OFFSET_INITIAL) < 1e-6:
-            self.shape.AttachmentOffset.Base.z = 0.0
-
-        # 3. Appliquer le résultat final (Pad/Cavité)
-        self.app.applyFinalResult()
-
-        # 4. Nettoyer la preview
-        self.app.clearPreview()
-
-        # 5. Fermer la fenêtre
+        if not self.finished_:
+            self.finished_ = True
+            # Valeurs définitives, sans le décollement d'édition
+            self.applyChanges(lift=0.0)
+            self.app.applyFinalResult()
+            self.app.finish(accepted=True)
         self.close()
-
-        # 6. Détruire proprement
         self.deleteLater()
+
+    def closeEvent(self, event):
+        # Fermeture par la croix (ou Échap) = abandon
+        if not self.finished_:
+            self.finished_ = True
+            self.app.finish(accepted=False)
+        event.accept()
+
+    def reject(self):
+        self.onCancel()
 
     # ------------------------------------------------
     # Choix police
@@ -569,8 +621,7 @@ class TextAdjustDialog(QtGui.QDialog):
 
         if font_path:
             self.fontEdit.setText(font_path)
-            saveFontToIni(font_path)
-            self.shape.FontFile = font_path
+            self.onUserChangedSomething()
 
     # ------------------------------------------------
     # Application des changements
@@ -579,31 +630,27 @@ class TextAdjustDialog(QtGui.QDialog):
         if checked:
             self.applyChanges(forcePreview=True)
 
-    def applyChanges(self, forcePreview=False):
+    def applyChanges(self, forcePreview=False, lift=EDIT_LIFT):
 
         new_text = self.textEdit.text().strip()
         if new_text:
             self.shape.String = new_text
 
         font_path = self.fontEdit.text().strip()
-        if font_path:
+        if font_path and font_path != self.shape.FontFile:
             self.shape.FontFile = font_path
             saveFontToIni(font_path)
 
         self.shape.Size = self.sizeSpin.value()
 
-        if self.mirrorCheck.hasFocus():
-            self.shape.MapReversed = self.mirrorCheck.isChecked()
-
-        self.shape.AttachmentOffset.Base = FreeCAD.Vector(
+        self.app.setUserOffset(
             self.xSpin.value(),
             self.ySpin.value(),
-            self.zSpin.value()
+            self.zSpin.value(),
+            self.rotSpin.value(),
+            self.mirrorCheck.isChecked(),
+            lift=lift
         )
-
-        angle = self.rotSpin.value()
-        rot = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), angle)
-        self.shape.AttachmentOffset.Rotation = rot
 
         if not self.livePreviewCheck.isChecked() and not forcePreview:
             return
@@ -614,6 +661,8 @@ class TextAdjustDialog(QtGui.QDialog):
             self.app.showPadPreview()
         elif self.cavityCheck.isChecked():
             self.app.showPocketPreview()
+        else:
+            self.app.clearPreview()
 
     # ------------------------------------------------
     # Toggle Pad
@@ -642,27 +691,6 @@ class TextAdjustDialog(QtGui.QDialog):
                 self.app.clearPreview()
         else:
             self.app.clearPreview()
-
-    # ------------------------------------------------
-    # Clear preview interne (inchangé)
-    # ------------------------------------------------
-    def clearPreview(self):
-        if not hasattr(self, "previewObj") or not self.previewObj:
-            return
-
-        obj = self.previewObj
-        doc = FreeCAD.ActiveDocument
-
-        try:
-            parent = obj.getParentGeoFeatureGroup()
-            if parent and parent.TypeId == "PartDesign::Body":
-                parent.removeObject(obj)
-            else:
-                doc.removeObject(obj.Name)
-        except Exception:
-            pass
-
-        self.previewObj = None
 
     # ------------------------------------------------
     # Preview profondeur
