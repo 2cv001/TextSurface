@@ -6,6 +6,7 @@ import FreeCADGui, FreeCAD, Draft, Part
 import importlib
 import math
 import os
+import re
 import sys
 
 # --- Multilang support -------------------------------------------------------
@@ -141,6 +142,10 @@ TRANSLATIONS = {
                         "Un seul Annuler (Ctrl+Z) défait toute l'opération.",
         "tip_cancel": "Ferme la fenêtre sans rien modifier.",
 
+        # Texte attaché : face retrouvée
+        "face_relinked": "TextSurface : {label} – erreur ci-dessus corrigée automatiquement, "
+                         "la face support a été retrouvée ({face} de {src}). Rien à faire.\n",
+
         # Dialogue de police
         "font_dialog_title": "Choisir une police TrueType",
         "font_dialog_filter": "Polices (*.ttf *.otf);;Tous les fichiers (*.*)",
@@ -251,6 +256,10 @@ TRANSLATIONS = {
         "tip_validate": "Creates the text in the part and closes the window.\n"
                         "A single Undo (Ctrl+Z) reverts the whole operation.",
         "tip_cancel": "Closes the window without changing anything.",
+
+        # Attached text: face found again
+        "face_relinked": "TextSurface: {label} – error above fixed automatically, "
+                         "the support face was found again ({face} of {src}). Nothing to do.\n",
 
         # Font dialog
         "font_dialog_title": "Choose a TrueType font",
@@ -747,6 +756,9 @@ class WrappedText:
             ("App::PropertyAngle", "TextAngle", "Text rotation on the surface"),
             ("App::PropertyBool", "Mirror", "Mirrored text"),
             ("App::PropertyLength", "Depth", "Relief height or pocket depth"),
+            # Mémoire de la face, pour la retrouver si son nom se perd
+            ("App::PropertyVector", "FacePoint", "Anchor point on the face (last recompute)"),
+            ("App::PropertyVector", "FaceAxis", "Face axis direction (last recompute)"),
         ]
         for typ, name, doc in props:
             if not hasattr(obj, name):
@@ -754,15 +766,67 @@ class WrappedText:
                 if name == "UpAxis":
                     obj.UpAxis = UP_AXES
                     obj.UpAxis = "+V"
+                if name in ("FacePoint", "FaceAxis"):
+                    obj.setEditorMode(name, 2)  # caché
 
     def onDocumentRestored(self, obj):
         self.setProperties(obj)
 
+    def findFace(self, obj):
+        """Face support. Si FreeCAD a perdu sa référence (pièce modifiée en
+        amont : « Invalid shape name ?Face10 »), cherche le cylindre ou le cône
+        le plus proche de la dernière position connue du texte, et met le lien
+        à jour."""
+        src, subs = obj.Face
+        name = subs[0] if subs else ""
+        try:
+            face = src.Shape.getElement(name)
+            if isWrappable(face):
+                return face
+        except Exception:
+            pass
+
+        faces = [(i, f) for i, f in enumerate(src.Shape.Faces, 1) if isWrappable(f)]
+        if not faces:
+            raise ValueError("no cylinder or cone left on {}".format(src.Label))
+        known = obj.FacePoint.Length > 0 or obj.FaceAxis.Length > 0
+        if known:
+            point = Part.Vertex(obj.FacePoint)
+
+            def score(item):
+                f = item[1]
+                d = f.distToShape(point)[0]
+                if obj.FaceAxis.Length > 0:
+                    # Pénalité si l'axe n'est plus parallèle
+                    d += 100.0 * (1.0 - abs(f.Surface.Axis.dot(obj.FaceAxis)))
+                return d
+            index, face = min(faces, key=score)
+        else:
+            # Objet créé avant cette mémoire : même numéro de face, sinon seul candidat
+            m = re.search(r"Face(\d+)$", name)
+            by_index = [it for it in faces if m and it[0] == int(m.group(1))]
+            if by_index:
+                index, face = by_index[0]
+            elif len(faces) == 1:
+                index, face = faces[0]
+            else:
+                raise ValueError("support face {} lost, select it again".format(name))
+        new_name = "Face{}".format(index)
+        obj.Face = (src, [new_name])
+        # Message simple (pas un avertissement) : le problème est réglé
+        FreeCAD.Console.PrintMessage(tr("face_relinked").format(
+            label=obj.Label, face=new_name, src=src.Label))
+        return face
+
     def execute(self, obj):
         if not obj.Face or not obj.Text:
             return
-        src, subs = obj.Face
-        face = src.Shape.getElement(subs[0])
+        face = self.findFace(obj)
+        try:
+            obj.FacePoint = face.valueAt(obj.AnchorU, obj.AnchorV)
+            obj.FaceAxis = face.Surface.Axis
+        except Exception:
+            pass
         additive = "Additive" in obj.TypeId
         tool = wrappedTextSolid(
             face, obj.Text.Shape, obj.AnchorU, obj.AnchorV, obj.UpAxis,
@@ -1048,7 +1112,7 @@ class TextSurfaceApp:
 
         # --- Déterminer la police par défaut selon OS ---
         if os.name == 'nt':
-            DefaultFont = "C:/Windows/Fonts/ARIAL.TTF"
+            DefaultFont = "C:/Windows/Fonts/arialbd.ttf"
         elif os.name == 'posix':
             DefaultFont = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
         else:

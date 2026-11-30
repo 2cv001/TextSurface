@@ -48,7 +48,7 @@ Dossiers habituels des polices :
 | Linux | `/usr/local/share/fonts` | polices ajoutées par l'administrateur |
 | Linux | `~/.local/share/fonts` | polices de l'utilisateur (anciennement `~/.fonts`) |
 
-Police par défaut : Arial (`C:\Windows\Fonts\ARIAL.TTF`) sous Windows, DejaVu Sans Bold (`/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf`) sous Linux.
+Police par défaut : Arial Bold (`C:\Windows\Fonts\arialbd.ttf`) sous Windows, DejaVu Sans Bold (`/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf`) sous Linux.
 
 ## 3. Les réglages
 
