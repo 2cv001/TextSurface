@@ -146,7 +146,7 @@ Le texte est calculé une seule fois, au moment où l'on valide. La macro crée 
 
 - `Pad_Texte_Forme` (ou `Cavite_Texte_Forme`) : la forme des lettres, cachée ;
 - `Pad_Texte` (ou `Cavite_Texte`) : un **Booléen** PartDesign qui l'ajoute à la pièce (ou l'en retire) ;
-- le ShapeString du texte, caché : il garde le contenu, la police et la taille, avec leurs éventuels liens (cellule de tableur…).
+- `Pad_Texte_ShapeString` (ou `Cavite_Texte_ShapeString`) : le ShapeString du texte, caché, juste avant le Booléen dans l'arbre. Il garde le contenu, la police et la taille, avec leurs éventuels liens (cellule de tableur…). Son accroche et son placement ne servent pas : la position du texte vient des réglages de la macro.
 
 Les réglages du texte (face, position, sens, profondeur…) sont notés dans les propriétés du Booléen (groupe *TextSurface*, en lecture seule).
 

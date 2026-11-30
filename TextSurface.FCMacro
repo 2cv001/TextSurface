@@ -165,6 +165,7 @@ TRANSLATIONS = {
                             "texte ET sa nouvelle face, puis relancez la macro.",
         "bound_tip": "Piloté par l'expression {} : modifiez sa source (cellule…) pour le changer.",
         "stale_title": "Textes figés",
+        "migrate_transaction": "Textes sur surface : mise à jour du format",
         "stale_reason_text": "texte, taille ou police modifiés",
         "stale_reason_face": "n'est plus sur sa face (pièce modifiée)",
         "stale_transaction": "Mise à jour des textes figés",
@@ -310,6 +311,7 @@ TRANSLATIONS = {
                             "AND its new face, then run the macro again.",
         "bound_tip": "Driven by the expression {}: change its source (cell…) to modify it.",
         "stale_title": "Frozen texts",
+        "migrate_transaction": "Texts on surface: format update",
         "stale_reason_text": "text, size or font changed",
         "stale_reason_face": "no longer on its face (part modified)",
         "stale_transaction": "Update frozen texts",
@@ -906,7 +908,7 @@ FLAT_PROPS = [
 
 FROZEN_PROPS = [
     ("App::PropertyString", "TSKind"),
-    ("App::PropertyString", "TextObject"),
+    ("App::PropertyLink", "ShapeString"),
     ("App::PropertyString", "FaceObject"),
     ("App::PropertyString", "FaceName"),
     ("App::PropertyFloat", "AnchorU"),
@@ -942,13 +944,141 @@ def textSignature(ss):
     """Empreinte de la forme du texte plat : change si le texte, la taille ou
     la police changent (même par une expression ou une cellule)."""
     try:
-        sh = ss.Shape
+        sh = flatTextShape(ss)
         if sh.isNull():
             return ""
         bb = sh.BoundBox
         return "{}|{:.6f}|{:.4f}|{:.4f}".format(len(sh.Edges), sh.Area, bb.XLength, bb.YLength)
     except Exception:
         return ""
+
+
+def flatTextShape(ss):
+    """Lettres du ShapeString à plat, dans son propre repère : son accroche et
+    son placement sont ignorés pour un texte enroulé (seuls comptent le texte,
+    la police, la taille…). Les réglages de la macro positionnent le texte."""
+    sh = ss.Shape.copy()
+    sh.Placement = FreeCAD.Placement()
+    return sh
+
+
+def frozenShapeString(boolean):
+    """ShapeString d'un texte figé (lien FreeCAD ; ancien format : son nom)."""
+    ss = getattr(boolean, "ShapeString", None)
+    if ss is None and getattr(boolean, "TextObject", ""):
+        ss = boolean.Document.getObject(boolean.TextObject)
+    return ss
+
+
+def labelShapeString(feature, ss):
+    """Étiquette parlante : <texte>_ShapeString (ex. Pocket_Text_ShapeString)."""
+    try:
+        label = feature.Label + "_ShapeString"
+        if ss is not None and ss.Label != label:
+            ss.Label = label
+    except Exception:
+        pass
+
+
+def migrateTexts(doc):
+    """Met les textes d'un document au format actuel : étiquette parlante des
+    ShapeString (si elle est encore automatique) et vrai lien FreeCAD entre un
+    texte figé et son ShapeString. Retourne le nombre d'objets changés."""
+    todo = []
+    for obj in doc.Objects:
+        rec = findTextRecord(obj) if not isShapeString(obj) else None
+        if not rec or rec.get("feature") is not obj or rec["kind"] == "legacy":
+            continue
+        ss = rec["ss"]
+        relabel = ss is not None and ss.Label.startswith("ShapeString")
+        relink = rec["kind"] == "frozen" and hasattr(obj, "TextObject")
+        # Texte enroulé : l'accroche du ShapeString ne sert pas, et une face
+        # perdue y provoquerait une erreur. On la retire.
+        detach = rec["kind"] != "flat" and ss is not None and hasattr(ss, "MapMode") and (
+            ss.MapMode != "Deactivated" or bool(ss.AttachmentSupport))
+        if relabel or relink or detach:
+            todo.append((obj, ss, relabel, relink, detach))
+    if not todo:
+        return 0
+    doc.openTransaction(tr("migrate_transaction"))
+    for obj, ss, relabel, relink, detach in todo:
+        if detach:
+            ss.MapMode = "Deactivated"
+            ss.AttachmentSupport = None
+            ss.Placement = FreeCAD.Placement()
+            ss.recompute()
+        if relink:
+            storeProps(obj, FROZEN_PROPS, {"ShapeString": ss})
+            try:
+                obj.removeProperty("TextObject")
+            except Exception:
+                pass
+        if relabel:
+            labelShapeString(obj, ss)
+    doc.commitTransaction()
+    return len(todo)
+
+
+def flatTextBroken(ss):
+    """Accroche d'un texte sur face plane perdue (« ?Face77 ») ou invalide."""
+    try:
+        sup = ss.AttachmentSupport
+        if not sup:
+            return True
+        obj, subs = sup[0]
+        name = subs[0] if subs else ""
+        if name.startswith("?") or "Invalid" in ss.State:
+            return True
+        return not isPlanarFace(obj.Shape.getElement(name))
+    except Exception:
+        return True
+
+
+def repairFlatTexts(doc):
+    """Textes sur face plane dont FreeCAD a perdu la face (pièce modifiée en
+    dessous, par exemple un texte figé recalculé) : la face est retrouvée sur
+    le même objet par la dernière position connue du texte (même plan, même
+    orientation), et l'accroche est refaite. Retourne le nombre de textes
+    réparés."""
+    repaired = 0
+    for feat in doc.Objects:
+        rec = findTextRecord(feat) if feat.TypeId in ("PartDesign::Pad", "PartDesign::Pocket") else None
+        if not rec or rec["kind"] != "flat":
+            continue
+        ss = rec["ss"]
+        if not flatTextBroken(ss):
+            continue
+        try:
+            src = ss.AttachmentSupport[0][0]
+            pl = ss.Placement  # dernier placement réussi (gardé par FreeCAD)
+            point = pl.Base
+            normal = pl.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+            lift = getattr(feat, "Lift", 0.0)
+            best = None
+            for i, f in enumerate(src.Shape.Faces, 1):
+                if not isPlanarFace(f):
+                    continue
+                plane = f.findPlane()
+                nf = plane.Axis
+                align = abs(nf.dot(normal))
+                if align < 0.999:
+                    continue
+                dist = abs(abs((point - plane.Position).dot(nf)) - abs(lift))
+                if dist > 1e-3:
+                    continue
+                score = f.distToShape(Part.Vertex(point - nf * (point - plane.Position).dot(nf)))[0]
+                if best is None or score < best[0]:
+                    best = (score, "Face{}".format(i))
+            if best is None:
+                raise ValueError("face not found")
+            ss.AttachmentSupport = [(src, best[1])]
+            ss.recompute()
+            repaired += 1
+            FreeCAD.Console.PrintMessage(tr("face_relinked").format(
+                label=feat.Label, face=best[1], src=src.Label))
+        except Exception as e:
+            FreeCAD.Console.PrintWarning("TextSurface : {} ({})\n".format(feat.Label, e))
+    return repaired
 
 
 def isShapeString(obj):
@@ -978,7 +1108,7 @@ def findTextRecord(obj):
         return None
     if obj.TypeId == "PartDesign::Boolean":
         if getattr(obj, "TSKind", "") == "frozen":
-            return dict(kind="frozen", feature=obj, ss=obj.Document.getObject(obj.TextObject),
+            return dict(kind="frozen", feature=obj, ss=frozenShapeString(obj),
                         additive=obj.Type == "Fuse")
         tool = frozenToolObject(obj)
         if tool is not None and (tool.Name.endswith("_Forme") or tool.Label.endswith("_Forme")):
@@ -996,7 +1126,7 @@ def findTextRecord(obj):
                 return rec
     if isShapeString(obj):
         for other in obj.Document.Objects:
-            if getattr(other, "TSKind", "") == "frozen" and getattr(other, "TextObject", "") == obj.Name:
+            if getattr(other, "TSKind", "") == "frozen" and frozenShapeString(other) is obj:
                 return findTextRecord(other)
     return None
 
@@ -1028,11 +1158,11 @@ def frozenFace(boolean):
 def buildFrozen(boolean, src, face_name, face, ss, p, additive):
     """(Re)calcule la forme d'un texte figé et mémorise ses réglages."""
     tool = wrappedTextSolid(
-        face, ss.Shape, p["AnchorU"], p["AnchorV"], p["UpAxis"], p["OffsetX"],
+        face, flatTextShape(ss), p["AnchorU"], p["AnchorV"], p["UpAxis"], p["OffsetX"],
         p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"], p["Depth"], additive)
     frozenToolObject(boolean).Shape = cleanTool(tool)
     values = dict(p)
-    values.update(TSKind="frozen", TextObject=ss.Name, FaceObject=src.Name,
+    values.update(TSKind="frozen", ShapeString=ss, FaceObject=src.Name,
                   FaceName=face_name, TextSignature=textSignature(ss),
                   FacePoint=face.Surface.value(p["AnchorU"], p["AnchorV"]),
                   FaceAxis=face.Surface.Axis)
@@ -1063,7 +1193,7 @@ def staleFrozenTexts(docs):
         for obj in doc.Objects:
             if getattr(obj, "TSKind", "") != "frozen" or obj.TypeId != "PartDesign::Boolean":
                 continue
-            ss = doc.getObject(obj.TextObject)
+            ss = frozenShapeString(obj)
             if ss is None:
                 continue
             if textSignature(ss) != obj.TextSignature:
@@ -1145,7 +1275,7 @@ class WrappedText:
             pass
         additive = "Additive" in obj.TypeId
         tool = wrappedTextSolid(
-            face, obj.Text.Shape, obj.AnchorU, obj.AnchorV, obj.UpAxis,
+            face, flatTextShape(obj.Text), obj.AnchorU, obj.AnchorV, obj.UpAxis,
             obj.OffsetX.Value, obj.OffsetY.Value, obj.Lift.Value,
             obj.TextAngle.Value, obj.Mirror, obj.Depth.Value, additive)
         obj.AddSubShape = tool
@@ -1316,7 +1446,7 @@ class TextSurfaceApp:
         face = self.selObj.Shape.getElement(self.nomFace)
         try:
             tool = wrappedTextSolid(
-                face, self.nouvelleShapeString.Shape, p["AnchorU"], p["AnchorV"],
+                face, flatTextShape(self.nouvelleShapeString), p["AnchorU"], p["AnchorV"],
                 p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
                 p["Mirror"], p["Depth"], additive)
         except Exception as e:
@@ -1396,8 +1526,9 @@ class TextSurfaceApp:
             module = loadWrapModule() if self.dlg.parametricCheck.isChecked() else None
             if module is not None:
                 # Paramétrique : suit les modifications de la pièce
-                module.makeWrappedText(
+                feat = module.makeWrappedText(
                     self.bodyOfFace, name, additive, self.selObj, self.nomFace, ss, **p)
+                labelShapeString(feat, ss)
                 ss.Visibility = False
             else:
                 self.makeFrozenText(name, additive, p)
@@ -1415,6 +1546,7 @@ class TextSurfaceApp:
             ss.Visibility = False
             # Réglages mémorisés : le texte pourra être modifié avec la macro
             storeProps(feat, FLAT_PROPS, self.flatParams())
+            labelShapeString(feat, ss)
 
         self.doc.recompute()
 
@@ -1432,6 +1564,7 @@ class TextSurfaceApp:
         ss = self.nouvelleShapeString
         ss.recompute()
         buildFrozen(boolean, self.selObj, self.nomFace, face, ss, p, additive)
+        labelShapeString(boolean, ss)
         ss.Visibility = False
 
     def finish(self, accepted):
@@ -2317,7 +2450,7 @@ def updateStaleFrozen():
         b, reason = min(stale, key=lambda item: treeIndex(item[0]))
         try:
             src, face, name, _ = frozenFace(b)
-            ss = doc.getObject(b.TextObject)
+            ss = frozenShapeString(b)
             ss.recompute()
             buildFrozen(b, src, name, face, ss, frozenParams(b), b.Type == "Fuse")
             if b.Name not in done:
@@ -2327,6 +2460,9 @@ def updateStaleFrozen():
             failed.append("• {} : {}".format(b.Label, e))
             skip.add(b.Name)
         doc.recompute()
+        # Un texte plan posé sur ce texte figé a pu perdre sa face
+        if repairFlatTexts(doc):
+            doc.recompute()
         if b.Name in done and any(x.Name == b.Name for x, _ in staleFrozenTexts([doc])):
             skip.add(b.Name)  # ne se stabilise pas : on n'insiste pas
     doc.commitTransaction()
@@ -2370,6 +2506,16 @@ def main():
         QtGui.QMessageBox.information(
             None, tr("repaired_title"), tr("repaired_msg").format(repaired))
         return
+    if FreeCAD.ActiveDocument is not None:
+        doc = FreeCAD.ActiveDocument
+        migrateTexts(doc)
+        if any(flatTextBroken(r["ss"]) for r in
+               (findTextRecord(o) for o in doc.Objects
+                if o.TypeId in ("PartDesign::Pad", "PartDesign::Pocket")) if r):
+            doc.openTransaction(tr("migrate_transaction"))
+            if repairFlatTexts(doc):
+                doc.recompute()
+            doc.commitTransaction()
     updated = updateStaleFrozen()
     if updated and not has_selection:
         # Lancée seulement pour mettre à jour : on le dit, puis on s'arrête là
