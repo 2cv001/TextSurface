@@ -64,7 +64,7 @@ Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souri
 | Offset Y | Décale le texte vers le haut des lettres (mm), en suivant la surface si elle est courbe. |
 | Offset Z | Décolle le texte de la face (positif) ou l'enfonce (négatif), en mm. |
 | Rotation | Fait tourner le texte sur la face, en degrés. Sert à corriger le sens choisi automatiquement (90°, 180°…). |
-| Pad | Texte en relief, avec sa hauteur en mm. |
+| Pad | Texte en relief, avec sa hauteur en mm. Coché par défaut. |
 | Cavité | Texte gravé, avec sa profondeur en mm. |
 | Texte attaché à la face | Cylindres et cônes uniquement. Voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face). |
 | Voir en temps réel | Met l'aperçu à jour à chaque modification. |

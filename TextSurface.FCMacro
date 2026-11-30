@@ -944,7 +944,33 @@ class TextSurfaceApp:
     # ------------------------------------------------
     # Résultat final
     # ------------------------------------------------
+    def rebuildShapeStringInTransaction(self):
+        """Ouvre la transaction de validation et y recrée le ShapeString de
+        travail (non enregistré), pour qu'un seul Ctrl+Z défasse tout."""
+        old = self.nouvelleShapeString
+        params = dict(String=old.String, FontFile=old.FontFile,
+                      Size=old.Size, Tracking=old.Tracking)
+        justification = old.Justification
+        attach = None
+        if not self.curved:
+            attach = (old.AttachmentSupport, old.MapMode, old.MapReversed,
+                      old.AttachmentOffset)
+        self.clearPreview()
+        self.doc.removeObject(old.Name)
+
+        self.doc.openTransaction(tr("transaction_name"))
+        ss = Draft.makeShapeString(**params)
+        ss.Justification = justification
+        self.bodyOfFace.addObject(ss)
+        if attach:
+            ss.AttachmentSupport, ss.MapMode, ss.MapReversed, ss.AttachmentOffset = attach
+        else:
+            ss.Visibility = False
+        ss.recompute()
+        self.nouvelleShapeString = ss
+
     def applyFinalResult(self):
+        self.rebuildShapeStringInTransaction()
         ss = self.nouvelleShapeString
         mirror = self.dlg.mirrorCheck.isChecked()
 
@@ -1000,7 +1026,8 @@ class TextSurfaceApp:
             self.clearPreview()
             self.doc.commitTransaction()
             return
-        # Noms relevés avant l'abandon : celui-ci peut rendre les objets Python invalides
+        # Les objets de travail ne sont pas enregistrés pour Annuler :
+        # on les retire simplement, sans toucher à l'historique.
         leftovers = []
         for obj in (self.previewObj, self.nouvelleShapeString):
             try:
@@ -1009,11 +1036,6 @@ class TextSurfaceApp:
             except Exception:
                 pass
         self.previewObj = None
-        # Si la transaction de la macro est toujours ouverte, l'abandon supprime
-        # tout ce qu'elle a créé. Mais FreeCAD a pu la clore entre-temps (action
-        # faite dans l'interface pendant que la fenêtre était ouverte) : l'aperçu
-        # et le texte restent alors dans le document, on les retire nous-mêmes.
-        self.doc.abortTransaction()
         for name in leftovers:
             try:
                 if self.doc.getObject(name):
@@ -1075,7 +1097,10 @@ class TextSurfaceApp:
             return
 
         self.doc = self.selObj.Document
-        self.doc.openTransaction(tr("transaction_name"))
+        # Pas de transaction pendant le réglage : FreeCAD clôt celle d'une macro
+        # dès qu'elle rend la main (fenêtre non modale). Les objets de travail
+        # (texte, aperçu) ne sont donc pas enregistrés pour Annuler (Ctrl+Z) ;
+        # le résultat est reconstruit dans une seule transaction à la validation.
 
         self.nouvelleShapeString = Draft.makeShapeString(
             String=tr("default_text"),
@@ -1108,9 +1133,10 @@ class TextSurfaceApp:
         self.dlg = textsurfdialog
         textsurfdialog.show()
 
+        # Pad (relief) proposé par défaut
+        textsurfdialog.padCheck.setChecked(True)
         if self.curved:
             # Sur une face courbe, le texte n'est visible que par l'aperçu
-            textsurfdialog.padCheck.setChecked(True)
             textsurfdialog.updatePreview()
 
 
@@ -1326,8 +1352,15 @@ class TextAdjustDialog(QtGui.QDialog):
             self.finished_ = True
             # Valeurs définitives, sans le décollement d'édition
             self.applyChanges(lift=0.0)
-            self.app.applyFinalResult()
-            self.app.finish(accepted=True)
+            try:
+                self.app.applyFinalResult()
+            except Exception as e:
+                # Rien de partiel dans la pièce : on défait la transaction
+                FreeCAD.Console.PrintError("TextSurface : {}\n".format(e))
+                self.app.doc.abortTransaction()
+                self.app.finish(accepted=False)
+            else:
+                self.app.finish(accepted=True)
         self.close()
         self.deleteLater()
 
@@ -1345,12 +1378,18 @@ class TextAdjustDialog(QtGui.QDialog):
     # Choix police
     # ------------------------------------------------
     def chooseFont(self):
-        font_path, _ = QtGui.QFileDialog.getOpenFileName(
-            self,
-            tr("font_dialog_title"),
-            "",
-            tr("font_dialog_filter")
-        )
+        # Ouvre dans le dossier de la police actuelle
+        start_dir = os.path.dirname(self.fontEdit.text().strip())
+        if not os.path.isdir(start_dir):
+            start_dir = os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts") \
+                if os.name == 'nt' else ""
+        args = [self, tr("font_dialog_title"), start_dir, tr("font_dialog_filter")]
+        if os.name == 'nt':
+            # La fenêtre de Windows montre C:\Windows\Fonts comme des familles
+            # de polices, pas comme des fichiers : le dossier paraît vide.
+            # Celle de Qt affiche les vrais fichiers .ttf / .otf.
+            args += ["", QtGui.QFileDialog.DontUseNativeDialog]
+        font_path, _ = QtGui.QFileDialog.getOpenFileName(*args)
 
         if font_path:
             self.fontEdit.setText(font_path)
