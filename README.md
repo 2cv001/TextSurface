@@ -176,4 +176,3 @@ Quand on coche la case, une fenêtre d'avertissement explique ces deux modes et 
 - Seules les faces planes, cylindriques et coniques sont acceptées. Une face issue d'une révolution peut ne pas être reconnue comme cylindre ou cône.
 - Un texte plus long que le tour d'un cylindre se chevauche lui-même.
 - Le sens du texte est choisi d'après la vue au lancement de la macro : tourner la vue avant de lancer, ou utiliser le réglage Rotation.
-- Comme pour toute fonction PartDesign, la face est repérée par son nom (Face1, Face2…). Une modification importante de la pièce en amont peut changer ce nom.
