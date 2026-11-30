@@ -996,17 +996,31 @@ class TextSurfaceApp:
 
     def finish(self, accepted):
         """Termine l'opération : valide ou annule tout en une étape d'Annuler."""
-        self.clearPreview()
         if accepted:
+            self.clearPreview()
             self.doc.commitTransaction()
-        else:
+            return
+        # Noms relevés avant l'abandon : celui-ci peut rendre les objets Python invalides
+        leftovers = []
+        for obj in (self.previewObj, self.nouvelleShapeString):
             try:
-                if self.doc.getObject(self.nouvelleShapeString.Name):
-                    self.doc.removeObject(self.nouvelleShapeString.Name)
+                if obj is not None:
+                    leftovers.append(obj.Name)
             except Exception:
                 pass
-            self.doc.abortTransaction()
-            self.doc.recompute()
+        self.previewObj = None
+        # Si la transaction de la macro est toujours ouverte, l'abandon supprime
+        # tout ce qu'elle a créé. Mais FreeCAD a pu la clore entre-temps (action
+        # faite dans l'interface pendant que la fenêtre était ouverte) : l'aperçu
+        # et le texte restent alors dans le document, on les retire nous-mêmes.
+        self.doc.abortTransaction()
+        for name in leftovers:
+            try:
+                if self.doc.getObject(name):
+                    self.doc.removeObject(name)
+            except Exception:
+                pass
+        self.doc.recompute()
 
     def run(self):
 
