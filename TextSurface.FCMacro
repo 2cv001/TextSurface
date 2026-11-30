@@ -145,6 +145,9 @@ TRANSLATIONS = {
         # Texte attaché : face retrouvée
         "face_relinked": "TextSurface : {label} – erreur ci-dessus corrigée automatiquement, "
                          "la face support a été retrouvée ({face} de {src}). Rien à faire.\n",
+        "wrap_fuse_failed": "le texte n'a pas pu être combiné avec la pièce. Il dépasse sans doute "
+                            "largement de la face (texte trop grand ou trop long) : réduire la taille "
+                            "du texte, ou le déplacer avec Offset X / Offset Y.",
 
         # Dialogue de police
         "font_dialog_title": "Choisir une police TrueType",
@@ -260,6 +263,9 @@ TRANSLATIONS = {
         # Attached text: face found again
         "face_relinked": "TextSurface: {label} – error above fixed automatically, "
                          "the support face was found again ({face} of {src}). Nothing to do.\n",
+        "wrap_fuse_failed": "the text could not be combined with the part. It probably extends far "
+                            "beyond the face (text too large or too long): reduce the text size, "
+                            "or move it with Offset X / Offset Y.",
 
         # Font dialog
         "font_dialog_title": "Choose a TrueType font",
@@ -735,6 +741,56 @@ def defaultAnchor(face, picked_point=None):
 # Fonction PartDesign paramétrique
 # -----------------------------------------------------------------------------
 
+def cleanTool(tool):
+    """Fusionne entre elles les lettres qui se chevauchent (texte plus long que
+    le tour, ou très grand) : un outil dont les solides se recoupent fausse
+    les opérations booléennes avec la pièce."""
+    solids = tool.Solids
+    if len(solids) < 2:
+        return tool
+    try:
+        merged = solids[0].multiFuse(solids[1:])
+        if not merged.isNull() and merged.isValid():
+            return merged.removeSplitter()
+    except Exception:
+        pass
+    return tool
+
+
+def combineWithBase(base, tool, additive):
+    """Ajoute (ou retire) le texte à la pièce. Plusieurs méthodes sont essayées,
+    et un résultat n'est gardé que s'il est plausible : valide, et un relief
+    doit ajouter de la matière, une gravure en retirer."""
+    tol = 1e-6 * base.Volume + 1e-3
+
+    def plausible(shape):
+        if shape is None or shape.isNull() or not shape.Solids or not shape.isValid():
+            return False
+        # Le texte doit vraiment changer la pièce (sinon il a été perdu)
+        if additive:
+            return shape.Volume > base.Volume + tol
+        return shape.Volume < base.Volume - tol
+
+    def direct(t):
+        return base.fuse(t) if additive else base.cut(t)
+
+    def oneByOne(t):
+        result = base
+        for solid in t.Solids:
+            result = result.fuse(solid) if additive else result.cut(solid)
+        return result
+
+    clean = cleanTool(tool)
+    for attempt in (lambda: direct(tool), lambda: direct(clean), lambda: oneByOne(clean)):
+        try:
+            result = attempt()
+        except Exception:
+            continue
+        if plausible(result):
+            return result
+    raise ValueError(tr("wrap_fuse_failed"))
+
+
 class WrappedText:
     """Proxy des objets PartDesign::FeatureAdditivePython /
     FeatureSubtractivePython « texte enroulé »."""
@@ -836,10 +892,8 @@ class WrappedText:
         base = obj.BaseFeature.Shape if obj.BaseFeature else None
         if base is None or base.isNull():
             result = tool
-        elif additive:
-            result = base.fuse(tool)
         else:
-            result = base.cut(tool)
+            result = combineWithBase(base, tool, additive)
         if len(result.Solids) == 1:
             result = result.Solids[0]
         obj.Shape = result
@@ -1076,7 +1130,7 @@ class TextSurfaceApp:
             p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
             p["Mirror"], p["Depth"], additive)
         shape_obj = self.doc.addObject("Part::Feature", name + "_Forme")
-        shape_obj.Shape = tool  # repère du Body, placement nul (attendu par le Booléen)
+        shape_obj.Shape = cleanTool(tool)  # repère du Body, placement nul (attendu par le Booléen)
         shape_obj.Visibility = False
         boolean = self.bodyOfFace.newObject("PartDesign::Boolean", name)
         boolean.Type = "Fuse" if additive else "Cut"
