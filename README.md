@@ -13,8 +13,9 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 5. [Faces planes](#5-faces-planes)
 6. [Cylindres et cônes](#6-cylindres-et-cônes)
 7. [Texte figé ou texte attaché à la face](#7-texte-figé-ou-texte-attaché-à-la-face)
-8. [Envoyer un fichier à quelqu'un](#8-envoyer-un-fichier-à-quelquun)
-9. [Limites connues](#9-limites-connues)
+8. [Modifier, déplacer ou remettre en place un texte](#8-modifier-déplacer-ou-remettre-en-place-un-texte)
+9. [Envoyer un fichier à quelqu'un](#9-envoyer-un-fichier-à-quelquun)
+10. [Limites connues](#10-limites-connues)
 
 ---
 
@@ -144,9 +145,12 @@ Sur un cylindre ou un cône, la case **Texte attaché à la face** permet de cho
 Le texte est calculé une seule fois, au moment où l'on valide. La macro crée :
 
 - `Pad_Texte_Forme` (ou `Cavite_Texte_Forme`) : la forme des lettres, cachée ;
-- `Pad_Texte` (ou `Cavite_Texte`) : un **Booléen** PartDesign qui l'ajoute à la pièce (ou l'en retire).
+- `Pad_Texte` (ou `Cavite_Texte`) : un **Booléen** PartDesign qui l'ajoute à la pièce (ou l'en retire) ;
+- le ShapeString du texte, caché : il garde le contenu, la police et la taille, avec leurs éventuels liens (cellule de tableur…).
 
-Ce sont des objets FreeCAD standard : **le fichier fonctionne sur n'importe quel ordinateur**. En contrepartie, le texte n'est plus lié à la face : si l'on modifie la pièce ensuite (rayon, hauteur…), le texte reste où il était. Il peut alors flotter au-dessus de la surface ou s'y enfoncer. Pour l'adapter, il faut le supprimer et relancer la macro.
+Les réglages du texte (face, position, sens, profondeur…) sont notés dans les propriétés du Booléen (groupe *TextSurface*, en lecture seule).
+
+Ce sont des objets FreeCAD standard : **le fichier fonctionne sur n'importe quel ordinateur**. En contrepartie, le texte n'est plus lié à la face : si l'on modifie la pièce ensuite (rayon, hauteur…), le texte reste où il était. Il peut alors flotter au-dessus de la surface ou s'y enfoncer. De même, changer le ShapeString (texte, taille, par exemple depuis une cellule) ne modifie pas les lettres. Pour remettre le texte à jour, il suffit de relancer la macro (voir la [section 8](#8-modifier-déplacer-ou-remettre-en-place-un-texte)).
 
 ### Texte attaché (case cochée)
 
@@ -156,9 +160,49 @@ L'objet créé est une fonction PartDesign écrite en Python (`PartDesign::Featu
 
 Un fichier FreeCAD n'enregistre pas ce code : seulement la forme calculée et le nom du module qui la calcule. Par sécurité, FreeCAD n'accepte de charger à l'ouverture d'un fichier que du code de FreeCAD ou d'un addon installé. C'est pourquoi, en validant un texte attaché, la macro **dépose le fichier `TextSurfaceWrap.py` dans le dossier `Mod/TextSurface` du profil FreeCAD** (sous Windows : `%APPDATA%\FreeCAD\v1-1\Mod\TextSurface`, le numéro dépendant de la version de FreeCAD). Ce fichier est une copie de la macro, mise à jour automatiquement si la macro change.
 
-Quand on coche la case, une fenêtre d'avertissement explique ces deux modes et le risque décrit à la [section suivante](#8-envoyer-un-fichier-à-quelquun). Le bouton par défaut est le refus.
+Quand on coche la case, une fenêtre d'avertissement explique ces deux modes et le risque décrit à la [section 9](#9-envoyer-un-fichier-à-quelquun). Le bouton par défaut est le refus.
 
-## 8. Envoyer un fichier à quelqu'un
+## 8. Modifier, déplacer ou remettre en place un texte
+
+### Modifier un texte
+
+Sélectionner un texte créé par la macro, puis lancer la macro. Pour le sélectionner : cliquer sur ses lettres dans la vue 3D, ou sur le texte dans l'arborescence (sa fonction `Pad_Texte`, `Cavite_Texte`… ou son ShapeString).
+
+La fenêtre s'ouvre, intitulée **Modifier le texte**, avec les réglages actuels du texte : contenu, police, taille, Offset X / Y / Z, rotation, miroir, profondeur. On les change, on regarde l'aperçu, puis **Valider** met le texte à jour. Un seul Annuler (Ctrl+Z) défait la modification.
+
+Le texte existant est modifié sur place, il n'est pas recréé : **ses liens sont conservés**. Si la taille ou le contenu est piloté par une expression (une cellule de tableur, par exemple), le champ correspondant est grisé dans la fenêtre, et sa bulle d'aide indique l'expression : c'est la source (la cellule) qu'il faut modifier.
+
+Pad ou Cavité, texte figé ou attaché : ces choix ne changent pas en modification. Pour changer de type, il faut créer un nouveau texte.
+
+### Déplacer un texte sur une autre face
+
+Sélectionner le texte (clic sur ses lettres) **et** la nouvelle face, puis lancer la macro. Le texte se place sur la nouvelle face comme un nouveau texte : centré sur la face (face plane) ou sur le point cliqué (cylindre, cône), orienté d'après la vue. Ses autres réglages sont gardés.
+
+Le déplacement n'est possible que vers une face du même type :
+
+- d'une face plane vers une autre face plane ;
+- d'un cylindre ou d'un cône vers un autre cylindre ou cône.
+
+Pour passer d'une face plane à une face courbe, ou l'inverse, il faut créer un nouveau texte.
+
+La nouvelle face doit exister avant le texte dans l'arborescence du Body (sinon le texte dépendrait de lui-même). Une face cliquée sur la pièce finale est automatiquement retrouvée sur la pièce telle qu'elle était juste avant le texte.
+
+Astuce : dans l'arborescence, cliquer sur un objet puis sur une face de ce même objet dans la vue 3D ne garde que la face. Pour sélectionner le texte et sa nouvelle face, cliquer plutôt sur les lettres du texte dans la vue 3D.
+
+### Remettre en place un texte figé
+
+Un texte figé ne suit pas les modifications (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). Chaque fois qu'on lance la macro, elle vérifie les textes figés du document actif et recalcule, sans rien demander, ceux qui ne sont plus à jour :
+
+- **texte, taille ou police modifiés** : le ShapeString a changé, par exemple parce qu'une cellule du tableur a changé ;
+- **n'est plus sur sa face** : la pièce a été modifiée sous le texte (rayon, hauteur…).
+
+Les lettres sont recalculées avec les réglages mémorisés et reposées sur leur face (retrouvée par sa position si FreeCAD l'a renommée). La Vue rapport liste les textes recalculés, et un seul Annuler (Ctrl+Z) défait cette mise à jour. Si rien n'était sélectionné, la macro indique le nombre de textes recalculés et s'arrête là : lancer la macro sans sélection sert donc à mettre à jour les textes figés.
+
+Si la face d'un texte figé ne peut pas être retrouvée, une fenêtre le signale : sélectionner alors le texte et sa nouvelle face, puis relancer la macro.
+
+Les textes figés créés avec une version de la macro antérieure à cette fonction n'ont pas mémorisé leurs réglages : ils ne peuvent pas être modifiés et doivent être recréés une fois.
+
+## 9. Envoyer un fichier à quelqu'un
 
 - **Faces planes et texte figé** : aucune précaution, le fichier fonctionne partout.
 - **Texte attaché** : sur un ordinateur où la macro n'a jamais été lancée,
@@ -171,7 +215,7 @@ Quand on coche la case, une fenêtre d'avertissement explique ces deux modes et 
 
 **Pour réparer**, la personne qui reçoit le fichier lance la macro une fois, **le fichier étant ouvert** : l'ouvrir puis la fermer suffit. La macro détecte les textes attachés privés de leur calcul, dépose `TextSurfaceWrap.py` dans le dossier indiqué à la [section 7](#texte-attaché-case-cochée), réactive les textes et recalcule la pièce, sans avoir à rouvrir le fichier. Si aucune face n'est sélectionnée, elle affiche simplement le nombre de textes réactivés. Les ouvertures suivantes fonctionnent normalement.
 
-## 9. Limites connues
+## 10. Limites connues
 
 - Seules les faces planes, cylindriques et coniques sont acceptées. Une face issue d'une révolution peut ne pas être reconnue comme cylindre ou cône.
 - Un texte plus long que le tour d'un cylindre se chevauche lui-même.
