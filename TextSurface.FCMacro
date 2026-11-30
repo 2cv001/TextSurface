@@ -86,8 +86,9 @@ TRANSLATIONS = {
             "<b>Texte figé (case décochée, recommandé)</b><br>"
             "Le texte est calculé une seule fois, au moment où vous validez. Il n'est plus lié à "
             "la face : si vous modifiez la pièce ensuite, le texte reste où il était. Il peut "
-            "alors flotter au-dessus de la surface ou s'y enfoncer. Pour l'adapter, il faut le "
-            "supprimer et relancer la macro. En contrepartie, le fichier fonctionne sur "
+            "alors flotter au-dessus de la surface ou s'y enfoncer. Pour le remettre en place, "
+            "relancez la macro : elle recalcule les textes figés qui ne sont plus à jour. "
+            "En contrepartie, le fichier fonctionne sur "
             "n'importe quel ordinateur.<br><br>"
             "<b>Le risque du texte attaché</b><br>"
             "Le recalcul du texte attaché dépend du code de cette macro. Sur un ordinateur où "
@@ -141,6 +142,35 @@ TRANSLATIONS = {
         "tip_validate": "Crée le texte dans la pièce et ferme la fenêtre.\n"
                         "Un seul Annuler (Ctrl+Z) défait toute l'opération.",
         "tip_cancel": "Ferme la fenêtre sans rien modifier.",
+
+        # Modification d'un texte existant
+        "edit_window_title": "Modifier le texte",
+        "edit_transaction_name": "Modifier le texte sur surface",
+        "several_texts_msg": "Sélectionnez un seul texte à modifier (avec, si besoin, "
+                             "sa nouvelle face).",
+        "legacy_frozen_msg": "Ce texte figé a été créé avec une ancienne version de la macro : "
+                             "ses réglages n'ont pas été mémorisés et il ne peut pas être "
+                             "modifié. Supprimez-le et créez-en un nouveau.",
+        "family_flat_msg": "Ce texte est sur une face plane : il ne peut être déplacé que sur "
+                           "une autre face plane. Pour le mettre sur un cylindre ou un cône, "
+                           "créez un nouveau texte.",
+        "family_curved_msg": "Ce texte est sur un cylindre ou un cône : il ne peut être déplacé "
+                             "que sur un autre cylindre ou cône. Pour le mettre sur une face "
+                             "plane, créez un nouveau texte.",
+        "face_after_text_msg": "Cette face n'existe pas encore à l'endroit du texte dans "
+                               "l'arborescence (elle est créée après lui) : impossible d'y "
+                               "placer le texte.",
+        "other_body_msg": "La face doit appartenir au même Body que le texte.",
+        "need_support_msg": "La face support de ce texte est introuvable. Sélectionnez le "
+                            "texte ET sa nouvelle face, puis relancez la macro.",
+        "bound_tip": "Piloté par l'expression {} : modifiez sa source (cellule…) pour le changer.",
+        "stale_title": "Textes figés",
+        "stale_reason_text": "texte, taille ou police modifiés",
+        "stale_reason_face": "n'est plus sur sa face (pièce modifiée)",
+        "stale_transaction": "Mise à jour des textes figés",
+        "stale_done": "{} texte(s) figé(s) n'étaient plus à jour : recalculé(s).",
+        "stale_failed": "Ces textes figés ne sont plus à jour, mais n'ont pas pu être "
+                        "recalculés. Sélectionnez le texte et sa face, puis relancez la macro :",
 
         # Texte attaché : face retrouvée
         "face_relinked": "TextSurface : {label} – erreur ci-dessus corrigée automatiquement, "
@@ -205,8 +235,9 @@ TRANSLATIONS = {
             "<b>Frozen text (box unchecked, recommended)</b><br>"
             "The text is computed only once, when you click OK. It is no longer linked to the "
             "face: if you modify the part afterwards, the text stays where it was. It may then "
-            "float above the surface or sink into it. To adapt it, delete it and run the macro "
-            "again. In return, the file works on any computer.<br><br>"
+            "float above the surface or sink into it. To put it back, run the macro again: it "
+            "recomputes the frozen texts that are out of date. In return, the file works "
+            "on any computer.<br><br>"
             "<b>The risk of attached text</b><br>"
             "Recomputing attached text depends on the code of this macro. On a computer where "
             "the macro has never been run:<br>"
@@ -259,6 +290,32 @@ TRANSLATIONS = {
         "tip_validate": "Creates the text in the part and closes the window.\n"
                         "A single Undo (Ctrl+Z) reverts the whole operation.",
         "tip_cancel": "Closes the window without changing anything.",
+
+        # Editing an existing text
+        "edit_window_title": "Edit text",
+        "edit_transaction_name": "Edit text on surface",
+        "several_texts_msg": "Select a single text to edit (with its new face if needed).",
+        "legacy_frozen_msg": "This frozen text was created with an older version of the macro: "
+                             "its settings were not saved and it cannot be edited. Delete it "
+                             "and create a new one.",
+        "family_flat_msg": "This text is on a planar face: it can only be moved to another "
+                           "planar face. To put it on a cylinder or cone, create a new text.",
+        "family_curved_msg": "This text is on a cylinder or cone: it can only be moved to "
+                             "another cylinder or cone. To put it on a planar face, create a "
+                             "new text.",
+        "face_after_text_msg": "This face does not exist yet at the text's position in the "
+                               "tree (it is created after it): the text cannot be placed there.",
+        "other_body_msg": "The face must belong to the same Body as the text.",
+        "need_support_msg": "The support face of this text cannot be found. Select the text "
+                            "AND its new face, then run the macro again.",
+        "bound_tip": "Driven by the expression {}: change its source (cell…) to modify it.",
+        "stale_title": "Frozen texts",
+        "stale_reason_text": "text, size or font changed",
+        "stale_reason_face": "no longer on its face (part modified)",
+        "stale_transaction": "Update frozen texts",
+        "stale_done": "{} frozen text(s) were out of date: recomputed.",
+        "stale_failed": "These frozen texts are out of date but could not be recomputed. "
+                        "Select the text and its face, then run the macro again:",
 
         # Attached text: face found again
         "face_relinked": "TextSurface: {label} – error above fixed automatically, "
@@ -791,6 +848,239 @@ def combineWithBase(base, tool, additive):
     raise ValueError(tr("wrap_fuse_failed"))
 
 
+def locateFace(src, name, point=None, axis=None, planar=False):
+    """Face support d'un texte : (face, nom, renommée ?).
+
+    Si le nom ne désigne plus une face du bon type (FreeCAD a perdu la
+    référence après une modification de la pièce : « ?Face10 »), la face est
+    cherchée par sa position : celle du bon type la plus proche du dernier
+    point connu du texte, avec un axe resté parallèle. Sans point connu : même
+    numéro de face, sinon seule face du bon type."""
+    good = isPlanarFace if planar else isWrappable
+    try:
+        face = src.Shape.getElement(name)
+        if good(face):
+            return face, name, False
+    except Exception:
+        pass
+
+    faces = [(i, f) for i, f in enumerate(src.Shape.Faces, 1) if good(f)]
+    if not faces:
+        raise ValueError("no suitable face left on {}".format(src.Label))
+    if point is not None:
+        vertex = Part.Vertex(point)
+
+        def score(item):
+            f = item[1]
+            d = f.distToShape(vertex)[0]
+            if axis is not None and not planar:
+                # Pénalité si l'axe n'est plus parallèle
+                d += 100.0 * (1.0 - abs(f.Surface.Axis.dot(axis)))
+            return d
+        index, face = min(faces, key=score)
+    else:
+        m = re.search(r"Face(\d+)$", name)
+        by_index = [it for it in faces if m and it[0] == int(m.group(1))]
+        if by_index:
+            index, face = by_index[0]
+        elif len(faces) == 1:
+            index, face = faces[0]
+        else:
+            raise ValueError("support face {} lost, select it again".format(name))
+    return face, "Face{}".format(index), True
+
+
+# --- Mémoire des réglages d'un texte (pour pouvoir le modifier plus tard) ---
+# Propriétés FreeCAD ordinaires : le fichier n'a pas besoin de la macro.
+TS_GROUP = "TextSurface"
+
+FLAT_PROPS = [
+    ("App::PropertyString", "TSKind"),
+    ("App::PropertyPlacement", "BaseOffset"),
+    ("App::PropertyFloat", "OffsetX"),
+    ("App::PropertyFloat", "OffsetY"),
+    ("App::PropertyFloat", "Lift"),
+    ("App::PropertyFloat", "TextAngle"),
+    ("App::PropertyBool", "Mirror"),
+]
+
+FROZEN_PROPS = [
+    ("App::PropertyString", "TSKind"),
+    ("App::PropertyString", "TextObject"),
+    ("App::PropertyString", "FaceObject"),
+    ("App::PropertyString", "FaceName"),
+    ("App::PropertyFloat", "AnchorU"),
+    ("App::PropertyFloat", "AnchorV"),
+    ("App::PropertyString", "UpAxis"),
+    ("App::PropertyFloat", "OffsetX"),
+    ("App::PropertyFloat", "OffsetY"),
+    ("App::PropertyFloat", "Lift"),
+    ("App::PropertyFloat", "TextAngle"),
+    ("App::PropertyBool", "Mirror"),
+    ("App::PropertyFloat", "Depth"),
+    ("App::PropertyVector", "FacePoint"),
+    ("App::PropertyVector", "FaceAxis"),
+    ("App::PropertyString", "TextSignature"),
+]
+
+
+def storeProps(obj, spec, values):
+    """Ajoute (si besoin) et remplit les propriétés mémorisées, en lecture
+    seule dans le panneau des propriétés : on les modifie avec la macro."""
+    for typ, name in spec:
+        if not hasattr(obj, name):
+            obj.addProperty(typ, name, TS_GROUP, "TextSurface")
+            try:
+                obj.setEditorMode(name, 1)
+            except Exception:
+                pass
+        if name in values:
+            setattr(obj, name, values[name])
+
+
+def textSignature(ss):
+    """Empreinte de la forme du texte plat : change si le texte, la taille ou
+    la police changent (même par une expression ou une cellule)."""
+    try:
+        sh = ss.Shape
+        if sh.isNull():
+            return ""
+        bb = sh.BoundBox
+        return "{}|{:.6f}|{:.4f}|{:.4f}".format(len(sh.Edges), sh.Area, bb.XLength, bb.YLength)
+    except Exception:
+        return ""
+
+
+def isShapeString(obj):
+    return obj is not None and hasattr(obj, "String") and hasattr(obj, "FontFile")
+
+
+def frozenToolObject(boolean):
+    group = getattr(boolean, "Group", None) or []
+    return group[0] if group else None
+
+
+def findTextRecord(obj):
+    """Texte créé par la macro auquel appartient obj (la fonction, son
+    ShapeString ou la forme d'un texte figé). Retourne un dict
+    {kind, feature, ss, additive}, {"kind": "legacy"} pour un texte figé
+    ancien (non modifiable), ou None."""
+    if obj is None:
+        return None
+    if isAttachedText(obj):
+        return dict(kind="attached", feature=obj, ss=obj.Text,
+                    additive="Additive" in obj.TypeId)
+    if obj.TypeId in ("PartDesign::Pad", "PartDesign::Pocket"):
+        prof = obj.Profile
+        ss = prof[0] if isinstance(prof, tuple) and prof else prof
+        if isShapeString(ss):
+            return dict(kind="flat", feature=obj, ss=ss, additive=obj.TypeId == "PartDesign::Pad")
+        return None
+    if obj.TypeId == "PartDesign::Boolean":
+        if getattr(obj, "TSKind", "") == "frozen":
+            return dict(kind="frozen", feature=obj, ss=obj.Document.getObject(obj.TextObject),
+                        additive=obj.Type == "Fuse")
+        tool = frozenToolObject(obj)
+        if tool is not None and (tool.Name.endswith("_Forme") or tool.Label.endswith("_Forme")):
+            return {"kind": "legacy", "feature": obj}
+        return None
+    # ShapeString ou forme d'un texte figé : remonter d'un niveau à la fonction
+    # (pas plus : une face support sélectionnée n'est pas le texte)
+    if not (isShapeString(obj) or obj.TypeId == "Part::Feature"):
+        return None
+    for parent in obj.InList:
+        if parent.TypeId in ("PartDesign::Pad", "PartDesign::Pocket", "PartDesign::Boolean") \
+                or isAttachedText(parent):
+            rec = findTextRecord(parent)
+            if rec:
+                return rec
+    if isShapeString(obj):
+        for other in obj.Document.Objects:
+            if getattr(other, "TSKind", "") == "frozen" and getattr(other, "TextObject", "") == obj.Name:
+                return findTextRecord(other)
+    return None
+
+
+def textToolShape(rec):
+    """Volume des lettres d'un texte (repère du Body), pour reconnaître un clic
+    sur ses lettres dans la vue 3D."""
+    f = rec["feature"]
+    try:
+        if rec["kind"] == "frozen":
+            return frozenToolObject(f).Shape
+        return f.AddSubShape
+    except Exception:
+        return None
+
+
+def frozenFace(boolean):
+    """Face support mémorisée d'un texte figé : (objet, face, nom, renommée)."""
+    doc = boolean.Document
+    src = doc.getObject(boolean.FaceObject)
+    if src is None:
+        raise ValueError("support object {} not found".format(boolean.FaceObject))
+    point = boolean.FacePoint if boolean.FacePoint.Length > 0 else None
+    axis = boolean.FaceAxis if boolean.FaceAxis.Length > 0 else None
+    face, name, changed = locateFace(src, boolean.FaceName, point, axis)
+    return src, face, name, changed
+
+
+def buildFrozen(boolean, src, face_name, face, ss, p, additive):
+    """(Re)calcule la forme d'un texte figé et mémorise ses réglages."""
+    tool = wrappedTextSolid(
+        face, ss.Shape, p["AnchorU"], p["AnchorV"], p["UpAxis"], p["OffsetX"],
+        p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"], p["Depth"], additive)
+    frozenToolObject(boolean).Shape = cleanTool(tool)
+    values = dict(p)
+    values.update(TSKind="frozen", TextObject=ss.Name, FaceObject=src.Name,
+                  FaceName=face_name, TextSignature=textSignature(ss),
+                  FacePoint=face.Surface.value(p["AnchorU"], p["AnchorV"]),
+                  FaceAxis=face.Surface.Axis)
+    storeProps(boolean, FROZEN_PROPS, values)
+    boolean.touch()
+
+
+def frozenParams(boolean):
+    return dict(AnchorU=boolean.AnchorU, AnchorV=boolean.AnchorV, UpAxis=boolean.UpAxis,
+                OffsetX=boolean.OffsetX, OffsetY=boolean.OffsetY, Lift=boolean.Lift,
+                TextAngle=boolean.TextAngle, Mirror=boolean.Mirror, Depth=boolean.Depth)
+
+
+def surfaceDistance(surface, point):
+    try:
+        u, v = surface.parameter(point)
+        return (surface.value(u, v) - point).Length
+    except Exception:
+        return float("inf")
+
+
+def staleFrozenTexts(docs):
+    """Textes figés qui ne sont plus à jour : [(booléen, raison)].
+    Raisons : le texte a changé (contenu, taille, police…) ou il n'est plus
+    sur sa face (pièce modifiée)."""
+    out = []
+    for doc in docs:
+        for obj in doc.Objects:
+            if getattr(obj, "TSKind", "") != "frozen" or obj.TypeId != "PartDesign::Boolean":
+                continue
+            ss = doc.getObject(obj.TextObject)
+            if ss is None:
+                continue
+            if textSignature(ss) != obj.TextSignature:
+                out.append((obj, "text"))
+                continue
+            try:
+                src, face, name, changed = frozenFace(obj)
+                # Distance à la SURFACE (cylindre, cône complet) et non à la face :
+                # une face découpée (cylindres qui se coupent) peut ne pas contenir
+                # le point d'ancrage, même juste après le recalcul.
+                if changed or surfaceDistance(face.Surface, obj.FacePoint) > 1e-4:
+                    out.append((obj, "face"))
+            except Exception:
+                out.append((obj, "face"))
+    return out
+
+
 class WrappedText:
     """Proxy des objets PartDesign::FeatureAdditivePython /
     FeatureSubtractivePython « texte enroulé »."""
@@ -829,49 +1119,19 @@ class WrappedText:
         self.setProperties(obj)
 
     def findFace(self, obj):
-        """Face support. Si FreeCAD a perdu sa référence (pièce modifiée en
-        amont : « Invalid shape name ?Face10 »), cherche le cylindre ou le cône
-        le plus proche de la dernière position connue du texte, et met le lien
-        à jour."""
+        """Face support. Si FreeCAD a perdu sa référence, elle est retrouvée
+        par sa position (voir locateFace) et le lien est mis à jour."""
         src, subs = obj.Face
-        name = subs[0] if subs else ""
-        try:
-            face = src.Shape.getElement(name)
-            if isWrappable(face):
-                return face
-        except Exception:
-            pass
-
-        faces = [(i, f) for i, f in enumerate(src.Shape.Faces, 1) if isWrappable(f)]
-        if not faces:
-            raise ValueError("no cylinder or cone left on {}".format(src.Label))
         known = obj.FacePoint.Length > 0 or obj.FaceAxis.Length > 0
-        if known:
-            point = Part.Vertex(obj.FacePoint)
-
-            def score(item):
-                f = item[1]
-                d = f.distToShape(point)[0]
-                if obj.FaceAxis.Length > 0:
-                    # Pénalité si l'axe n'est plus parallèle
-                    d += 100.0 * (1.0 - abs(f.Surface.Axis.dot(obj.FaceAxis)))
-                return d
-            index, face = min(faces, key=score)
-        else:
-            # Objet créé avant cette mémoire : même numéro de face, sinon seul candidat
-            m = re.search(r"Face(\d+)$", name)
-            by_index = [it for it in faces if m and it[0] == int(m.group(1))]
-            if by_index:
-                index, face = by_index[0]
-            elif len(faces) == 1:
-                index, face = faces[0]
-            else:
-                raise ValueError("support face {} lost, select it again".format(name))
-        new_name = "Face{}".format(index)
-        obj.Face = (src, [new_name])
-        # Message simple (pas un avertissement) : le problème est réglé
-        FreeCAD.Console.PrintMessage(tr("face_relinked").format(
-            label=obj.Label, face=new_name, src=src.Label))
+        face, new_name, changed = locateFace(
+            src, subs[0] if subs else "",
+            obj.FacePoint if known else None,
+            obj.FaceAxis if obj.FaceAxis.Length > 0 else None)
+        if changed:
+            obj.Face = (src, [new_name])
+            # Message simple (pas un avertissement) : le problème est réglé
+            FreeCAD.Console.PrintMessage(tr("face_relinked").format(
+                label=obj.Label, face=new_name, src=src.Label))
         return face
 
     def execute(self, obj):
@@ -921,6 +1181,40 @@ def makeWrappedText(body, name, additive, face_obj, face_name, text_obj, **param
     return obj
 
 
+def isBound(obj, prop):
+    """Propriété pilotée par une expression (cellule de tableur…)."""
+    try:
+        return any(path == prop for path, _ in obj.ExpressionEngine)
+    except Exception:
+        return False
+
+
+def boundExpression(obj, prop):
+    try:
+        for path, expr in obj.ExpressionEngine:
+            if path == prop:
+                return expr
+    except Exception:
+        pass
+    return None
+
+
+def userPlacement(x, y, z, angle, mirror, lift=0.0):
+    """Offsets et rotation exprimés dans le repère du texte (face plane).
+    Le miroir retourne le texte (Z vers l'intérieur) ; l'extrusion est
+    ensuite inversée pour rester du bon côté."""
+    user = FreeCAD.Placement(
+        FreeCAD.Vector(x, y, z + lift),
+        FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), angle)
+    )
+    if mirror:
+        user = user.multiply(FreeCAD.Placement(
+            FreeCAD.Vector(0, 0, 0),
+            FreeCAD.Rotation(FreeCAD.Vector(0, 1, 0), 180)
+        ))
+    return user
+
+
 class TextSurfaceApp:
 
     def __init__(self):
@@ -939,6 +1233,8 @@ class TextSurfaceApp:
         self.anchorU = 0.0
         self.anchorV = 0.0
         self.upAxis = "+V"
+        # Texte existant en cours de modification (None : nouveau texte)
+        self.edit = None
 
     # ------------------------------------------------
     # Trouver le Body parent
@@ -953,13 +1249,13 @@ class TextSurfaceApp:
     # ------------------------------------------------
     # Placement du texte
     # ------------------------------------------------
-    def setupAttachment(self):
+    def setupAttachment(self, base=None):
         """Attache le ShapeString à la face et calcule le décalage qui l'oriente
-        correctement (normale sortante, texte lisible depuis la vue)."""
+        correctement (normale sortante, texte lisible depuis la vue). base :
+        décalage déjà connu (texte modifié sur sa propre face)."""
         ss = self.nouvelleShapeString
         face = self.selObj.Shape.getElement(self.nomFace)
         _, self.normalLocal = faceCenterAndNormal(face)
-        desired = computeTextPlacement(face, getViewUp(self.bodyOfFace))
 
         ss.MapReversed = False
         ss.AttachmentOffset = FreeCAD.Placement()
@@ -967,23 +1263,22 @@ class TextSurfaceApp:
         ss.MapMode = 'FlatFace'
         ss.recompute()
 
-        # Placement final = placement d'attache * offset
-        self.baseOffset = ss.Placement.inverse().multiply(desired)
+        if base is not None:
+            self.baseOffset = base
+        else:
+            # Placement final = placement d'attache * offset
+            desired = computeTextPlacement(face, getViewUp(self.bodyOfFace))
+            self.baseOffset = ss.Placement.inverse().multiply(desired)
 
     def setUserOffset(self, x, y, z, angle, mirror, lift=0.0):
-        """Offsets et rotation exprimés dans le repère du texte.
-        Le miroir retourne le texte (Z vers l'intérieur) ; l'extrusion est
-        ensuite inversée pour rester du bon côté."""
-        user = FreeCAD.Placement(
-            FreeCAD.Vector(x, y, z + lift),
-            FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), angle)
-        )
-        if mirror:
-            user = user.multiply(FreeCAD.Placement(
-                FreeCAD.Vector(0, 0, 0),
-                FreeCAD.Rotation(FreeCAD.Vector(0, 1, 0), 180)
-            ))
-        self.nouvelleShapeString.AttachmentOffset = self.baseOffset.multiply(user)
+        self.nouvelleShapeString.AttachmentOffset = self.baseOffset.multiply(
+            userPlacement(x, y, z, angle, mirror, lift))
+
+    def flatParams(self):
+        d = self.dlg
+        return dict(TSKind="flat", BaseOffset=self.baseOffset, OffsetX=d.xSpin.value(),
+                    OffsetY=d.ySpin.value(), Lift=d.zSpin.value(),
+                    TextAngle=d.rotSpin.value(), Mirror=d.mirrorCheck.isChecked())
 
     # ------------------------------------------------
     # Effacer le preview
@@ -1088,6 +1383,9 @@ class TextSurfaceApp:
         self.nouvelleShapeString = ss
 
     def applyFinalResult(self):
+        if self.edit is not None:
+            self.applyEditResult()
+            return
         self.rebuildShapeStringInTransaction()
         ss = self.nouvelleShapeString
         mirror = self.dlg.mirrorCheck.isChecked()
@@ -1104,39 +1402,37 @@ class TextSurfaceApp:
             else:
                 self.makeFrozenText(name, additive, p)
 
-        elif self.dlg.padCheck.isChecked():
-            pad = self.bodyOfFace.newObject("PartDesign::Pad", tr("pad_object_name"))
-            pad.Profile = ss
-            pad.Length = self.dlg.padSpin.value()
-            pad.Reversed = mirror
+        elif self.dlg.padCheck.isChecked() or self.dlg.cavityCheck.isChecked():
+            pad_op = self.dlg.padCheck.isChecked()
+            if pad_op:
+                feat = self.bodyOfFace.newObject("PartDesign::Pad", tr("pad_object_name"))
+                feat.Length = self.dlg.padSpin.value()
+            else:
+                feat = self.bodyOfFace.newObject("PartDesign::Pocket", tr("cavity_object_name"))
+                feat.Length = self.dlg.cavitySpin.value()
+            feat.Profile = ss
+            feat.Reversed = mirror
             ss.Visibility = False
-
-        elif self.dlg.cavityCheck.isChecked():
-            pocket = self.bodyOfFace.newObject("PartDesign::Pocket", tr("cavity_object_name"))
-            pocket.Profile = ss
-            pocket.Length = self.dlg.cavitySpin.value()
-            pocket.Reversed = mirror
-            ss.Visibility = False
+            # Réglages mémorisés : le texte pourra être modifié avec la macro
+            storeProps(feat, FLAT_PROPS, self.flatParams())
 
         self.doc.recompute()
 
     def makeFrozenText(self, name, additive, p):
         """Texte figé : volume calculé une fois, ajouté par un Booléen PartDesign.
         Uniquement des objets FreeCAD standard : le fichier fonctionne partout,
-        mais le texte ne suit pas une modification de la pièce."""
+        mais le texte ne suit pas une modification de la pièce. Le ShapeString
+        est gardé (caché) avec ses réglages, pour pouvoir modifier le texte."""
         face = self.selObj.Shape.getElement(self.nomFace)
-        tool = wrappedTextSolid(
-            face, self.nouvelleShapeString.Shape, p["AnchorU"], p["AnchorV"],
-            p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
-            p["Mirror"], p["Depth"], additive)
         shape_obj = self.doc.addObject("Part::Feature", name + "_Forme")
-        shape_obj.Shape = cleanTool(tool)  # repère du Body, placement nul (attendu par le Booléen)
         shape_obj.Visibility = False
         boolean = self.bodyOfFace.newObject("PartDesign::Boolean", name)
         boolean.Type = "Fuse" if additive else "Cut"
         boolean.addObjects([shape_obj])
-        # Le texte plat ne sert plus à rien
-        self.doc.removeObject(self.nouvelleShapeString.Name)
+        ss = self.nouvelleShapeString
+        ss.recompute()
+        buildFrozen(boolean, self.selObj, self.nomFace, face, ss, p, additive)
+        ss.Visibility = False
 
     def finish(self, accepted):
         """Termine l'opération : valide ou annule tout en une étape d'Annuler."""
@@ -1162,6 +1458,296 @@ class TextSurfaceApp:
                 pass
         self.doc.recompute()
 
+    # ------------------------------------------------
+    # Sélection
+    # ------------------------------------------------
+    def warn(self, msg):
+        QtGui.QMessageBox.warning(None, tr("window_title"), msg)
+
+    def analyseSelection(self):
+        """Textes existants sélectionnés (dans l'arbre, ou par un clic sur leurs
+        lettres) et faces sélectionnées : [(objet, face, point cliqué global)]."""
+        texts, faces = [], []
+
+        def addText(rec):
+            if all(r["feature"] is not rec["feature"] for r in texts):
+                texts.append(rec)
+
+        for sel in FreeCADGui.Selection.getSelectionEx():
+            obj = sel.Object
+            subs = list(sel.SubElementNames)
+            if not subs:
+                rec = findTextRecord(obj)
+                if rec:
+                    addText(rec)
+                continue
+            points = list(sel.PickedPoints)
+            for i, sub in enumerate(subs):
+                if not sub.split(".")[-1].startswith("Face"):
+                    continue
+                pt = points[i] if i < len(points) else None
+                rec = self.textAtPoint(obj, sub, pt)
+                if rec:
+                    addText(rec)
+                else:
+                    faces.append((obj, sub, pt))
+        return texts, faces
+
+    def textAtPoint(self, obj, sub, pt):
+        """Texte de la macro dont une lettre a été cliquée. La face cliquée est
+        une face de lettre si son contour est posé sur le volume des lettres.
+        Le point cliqué seul ne suffit pas : la vue 3D le calcule sur un
+        maillage approché, à quelques centièmes de mm de la vraie surface."""
+        body = self.findBodyOf(obj)
+        if body is None:
+            return None
+        try:
+            face = obj.Shape.getElement(sub.split(".")[-1])
+            # Repère de la forme de l'objet → repère du Body
+            to_body = body.getGlobalPlacement().inverse().multiply(obj.getGlobalPlacement())
+            outline = [to_body.multVec(v.Point) for v in face.OuterWire.Vertexes][:8]
+        except Exception:
+            outline = []
+        local = None
+        if pt is not None:
+            local = Part.Vertex(body.getGlobalPlacement().inverse().multVec(pt))
+        for feat in body.Group:
+            rec = findTextRecord(feat) if not isShapeString(feat) else None
+            if not rec or rec["feature"] is not feat or rec["kind"] == "legacy":
+                continue
+            tool = textToolShape(rec)
+            if tool is None or tool.isNull():
+                continue
+            try:
+                if outline and all(tool.distToShape(Part.Vertex(p))[0] < 1e-2 for p in outline):
+                    return rec
+                if local is not None and tool.distToShape(local)[0] < 1e-3:
+                    return rec
+            except Exception:
+                pass
+        # Lettre d'un texte figé ancien : le signaler plutôt que d'y créer un texte
+        for feat in body.Group:
+            rec = findTextRecord(feat) if feat.TypeId == "PartDesign::Boolean" else None
+            if rec and rec["kind"] == "legacy":
+                tool_obj = frozenToolObject(feat)
+                try:
+                    if outline and all(tool_obj.Shape.distToShape(Part.Vertex(p))[0] < 1e-2
+                                       for p in outline):
+                        return rec
+                except Exception:
+                    pass
+        return None
+
+    def supportOnBase(self, rec, target):
+        """Face cible exprimée sur la pièce telle qu'elle est juste avant le
+        texte (sa BaseFeature) : une face prise sur le texte lui-même, ou sur une
+        fonction placée après lui, créerait une boucle."""
+        feat = rec["feature"]
+        body = self.findBodyOf(feat)
+        obj, sub, pt = target
+        if self.findBodyOf(obj) is not body:
+            raise ValueError(tr("other_body_msg"))
+        base = feat.BaseFeature
+        group = list(body.Group)
+        if obj is not feat and obj in group and group.index(obj) < group.index(feat):
+            return obj, sub, pt
+        if base is None:
+            raise ValueError(tr("face_after_text_msg"))
+        picked = obj.Shape.getElement(sub)
+        planar = isPlanarFace(picked)
+        # Point exactement sur la face cliquée : le point de la vue 3D est
+        # calculé sur un maillage approché, à quelques centièmes de mm.
+        try:
+            near = Part.Vertex(body.getGlobalPlacement().inverse().multVec(pt)) \
+                if pt is not None else Part.Vertex(picked.CenterOfMass)
+            probe = Part.Vertex(picked.distToShape(near)[1][0][0])
+        except Exception:
+            probe = Part.Vertex(picked.CenterOfMass)
+        best = None
+        for i, f in enumerate(base.Shape.Faces, 1):
+            if (isPlanarFace(f) if planar else isWrappable(f)):
+                d = f.distToShape(probe)[0]
+                if best is None or d < best[0]:
+                    best = (d, "Face{}".format(i))
+        if best is None or best[0] > 1e-3:
+            raise ValueError(tr("face_after_text_msg"))
+        return base, best[1], pt
+
+    # ------------------------------------------------
+    # Modification d'un texte existant
+    # ------------------------------------------------
+    def runEdit(self, rec, target):
+        if rec["kind"] == "legacy":
+            self.warn(tr("legacy_frozen_msg"))
+            return
+        feat, ss = rec["feature"], rec["ss"]
+        if ss is None:
+            self.warn(tr("legacy_frozen_msg"))
+            return
+        self.edit = rec
+        self.doc = feat.Document
+        self.bodyOfFace = self.findBodyOf(feat)
+        self.curved = rec["kind"] != "flat"
+        picked_local = None
+        same_face = target is None
+        try:
+            if target is not None:
+                obj, sub, pt = self.supportOnBase(rec, target)
+                face = obj.Shape.getElement(sub)
+                if self.curved and not isWrappable(face):
+                    raise ValueError(tr("family_curved_msg"))
+                if not self.curved and not isPlanarFace(face):
+                    raise ValueError(tr("family_flat_msg"))
+                self.selObj, self.nomFace = obj, sub
+                if pt is not None:
+                    picked_local = self.bodyOfFace.getGlobalPlacement().inverse().multVec(pt)
+            elif rec["kind"] == "flat":
+                sup = ss.AttachmentSupport
+                self.selObj, self.nomFace = sup[0][0], sup[0][1][0]
+            elif rec["kind"] == "attached":
+                self.selObj, self.nomFace = feat.Face[0], feat.Face[1][0]
+            else:
+                src, face, name, changed = frozenFace(feat)
+                self.selObj, self.nomFace = src, name
+            face = self.selObj.Shape.getElement(self.nomFace)
+        except Exception as e:
+            msg = str(e)
+            if rec["kind"] == "frozen" and target is None:
+                msg = tr("need_support_msg")
+            self.warn(msg)
+            return
+        if target is not None:
+            # La même face, re-cliquée, garde le réglage d'origine
+            cur = self.currentSupport(rec)
+            same_face = cur is not None and cur[0] is self.selObj and cur[1] == self.nomFace
+
+        # Réglages actuels du texte
+        values = self.readSettings(rec)
+        self.FichierPoliceDeCaracteres = ss.FontFile
+
+        # ShapeString de travail (non enregistré pour Annuler), copie de l'original
+        self.nouvelleShapeString = Draft.makeShapeString(
+            String=ss.String, FontFile=ss.FontFile, Size=ss.Size,
+            Tracking=getattr(ss, "Tracking", 0.0))
+        for prop in ("Justification", "JustificationReference", "KeepLeftMargin",
+                     "ScaleToSize", "ObliqueAngle", "MakeFace", "Fuse"):
+            if hasattr(ss, prop) and hasattr(self.nouvelleShapeString, prop):
+                try:
+                    setattr(self.nouvelleShapeString, prop, getattr(ss, prop))
+                except Exception:
+                    pass
+        self.bodyOfFace.addObject(self.nouvelleShapeString)
+
+        if self.curved:
+            if same_face:
+                self.anchorU, self.anchorV = values["AnchorU"], values["AnchorV"]
+                self.upAxis = values["UpAxis"]
+            else:
+                self.anchorU, self.anchorV = defaultAnchor(face, picked_local)
+                self.upAxis = chooseUpAxis(
+                    face, self.anchorU, self.anchorV, getViewUp(self.bodyOfFace))
+            self.nouvelleShapeString.Visibility = False
+        else:
+            self.setupAttachment(values["BaseOffset"] if same_face else None)
+            if not same_face:
+                # Nouvelle face : le texte y est centré, comme un nouveau texte
+                values.update(OffsetX=0.0, OffsetY=0.0)
+            self.setUserOffset(values["OffsetX"], values["OffsetY"], values["Lift"],
+                               values["TextAngle"], values["Mirror"], lift=EDIT_LIFT)
+        self.nouvelleShapeString.recompute()
+
+        global textsurfdialog
+        textsurfdialog = TextAdjustDialog(self, FreeCADGui.getMainWindow())
+        self.dlg = textsurfdialog
+        textsurfdialog.loadEdit(rec, values)
+        textsurfdialog.show()
+        textsurfdialog.updatePreview()
+
+    def currentSupport(self, rec):
+        feat, ss = rec["feature"], rec["ss"]
+        try:
+            if rec["kind"] == "flat":
+                sup = ss.AttachmentSupport
+                return sup[0][0], sup[0][1][0]
+            if rec["kind"] == "attached":
+                return feat.Face[0], feat.Face[1][0]
+            return feat.Document.getObject(feat.FaceObject), feat.FaceName
+        except Exception:
+            return None
+
+    def readSettings(self, rec):
+        """Réglages d'un texte existant (dont ceux d'un texte sur face plane
+        créé avant que la macro ne les mémorise)."""
+        feat, ss = rec["feature"], rec["ss"]
+        if rec["kind"] == "flat":
+            if getattr(feat, "TSKind", "") == "flat":
+                v = dict(BaseOffset=feat.BaseOffset, OffsetX=feat.OffsetX, OffsetY=feat.OffsetY,
+                         Lift=feat.Lift, TextAngle=feat.TextAngle, Mirror=feat.Mirror)
+            else:
+                mirror = bool(feat.Reversed)
+                base = ss.AttachmentOffset.multiply(
+                    userPlacement(0, 0, 0, 0, mirror).inverse())
+                v = dict(BaseOffset=base, OffsetX=0.0, OffsetY=0.0, Lift=0.0,
+                         TextAngle=0.0, Mirror=mirror)
+            v["Depth"] = feat.Length.Value
+            return v
+        if rec["kind"] == "attached":
+            return dict(AnchorU=feat.AnchorU, AnchorV=feat.AnchorV, UpAxis=feat.UpAxis,
+                        OffsetX=feat.OffsetX.Value, OffsetY=feat.OffsetY.Value,
+                        Lift=feat.Lift.Value, TextAngle=feat.TextAngle.Value,
+                        Mirror=feat.Mirror, Depth=feat.Depth.Value)
+        return frozenParams(feat)
+
+    def applyEditResult(self):
+        """Validation d'une modification : l'original (ShapeString, fonction)
+        est mis à jour en place, ce qui garde ses liens (expressions, cellules)."""
+        rec = self.edit
+        feat, ss = rec["feature"], rec["ss"]
+        tmp = self.nouvelleShapeString
+        d = self.dlg
+        text_values = dict(String=tmp.String, FontFile=tmp.FontFile, Size=tmp.Size)
+        self.clearPreview()
+        self.doc.removeObject(tmp.Name)
+        self.nouvelleShapeString = None
+
+        self.doc.openTransaction(tr("edit_transaction_name"))
+        for prop, value in text_values.items():
+            if isBound(ss, prop):
+                continue
+            current = getattr(ss, prop)
+            current = current.Value if hasattr(current, "Value") else current
+            if current != value:
+                setattr(ss, prop, value)
+        ss.recompute()
+
+        depth = d.padSpin.value() if rec["additive"] else d.cavitySpin.value()
+        if rec["kind"] == "flat":
+            params = self.flatParams()
+            sup = ss.AttachmentSupport
+            if not sup or sup[0][0] is not self.selObj or sup[0][1][0] != self.nomFace:
+                ss.AttachmentSupport = [(self.selObj, self.nomFace)]
+                ss.MapMode = "FlatFace"
+            ss.AttachmentOffset = self.baseOffset.multiply(userPlacement(
+                params["OffsetX"], params["OffsetY"], params["Lift"],
+                params["TextAngle"], params["Mirror"]))
+            if not isBound(feat, "Length"):
+                feat.Length = depth
+            if not isBound(feat, "Reversed"):
+                feat.Reversed = params["Mirror"]
+            storeProps(feat, FLAT_PROPS, params)
+        else:
+            p, _ = self.wrapParams()
+            if rec["kind"] == "attached":
+                if feat.Face[0] is not self.selObj or feat.Face[1][0] != self.nomFace:
+                    feat.Face = (self.selObj, [self.nomFace])
+                for key, value in p.items():
+                    if not isBound(feat, key):
+                        setattr(feat, key, value)
+            else:
+                face = self.selObj.Shape.getElement(self.nomFace)
+                buildFrozen(feat, self.selObj, self.nomFace, face, ss, p, rec["additive"])
+        self.doc.recompute()
+
     def run(self):
 
         # --- Déterminer la police par défaut selon OS ---
@@ -1174,18 +1760,18 @@ class TextSurfaceApp:
 
         self.FichierPoliceDeCaracteres = loadFontFromIni(DefaultFont)
 
-        # --- Vérification de la sélection ---
-        selEx = FreeCADGui.Selection.getSelectionEx()
+        # --- Analyse de la sélection : faces, et texte existant éventuel ---
+        texts, faces = self.analyseSelection()
+        if len(texts) > 1:
+            self.warn(tr("several_texts_msg"))
+            return
+        if texts:
+            self.runEdit(texts[0], faces[0] if faces else None)
+            return
 
-        invalid = (
-            not selEx
-            or not selEx[0].SubElementNames
-            or not selEx[0].SubObjects
-            or selEx[0].SubObjects[0].ShapeType != "Face"
-        )
-
+        invalid = not faces
         if not invalid:
-            self.selObj = selEx[0].Object
+            self.selObj, self.nomFace, picked_global = faces[0]
             self.bodyOfFace = self.findBodyOf(self.selObj)
             if self.bodyOfFace is None:
                 invalid = True
@@ -1199,8 +1785,6 @@ class TextSurfaceApp:
             return
 
         # --- Sélection valide ---
-        self.nomFace = selEx[0].SubElementNames[0]
-
         face = self.selObj.Shape.getElement(self.nomFace)
         if isPlanarFace(face):
             self.curved = False
@@ -1233,9 +1817,8 @@ class TextSurfaceApp:
             # Texte plat, caché, au repère du Body : il sert de source au
             # texte enroulé (modifier son contenu met à jour la pièce).
             picked = None
-            if selEx[0].PickedPoints:
-                picked = self.bodyOfFace.getGlobalPlacement().inverse().multVec(
-                    selEx[0].PickedPoints[0])
+            if picked_global is not None:
+                picked = self.bodyOfFace.getGlobalPlacement().inverse().multVec(picked_global)
             self.anchorU, self.anchorV = defaultAnchor(face, picked)
             self.upAxis = chooseUpAxis(
                 face, self.anchorU, self.anchorV, getViewUp(self.bodyOfFace))
@@ -1402,6 +1985,50 @@ class TextAdjustDialog(QtGui.QDialog):
 
         self.setLayout(layout)
         self.setToolTips()
+
+    # ------------------------------------------------
+    # Modification d'un texte existant : fenêtre préremplie
+    # ------------------------------------------------
+    def loadEdit(self, rec, values):
+        self.setWindowTitle(tr("edit_window_title"))
+        widgets = (self.mirrorCheck, self.xSpin, self.ySpin, self.zSpin, self.rotSpin,
+                   self.padSpin, self.cavitySpin, self.padCheck, self.cavityCheck,
+                   self.parametricCheck)
+        for w in widgets:
+            w.blockSignals(True)
+        self.mirrorCheck.setChecked(bool(values["Mirror"]))
+        self.xSpin.setValue(values["OffsetX"])
+        self.ySpin.setValue(values["OffsetY"])
+        self.zSpin.setValue(values["Lift"])
+        self.rotSpin.setValue(values["TextAngle"])
+        additive = rec["additive"]
+        self.padCheck.setChecked(additive)
+        self.cavityCheck.setChecked(not additive)
+        (self.padSpin if additive else self.cavitySpin).setValue(values["Depth"])
+        self.parametricCheck.setChecked(rec["kind"] == "attached")
+        for w in widgets:
+            w.blockSignals(False)
+        # Le type de texte ne change pas en modification
+        for w in (self.padCheck, self.cavityCheck, self.parametricCheck):
+            w.setEnabled(False)
+
+        # Réglages pilotés par une expression : affichés, mais pas modifiables ici
+        feat, ss = rec["feature"], rec["ss"]
+        depth_prop = "Length" if rec["kind"] == "flat" else "Depth"
+        bound = [(ss, "String", (self.textEdit,)),
+                 (ss, "FontFile", (self.fontEdit, self.fontBtn)),
+                 (ss, "Size", (self.sizeSpin,)),
+                 (feat, depth_prop, (self.padSpin if additive else self.cavitySpin,))]
+        if rec["kind"] == "attached":
+            bound += [(feat, "OffsetX", (self.xSpin,)), (feat, "OffsetY", (self.ySpin,)),
+                      (feat, "Lift", (self.zSpin,)), (feat, "TextAngle", (self.rotSpin,)),
+                      (feat, "Mirror", (self.mirrorCheck,))]
+        for obj, prop, ws in bound:
+            expr = boundExpression(obj, prop)
+            if expr:
+                for w in ws:
+                    w.setEnabled(False)
+                    w.setToolTip(tr("bound_tip").format(expr))
 
     # ------------------------------------------------
     # Bulles d'aide
@@ -1661,12 +2288,92 @@ def repairAttachedTexts():
     return len(broken)
 
 
+def updateStaleFrozen():
+    """Recalcule, sans rien demander, les textes figés du document actif qui ne
+    sont plus à jour (texte modifié, par exemple par une cellule, ou pièce
+    modifiée sous le texte). Un seul Annuler défait la mise à jour.
+    Retourne le nombre de textes recalculés."""
+    doc = FreeCAD.ActiveDocument
+    if doc is None:
+        return 0
+    if not staleFrozenTexts([doc]):
+        return 0
+
+    def treeIndex(obj):
+        for parent in obj.InList:
+            if parent.TypeId == "PartDesign::Body":
+                return list(parent.Group).index(obj)
+        return 0
+
+    # Un texte peut être posé sur un autre (empilés) : on les traite un par un,
+    # dans l'ordre de l'arbre, en recalculant la pièce après chacun, puis on
+    # recommence la vérification : le texte suivant voit ainsi la forme à jour.
+    ok, failed, done, skip = [], [], set(), set()
+    doc.openTransaction(tr("stale_transaction"))
+    for _ in range(50):
+        stale = [(b, r) for b, r in staleFrozenTexts([doc]) if b.Name not in skip]
+        if not stale:
+            break
+        b, reason = min(stale, key=lambda item: treeIndex(item[0]))
+        try:
+            src, face, name, _ = frozenFace(b)
+            ss = doc.getObject(b.TextObject)
+            ss.recompute()
+            buildFrozen(b, src, name, face, ss, frozenParams(b), b.Type == "Fuse")
+            if b.Name not in done:
+                ok.append("• {} : {}".format(b.Label, tr("stale_reason_" + reason)))
+                done.add(b.Name)
+        except Exception as e:
+            failed.append("• {} : {}".format(b.Label, e))
+            skip.add(b.Name)
+        doc.recompute()
+        if b.Name in done and any(x.Name == b.Name for x, _ in staleFrozenTexts([doc])):
+            skip.add(b.Name)  # ne se stabilise pas : on n'insiste pas
+    doc.commitTransaction()
+    if ok:
+        FreeCAD.Console.PrintMessage("TextSurface : {}\n{}\n".format(
+            tr("stale_done").format(len(ok)), "\n".join(ok)))
+    if failed:
+        # Seul cas où l'on interrompt l'utilisateur : il doit agir
+        QtGui.QMessageBox.warning(None, tr("stale_title"),
+                                  tr("stale_failed") + "\n" + "\n".join(failed))
+    return len(ok)
+
+
+def syncWrapModule():
+    """Si la copie de la macro (textes attachés) est déjà installée, la met à
+    jour quand la macro a changé. Elle sert dès la prochaine ouverture d'un
+    fichier contenant des textes attachés."""
+    dst = os.path.join(wrapModuleDir(), WRAP_MODULE + ".py")
+    if not os.path.exists(dst):
+        return
+    try:
+        with open(os.path.realpath(macro_fullpath), "rb") as f:
+            data = f.read()
+        with open(dst, "rb") as f:
+            old = f.read()
+        if old != data:
+            with open(dst, "wb") as f:
+                f.write(data)
+            FreeCAD.Console.PrintMessage(
+                "TextSurface : module mis à jour dans {}\n".format(wrapModuleDir()))
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("TextSurface : module non mis à jour ({})\n".format(e))
+
+
 def main():
+    syncWrapModule()
+    has_selection = bool(FreeCADGui.Selection.getSelectionEx())
     repaired = repairAttachedTexts()
-    if repaired and not FreeCADGui.Selection.getSelectionEx():
+    if repaired and not has_selection:
         # Lancée seulement pour réactiver un fichier reçu : on s'arrête là
         QtGui.QMessageBox.information(
             None, tr("repaired_title"), tr("repaired_msg").format(repaired))
+        return
+    updated = updateStaleFrozen()
+    if updated and not has_selection:
+        # Lancée seulement pour mettre à jour : on le dit, puis on s'arrête là
+        QtGui.QMessageBox.information(None, tr("stale_title"), tr("stale_done").format(updated))
         return
     app = TextSurfaceApp()
     app.run()
