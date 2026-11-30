@@ -1,5 +1,234 @@
 # TextSurface
 
+> 🇫🇷 **Version française** : [plus bas dans ce document](#textsurface--version-française).
+
+FreeCAD macro that writes raised or engraved text on a face of a PartDesign part: a planar face, a cylinder or a cone.
+
+Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
+
+## Contents
+
+1. [Installing](#1-installing)
+2. [Usage](#2-usage)
+3. [Settings](#3-settings)
+4. [How the direction and position of the text are chosen](#4-how-the-direction-and-position-of-the-text-are-chosen)
+5. [Planar faces](#5-planar-faces)
+6. [Cylinders and cones](#6-cylinders-and-cones)
+7. [Frozen text or text attached to the face](#7-frozen-text-or-text-attached-to-the-face)
+8. [Editing, moving or putting back a text](#8-editing-moving-or-putting-back-a-text)
+9. [Sending a file to someone](#9-sending-a-file-to-someone)
+10. [Known limitations](#10-known-limitations)
+
+---
+
+## 1. Installing
+
+- Copy `TextSurface.FCMacro` into the FreeCAD macro folder (to find this folder: menu *Macro → Macros…*).
+- The macro's **Help** button opens this document on GitHub, in the browser: it is always the up-to-date version.
+- FreeCAD 1.0 or later. Tested with FreeCAD 1.1 and 1.2 (development).
+
+## 2. Usage
+
+1. In a PartDesign Body, click the face to write on: a planar face, a cylinder or a cone.
+   - On a planar face, the text is centred on the face, wherever you click.
+   - On a cylinder or a cone, the text is centred **where you click**.
+2. Run the macro. The text (or its preview on a curved face) appears, together with the settings window.
+3. Type the text, choose the font, the size, Pad (raised) or Pocket (engraved)…
+4. **Apply** updates the preview. You can also tick **Live preview**.
+5. **OK** creates the text in the part.
+
+### Fonts
+
+The macro accepts `.ttf` and `.otf` font files. The **Browse…** button opens a file chooser; the chosen font is remembered in an `.ini` file next to the macro.
+
+Usual font folders:
+
+| System | Folder | Contents |
+|---|---|---|
+| Windows | `C:\Windows\Fonts` | system fonts |
+| Windows | `%LOCALAPPDATA%\Microsoft\Windows\Fonts` | fonts installed for the current user only |
+| Linux | `/usr/share/fonts` | system fonts |
+| Linux | `/usr/local/share/fonts` | fonts added by the administrator |
+| Linux | `~/.local/share/fonts` | user fonts (formerly `~/.fonts`) |
+
+Default font: Arial Bold (`C:\Windows\Fonts\arialbd.ttf`) on Windows, DejaVu Sans Bold (`/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf`) on Linux.
+
+## 3. Settings
+
+Every box and button of the window has a tooltip (hover the mouse over it).
+
+| Setting | Purpose |
+|---|---|
+| Text | The text to write. |
+| Font | `.ttf` or `.otf` file. The last choice is remembered. |
+| Text size | Height of capital letters, in mm. |
+| Mirror | Reversed text, readable in a mirror (stamp, mould…). The relief or engraving stays on the right side of the face. |
+| Offset X | Moves the text along its reading direction (mm). On a cylinder or cone, the move follows the surface. |
+| Offset Y | Moves the text towards the top of the letters (mm), following the surface if it is curved. |
+| Offset Z | Lifts the text off the face (positive) or sinks it (negative), in mm. |
+| Rotation | Rotates the text on the face, in degrees. Used to correct the automatically chosen direction (90°, 180°…). |
+| Pad | Raised text, with its height in mm. Checked by default. |
+| Pocket | Engraved text, with its depth in mm. |
+| Text attached to the face | Cylinders and cones only. See [section 7](#7-frozen-text-or-text-attached-to-the-face). |
+| Live preview | Updates the preview at every change. |
+
+## 4. How the direction and position of the text are chosen
+
+Three things must be decided for a text placed on a face: **where** it is centred, **from which side** it is read (from the outside, not mirrored) and **which way** it is turned on the face (where the top of the letters is). The macro chooses them as follows.
+
+### Reading side: always from the outside
+
+The text is oriented along the **normal pointing out of the material**. It therefore reads correctly when the face is seen from outside the part:
+
+- on the top face of a cube, it reads from above;
+- on the bottom face, it reads from below, correctly (not mirrored);
+- in a bore, it reads from inside the hole.
+
+Only the **Mirror** box deliberately reverses the text.
+
+### Top of the letters: from the view when the macro is run
+
+On a given face, a text readable from the outside can still be turned four ways. The macro picks the one where **the top of the letters is closest to the top of the screen** when it is run. The text therefore reads from where you are looking at the part.
+
+To keep the text aligned with the part, the top of the letters is never slanted: it is always taken among the directions of the part itself.
+
+- **Planar face**: the top of the letters follows one of the X, Y or Z axes of the Body (one way or the other), as seen on the face. Axes almost perpendicular to the face are ignored.
+- **Cylinder or cone**: the text is placed either as a ring around the part (like a bottle label), or along the axis (like the writing on a pen).
+
+Without a 3D view, the macro puts the top of the letters towards +Z, or towards +Y if the face is horizontal.
+
+Examples, with the part seen from the front or in isometric view:
+
+| Face | Result |
+|---|---|
+| Vertical faces of a cube | Horizontal text, top of the letters upwards (+Z). |
+| Top of a cube | Top of the letters towards the back (+Y): the text reads when standing in front of the part. |
+| Bottom of a cube | Top of the letters towards +Y: reads correctly when looking at the part from below. |
+| Upright cylinder | Horizontal text going around the cylinder. |
+| Lying cylinder, visible side | Text placed along the axis, like on a pen. |
+
+If the view had been rotated (for example to look at the part from the right), the text is turned to read from the right. In any case, the **Rotation** setting turns it by 90° or 180°.
+
+### Centre of the text
+
+- **Planar face**: the text is centred on the centre of the face (its centre of mass), wherever you click. For an L- or U-shaped face, this point may fall outside the face: use Offset X and Y.
+- **Cylinder or cone**: the text is centred **on the clicked point**. Without a click (face selected in the tree), it is centred in the middle of the face.
+
+## 5. Planar faces
+
+The text is a ShapeString attached to the face; the macro then creates a perfectly ordinary PartDesign **Pad** (raised) or **Pocket** (engraved), named `Pad_Text` and `Pocket_Text` (`Pad_Texte` and `Cavite_Texte` with FreeCAD in French).
+
+- The text follows the face if it moves. Its centring on the face is computed when it is created.
+- With Mirror, the extrusion is reversed (`Reversed`), so that the relief always comes out of the face and the engraving always goes into the material.
+- These objects are standard: the file works on any computer, without the macro.
+
+## 6. Cylinders and cones
+
+A PartDesign Pad can only push a flat profile in a straight line. On a curved surface, the macro **wraps** the text:
+
+1. A cylinder or a cone unrolls flat without distortion (like a bottle label or a paper cup). The text is laid on this unrolled surface.
+2. Every point of the letter outlines is carried over onto the surface.
+3. The letters are thickened perpendicular to the surface, by the requested height or depth. They bite 0.05 mm into the part so that the union is clean.
+
+Result:
+
+- **Cylinder**: the letters keep exactly their dimensions.
+- **Cone**: the letters keep their size, with a slight fan effect (top of the letters a little wider than the bottom), like text printed on a cup. This comes from the geometry of the cone and is barely visible on a narrow cone.
+- **Bore** (hollow cylinder or cone): the text is placed inside and reads from inside.
+
+The way the letters are built on the surface is inspired by *Sketch on surface* from the Curves workbench (Chris_G).
+
+## 7. Frozen text or text attached to the face
+
+On a cylinder or a cone, the **Text attached to the face** box chooses how the text is linked to the part. It is unchecked by default.
+
+### Frozen text (box unchecked, recommended)
+
+The text is computed only once, when you click OK. The macro creates:
+
+- `Pad_Text_Forme` (or `Pocket_Text_Forme`): the shape of the letters, hidden;
+- `Pad_Text` (or `Pocket_Text`): a PartDesign **Boolean** that adds it to the part (or removes it);
+- `Pad_Text_ShapeString` (or `Pocket_Text_ShapeString`): the ShapeString of the text, hidden, just before the Boolean in the tree. It keeps the content, the font and the size, with their possible links (spreadsheet cell…). Its attachment and placement are not used: the position of the text comes from the macro settings.
+
+The text settings (face, position, direction, depth…) are stored in the properties of the Boolean (group *TextSurface*, read-only).
+
+These are standard FreeCAD objects: **the file works on any computer**. On the other hand, the text is no longer linked to the face: if the part is modified afterwards (radius, height…), the text stays where it was. It may then float above the surface or sink into it. Likewise, changing the ShapeString (text, size, for example from a cell) does not change the letters. To update the text, just run the macro again (see [section 8](#8-editing-moving-or-putting-back-a-text)).
+
+### Attached text (box checked)
+
+The text stays linked to the face. If the part is modified, it is recomputed and follows the surface. Its settings can also be changed later in the property panel (group *TextSurface*), or by changing the content of the hidden ShapeString it is built from.
+
+The object created is a PartDesign feature written in Python (`PartDesign::FeatureAdditivePython` or `FeatureSubtractivePython`). It sits in the Body like a Pad, but **its computation lives in the macro code**.
+
+A FreeCAD file does not store this code: only the computed shape and the name of the module that computes it. For security reasons, when opening a file FreeCAD only loads code from FreeCAD itself or from an installed addon. This is why, when an attached text is validated, the macro **copies the file `TextSurfaceWrap.py` into the `Mod/TextSurface` folder of the FreeCAD profile** (on Windows: `%APPDATA%\FreeCAD\v1-1\Mod\TextSurface`, the number depending on the FreeCAD version). This file is a copy of the macro, updated automatically when the macro changes.
+
+When the box is checked, a warning window explains these two modes and the risk described in [section 9](#9-sending-a-file-to-someone). The default button is to refuse.
+
+## 8. Editing, moving or putting back a text
+
+### Editing a text
+
+Select a text created by the macro, then run the macro. To select it: click its letters in the 3D view, or the text in the tree (its `Pad_Text`, `Pocket_Text`… feature, or its ShapeString).
+
+The window opens, titled **Edit text**, with the current settings of the text: content, font, size, Offset X / Y / Z, rotation, mirror, depth. Change them, check the preview, then **OK** updates the text. A single Undo (Ctrl+Z) reverts the change.
+
+The existing text is modified in place, it is not recreated: **its links are kept**. If the size or the content is driven by an expression (a spreadsheet cell, for example), the corresponding field is greyed out in the window, and its tooltip shows the expression: it is the source (the cell) that must be changed.
+
+Pad or Pocket, frozen or attached text: these choices do not change when editing. To change type, create a new text.
+
+### Moving a text to another face
+
+Select the text (click its letters) **and** the new face, then run the macro. The text is placed on the new face like a new text: centred on the face (planar face) or on the clicked point (cylinder, cone), oriented from the view. Its other settings are kept.
+
+A text can only be moved to a face of the same type:
+
+- from a planar face to another planar face;
+- from a cylinder or cone to another cylinder or cone.
+
+To go from a planar face to a curved one, or the other way round, create a new text.
+
+The new face must exist before the text in the Body tree (otherwise the text would depend on itself). A face clicked on the final part is automatically found again on the part as it was just before the text.
+
+Tip: in the tree, clicking an object and then a face of that same object in the 3D view keeps only the face. To select the text and its new face, click the letters of the text in the 3D view instead.
+
+### Putting back a frozen text
+
+A frozen text does not follow changes (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). Every time the macro is run, it checks the frozen texts of the active document and recomputes, without asking, those that are out of date:
+
+- **text, size or font changed**: the ShapeString has changed, for example because a spreadsheet cell has changed;
+- **no longer on its face**: the part has been modified under the text (radius, height…).
+
+The letters are recomputed with the stored settings and laid back on their face (found again by its position if FreeCAD renamed it). The Report view lists the recomputed texts, and a single Undo (Ctrl+Z) reverts this update. If nothing was selected, the macro shows the number of recomputed texts and stops there: running the macro with nothing selected is therefore a way to update frozen texts.
+
+If the face of a frozen text cannot be found, a window says so: then select the text and its new face, and run the macro again.
+
+Frozen texts created with a version of the macro older than this feature did not store their settings: they cannot be edited and must be recreated once.
+
+## 9. Sending a file to someone
+
+- **Planar faces and frozen text**: no precaution needed, the file works everywhere.
+- **Attached text**: on a computer where the macro has never been run,
+  - the text will **not** be recomputed;
+  - any change made **before** the text (radius, height…) will be **lost** in the final part, **without any error message**;
+  - the features placed **after** the text will be computed on an outdated part;
+  - the part will look correct, but it will be wrong.
+
+  Only a message in the Report view, when the file is opened, reports the problem (*blocked import of module 'TextSurfaceWrap'*).
+
+**To repair**, the person who receives the file runs the macro once, **with the file open**: opening it and closing it is enough. The macro detects the attached texts that lost their computation, copies `TextSurfaceWrap.py` into the folder given in [section 7](#attached-text-box-checked), reactivates the texts and recomputes the part, without reopening the file. If no face is selected, it simply shows the number of reactivated texts. Later openings work normally.
+
+## 10. Known limitations
+
+- Only planar, cylindrical and conical faces are accepted. A face produced by a revolution may not be recognised as a cylinder or cone.
+- A text longer than the circumference of a cylinder overlaps itself.
+- The direction of the text is chosen from the view when the macro is run: rotate the view before running it, or use the Rotation setting.
+
+---
+
+# TextSurface — version française
+
+> 🇬🇧 **English version**: [at the top of this document](#textsurface).
+
 Macro FreeCAD qui écrit un texte en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre ou cône.
 
 On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide. 
