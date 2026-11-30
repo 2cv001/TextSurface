@@ -1,0 +1,14 @@
+# Éditeur (PyCharm / IntelliJ)
+.idea/
+
+# Fichiers de sauvegarde
+*.bak
+*.FCBak
+*.FCStd1
+
+# Réglages mémorisés par la macro (police choisie)
+*.ini
+
+# Python
+__pycache__/
+*.pyc
