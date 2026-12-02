@@ -33,7 +33,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
    - On a planar face, the text is centred on the face, wherever you click.
    - On a cylinder or a cone, the text is centred **where you click**.
 2. Run the macro. The text (or its preview on a curved face) appears, together with the settings window.
-3. Type the text, choose the font, the size, Pad (raised) or Pocket (engraved)…
+3. Type the text (**Enter** starts a new line), choose the font, the size, Pad (raised) or Pocket (engraved)…
 4. **Apply** updates the preview. You can also tick **Live preview**.
 5. **OK** creates the text in the part.
 
@@ -59,9 +59,11 @@ Every box and button of the window has a tooltip (hover the mouse over it).
 
 | Setting | Purpose |
 |---|---|
-| Text | The text to write. |
+| Text | The text to write. **Enter** starts a new line: see [Text on several lines](#text-on-several-lines). |
 | Font | `.ttf` or `.otf` file. The last choice is remembered. |
 | Text size | Height of capital letters, in mm. |
+| Lines | Multi-line text only: lines aligned left, centered or aligned right. |
+| Line spacing | Multi-line text only: distance from one line to the next, as a multiple of the text size (1.6 by default). |
 | Mirror | Reversed text, readable in a mirror (stamp, mould…). The relief or engraving stays on the right side of the face. |
 | Offset X | Moves the text along its reading direction (mm). On a cylinder or cone, the move follows the surface. |
 | Offset Y | Moves the text towards the top of the letters (mm), following the surface if it is curved. |
@@ -71,6 +73,17 @@ Every box and button of the window has a tooltip (hover the mouse over it).
 | Pocket | Engraved text, with its depth in mm. |
 | Text attached to the face | Cylinders and cones only. See [section 7](#7-frozen-text-or-text-attached-to-the-face). |
 | Live preview | Updates the preview at every change. |
+
+### Text on several lines
+
+In the **Text** box, **Enter** starts a new line. As soon as the text has two lines or more, two settings become available:
+
+- **Lines**: aligned left, centered or aligned right, relative to each other. Whatever the choice, the block of lines stays centred at the text position; Offset X and Y move it as a whole.
+- **Line spacing**: distance from one line to the next, as a multiple of the text size. With 1.6 (the default) and a 4 mm text, the lines are 6.4 mm apart.
+
+Blank lines in the middle of the text are kept (they add space); those at the start and at the end are removed. This works everywhere: planar face (Pad or Pocket), cylinder or cone, frozen or attached text.
+
+FreeCAD's ShapeString only writes on one line. For a multi-line text, the ShapeString is therefore computed by the macro, from the same `TextSurfaceWrap.py` file as attached text (see [section 7](#attached-text-box-checked)). Its alignment and spacing are in its properties (group *TextSurface*: `LineAlignment`, `LineSpacing`). A one-line text stays a standard FreeCAD ShapeString.
 
 ## 4. How the direction and position of the text are chosen
 
@@ -120,7 +133,7 @@ The text is a ShapeString attached to the face; the macro then creates a perfect
 
 - The text follows the face if it moves. Its centring on the face is computed when it is created.
 - With Mirror, the extrusion is reversed (`Reversed`), so that the relief always comes out of the face and the engraving always goes into the material.
-- These objects are standard: the file works on any computer, without the macro.
+- These objects are standard: the file works on any computer, without the macro. Exception: a [multi-line text](#text-on-several-lines), whose ShapeString is computed by the macro (see [section 9](#9-sending-a-file-to-someone)).
 
 ## 6. Cylinders and cones
 
@@ -170,7 +183,7 @@ When the box is checked, a warning window explains these two modes and the risk 
 
 Select a text created by the macro, then run the macro. To select it: click its letters in the 3D view, or the text in the tree (its `Pad_Text`, `Pocket_Text`… feature, or its ShapeString).
 
-The window opens, titled **Edit text**, with the current settings of the text: content, font, size, Offset X / Y / Z, rotation, mirror, depth. Change them, check the preview, then **OK** updates the text. A single Undo (Ctrl+Z) reverts the change.
+The window opens, titled **Edit text**, with the current settings of the text: content (on one or several lines), font, size, line alignment and spacing, Offset X / Y / Z, rotation, mirror, depth. Change them, check the preview, then **OK** updates the text. A single Undo (Ctrl+Z) reverts the change.
 
 The existing text is modified in place, it is not recreated: **its links are kept**. If the size or the content is driven by an expression (a spreadsheet cell, for example), the corresponding field is greyed out in the window, and its tooltip shows the expression: it is the source (the cell) that must be changed.
 
@@ -207,6 +220,7 @@ Frozen texts created with a version of the macro older than this feature did not
 ## 9. Sending a file to someone
 
 - **Planar faces and frozen text**: no precaution needed, the file works everywhere.
+- **Multi-line text on a planar face**: on a computer where the macro has never been run, the text is displayed and still follows changes to the part, but its content (text, size, font, alignment, spacing) can no longer be changed: the macro computes it. Running the macro once is enough to make it editable again (see below).
 - **Attached text**: on a computer where the macro has never been run,
   - the text will **not** be recomputed;
   - any change made **before** the text (radius, height…) will be **lost** in the final part, **without any error message**;
@@ -215,7 +229,7 @@ Frozen texts created with a version of the macro older than this feature did not
 
   Only a message in the Report view, when the file is opened, reports the problem (*blocked import of module 'TextSurfaceWrap'*).
 
-**To repair**, the person who receives the file runs the macro once, **with the file open**: opening it and closing it is enough. The macro detects the attached texts that lost their computation, copies `TextSurfaceWrap.py` into the folder given in [section 7](#attached-text-box-checked), reactivates the texts and recomputes the part, without reopening the file. If no face is selected, it simply shows the number of reactivated texts. Later openings work normally.
+**To repair**, the person who receives the file runs the macro once, **with the file open**: opening it and closing it is enough. The macro detects the attached and multi-line texts that lost their computation, copies `TextSurfaceWrap.py` into the folder given in [section 7](#attached-text-box-checked), reactivates the texts and recomputes the part, without reopening the file. If no face is selected, it simply shows the number of reactivated texts. Later openings work normally.
 
 ## 10. Known limitations
 
@@ -260,7 +274,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
    - Sur une face plane, le texte est centré sur la face, quel que soit l'endroit du clic.
    - Sur un cylindre ou un cône, le texte est centré **à l'endroit du clic**.
 2. Lancer la macro. Le texte (ou son aperçu sur une face courbe) apparaît, avec la fenêtre de réglages.
-3. Saisir le texte, choisir la police, la taille, Pad (relief) ou Cavité (gravure)…
+3. Saisir le texte (**Entrée** passe à la ligne), choisir la police, la taille, Pad (relief) ou Cavité (gravure)…
 4. **Appliquer** met l'aperçu à jour. Vous pouvez aussi cocher **Voir en temps réel**.
 5. **Valider** crée le texte dans la pièce.
 
@@ -286,9 +300,11 @@ Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souri
 
 | Réglage | Rôle |
 |---|---|
-| Texte | Le texte à écrire. |
+| Texte | Le texte à écrire. **Entrée** passe à la ligne : voir [Texte sur plusieurs lignes](#texte-sur-plusieurs-lignes). |
 | Police | Fichier `.ttf` ou `.otf`. Le dernier choix est mémorisé. |
 | Taille du texte | Hauteur des majuscules, en mm. |
+| Lignes | Texte sur plusieurs lignes seulement : lignes alignées à gauche, centrées ou alignées à droite. |
+| Interligne | Texte sur plusieurs lignes seulement : distance d'une ligne à la suivante, en multiple de la taille du texte (1,6 par défaut). |
 | Miroir | Texte à l'envers, lisible dans un miroir (tampon, moule…). Le relief ou la gravure restent du bon côté de la face. |
 | Offset X | Décale le texte dans son sens de lecture (mm). Sur un cylindre ou un cône, le déplacement suit la surface. |
 | Offset Y | Décale le texte vers le haut des lettres (mm), en suivant la surface si elle est courbe. |
@@ -298,6 +314,17 @@ Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souri
 | Cavité | Texte gravé, avec sa profondeur en mm. |
 | Texte attaché à la face | Cylindres et cônes uniquement. Voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face). |
 | Voir en temps réel | Met l'aperçu à jour à chaque modification. |
+
+### Texte sur plusieurs lignes
+
+Dans la case **Texte**, **Entrée** passe à la ligne. Dès que le texte a au moins deux lignes, deux réglages deviennent disponibles :
+
+- **Lignes** : alignées à gauche, centrées ou alignées à droite, les unes par rapport aux autres. Quel que soit le choix, le bloc de lignes reste centré à l'endroit du texte ; Offset X et Y le déplacent en entier.
+- **Interligne** : distance d'une ligne à la suivante, en multiple de la taille du texte. Avec 1,6 (la valeur par défaut) et un texte de 4 mm, les lignes sont espacées de 6,4 mm.
+
+Les lignes vides au milieu du texte sont gardées (elles ajoutent de l'espace) ; celles du début et de la fin sont retirées. Cela fonctionne partout : face plane (Pad ou Cavité), cylindre ou cône, texte figé ou attaché.
+
+Le ShapeString de FreeCAD n'écrit que sur une ligne. Pour un texte sur plusieurs lignes, le ShapeString est donc calculé par la macro, depuis le même fichier `TextSurfaceWrap.py` que le texte attaché (voir la [section 7](#texte-attaché-case-cochée)). Son alignement et son interligne sont dans ses propriétés (groupe *TextSurface* : `LineAlignment`, `LineSpacing`). Un texte d'une seule ligne reste un ShapeString FreeCAD standard.
 
 ## 4. Comment choisir la direction et l'emplacement du texte
 
@@ -347,7 +374,7 @@ Le texte est un ShapeString attaché à la face, puis la macro crée un **Pad** 
 
 - Le texte suit la face si elle se déplace. Son centrage sur la face est calculé à la création.
 - Avec Miroir, l'extrusion est inversée (`Reversed`), pour que le relief sorte toujours de la face et que la gravure entre toujours dans la matière.
-- Ces objets sont standard : le fichier fonctionne sur n'importe quel ordinateur, sans la macro.
+- Ces objets sont standard : le fichier fonctionne sur n'importe quel ordinateur, sans la macro. Exception : un [texte sur plusieurs lignes](#texte-sur-plusieurs-lignes), dont le ShapeString est calculé par la macro (voir la [section 9](#9-envoyer-un-fichier-à-quelquun)).
 
 ## 6. Cylindres et cônes
 
@@ -397,7 +424,7 @@ Quand on coche la case, une fenêtre d'avertissement explique ces deux modes et 
 
 Sélectionner un texte créé par la macro, puis lancer la macro. Pour le sélectionner : cliquer sur ses lettres dans la vue 3D, ou sur le texte dans l'arborescence (sa fonction `Pad_Texte`, `Cavite_Texte`… ou son ShapeString).
 
-La fenêtre s'ouvre, intitulée **Modifier le texte**, avec les réglages actuels du texte : contenu, police, taille, Offset X / Y / Z, rotation, miroir, profondeur. On les change, on regarde l'aperçu, puis **Valider** met le texte à jour. Un seul Annuler (Ctrl+Z) défait la modification.
+La fenêtre s'ouvre, intitulée **Modifier le texte**, avec les réglages actuels du texte : contenu (sur une ou plusieurs lignes), police, taille, alignement des lignes et interligne, Offset X / Y / Z, rotation, miroir, profondeur. On les change, on regarde l'aperçu, puis **Valider** met le texte à jour. Un seul Annuler (Ctrl+Z) défait la modification.
 
 Le texte existant est modifié sur place, il n'est pas recréé : **ses liens sont conservés**. Si la taille ou le contenu est piloté par une expression (une cellule de tableur, par exemple), le champ correspondant est grisé dans la fenêtre, et sa bulle d'aide indique l'expression : c'est la source (la cellule) qu'il faut modifier.
 
@@ -434,6 +461,7 @@ Les textes figés créés avec une version de la macro antérieure à cette fonc
 ## 9. Envoyer un fichier à quelqu'un
 
 - **Faces planes et texte figé** : aucune précaution, le fichier fonctionne partout.
+- **Texte sur plusieurs lignes sur une face plane** : sur un ordinateur où la macro n'a jamais été lancée, le texte s'affiche et suit toujours les modifications de la pièce, mais son contenu (texte, taille, police, alignement, interligne) ne peut plus changer : c'est la macro qui le calcule. Lancer la macro une fois suffit à le rendre de nouveau modifiable (voir ci-dessous).
 - **Texte attaché** : sur un ordinateur où la macro n'a jamais été lancée,
   - le texte ne sera **pas** recalculé ;
   - toute modification faite **avant** le texte (rayon, hauteur…) sera **perdue** dans la pièce finale, **sans aucun message d'erreur** ;
@@ -442,7 +470,7 @@ Les textes figés créés avec une version de la macro antérieure à cette fonc
 
   Seul un message dans la Vue rapport, à l'ouverture du fichier, signale le problème (*blocked import of module 'TextSurfaceWrap'*).
 
-**Pour réparer**, la personne qui reçoit le fichier lance la macro une fois, **le fichier étant ouvert** : l'ouvrir puis la fermer suffit. La macro détecte les textes attachés privés de leur calcul, dépose `TextSurfaceWrap.py` dans le dossier indiqué à la [section 7](#texte-attaché-case-cochée), réactive les textes et recalcule la pièce, sans avoir à rouvrir le fichier. Si aucune face n'est sélectionnée, elle affiche simplement le nombre de textes réactivés. Les ouvertures suivantes fonctionnent normalement.
+**Pour réparer**, la personne qui reçoit le fichier lance la macro une fois, **le fichier étant ouvert** : l'ouvrir puis la fermer suffit. La macro détecte les textes attachés et les textes sur plusieurs lignes privés de leur calcul, dépose `TextSurfaceWrap.py` dans le dossier indiqué à la [section 7](#texte-attaché-case-cochée), réactive les textes et recalcule la pièce, sans avoir à rouvrir le fichier. Si aucune face n'est sélectionnée, elle affiche simplement le nombre de textes réactivés. Les ouvertures suivantes fonctionnent normalement.
 
 ## 10. Limites connues
 
