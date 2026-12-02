@@ -26,8 +26,8 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 ## 1. Installing
 
 - Copy `TextSurface.FCMacro` into the FreeCAD macro folder (to find this folder: menu *Macro → Macros…*).
-- Optional: copy `TextSurface.svg` (the icon above) into the same folder, to give the macro this icon on a toolbar button (*Macro → Macros…*, select the macro, then **Toolbar**; or *Tools → Customize → Macros*, *Pixmap* field).
-- The macro's **Help** button opens this document on GitHub, in the browser: it is always the up-to-date version.
+- Optional: download [`TextSurface.svg`](https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg) (the icon above) into the same folder, to give the macro this icon on a toolbar button (*Macro → Macros…*, select the macro, then **Toolbar**; or *Tools → Customize → Macros*, *Pixmap* field).
+- The macro's **Help** button opens this document on GitHub, in the browser.
 - FreeCAD 1.0 or later. Tested with FreeCAD 1.1 and 1.2 (development).
 
 ## 2. Usage
@@ -270,8 +270,8 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 ## 1. Installation
 
 - Copier `TextSurface.FCMacro` dans le dossier des macros de FreeCAD (pour connaître ce dossier : menu *Macro → Macros…* ).
-- Facultatif : copier aussi `TextSurface.svg` (l'icône ci-dessus) dans ce dossier, pour donner cette icône au bouton de la macro dans une barre d'outils (*Macro → Macros…*, choisir la macro, puis **Barre d'outils** ; ou *Outils → Personnaliser → Macros*, champ *Icône*).
-- Le bouton **Aide** de la macro ouvre ce document sur GitHub, dans le navigateur : c'est toujours la version à jour.
+- Facultatif : télécharger aussi [`TextSurface.svg`](https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg) (l'icône ci-dessus) dans ce dossier, pour donner cette icône au bouton de la macro dans une barre d'outils (*Macro → Macros…*, choisir la macro, puis **Barre d'outils** ; ou *Outils → Personnaliser → Macros*, champ *Icône*).
+- Le bouton **Aide** de la macro ouvre ce document sur GitHub, dans le navigateur.
 - FreeCAD 1.0 ou plus récent. Testé avec FreeCAD 1.1 et 1.2 (développement).
 
 ## 2. Utilisation
