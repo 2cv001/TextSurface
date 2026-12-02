@@ -3696,13 +3696,15 @@ def main():
                 doc.recompute()
             doc.commitTransaction()
     fixed += [line for line in updateStaleFrozen() if line not in fixed]
-    if fixed and not has_selection:
-        # Lancée seulement pour mettre à jour : on dit quels textes ont été
-        # remis en place, puis on s'arrête là
+    if fixed:
+        # On dit quels textes ont été remis en place. Lancée seulement pour
+        # mettre à jour (rien de sélectionné), la macro s'arrête là ; sinon
+        # elle continue avec la sélection.
         QtGui.QMessageBox.information(
             None, tr("fixed_title"),
             tr("fixed_msg").format(len(fixed)) + "\n" + "\n".join(fixed))
-        return
+        if not has_selection:
+            return
     app = TextSurfaceApp()
     app.run()
 
