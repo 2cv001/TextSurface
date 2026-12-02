@@ -4,7 +4,7 @@
 
 > 🇫🇷 **Version française** : [plus bas dans ce document](#textsurface--version-française).
 
-FreeCAD macro that writes raised or engraved text on a face of a PartDesign part: a planar face, a cylinder or a cone. On a planar face, the text can also follow a circle, in a ring.
+FreeCAD macro that writes raised or engraved text on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere or a surface of revolution. On a planar face, the text can also follow a circle, in a ring.
 
 Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
 
@@ -15,7 +15,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 3. [Settings](#3-settings)
 4. [How the direction and position of the text are chosen](#4-how-the-direction-and-position-of-the-text-are-chosen)
 5. [Planar faces](#5-planar-faces)
-6. [Cylinders and cones](#6-cylinders-and-cones)
+6. [Curved faces](#6-curved-faces)
 7. [Frozen text or text attached to the face](#7-frozen-text-or-text-attached-to-the-face)
 8. [Editing, moving or putting back a text](#8-editing-moving-or-putting-back-a-text)
 9. [Sending a file to someone](#9-sending-a-file-to-someone)
@@ -32,9 +32,9 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 
 ## 2. Usage
 
-1. In a PartDesign Body, click the face to write on: a planar face, a cylinder or a cone.
+1. In a PartDesign Body, click the face to write on: a planar face, or a curved face (cylinder, cone, torus, sphere, surface of revolution).
    - On a planar face, the text is centred on the face, wherever you click.
-   - On a cylinder or a cone, the text is centred **where you click**.
+   - On a curved face, the text is centred **where you click**.
    - To write **in a ring** on a planar face, also select (Ctrl+click) one of its circular edges, or click only that edge: see [Text in a ring](#text-in-a-ring-along-a-circular-edge). On a round face (disc, ring), the macro asks anyway.
 2. Run the macro. The text (or its preview on a curved face) appears, together with the settings window.
 3. Type the text (**Enter** starts a new line), choose the font, the size, Pad (raised) or Pocket (engraved)…
@@ -69,13 +69,13 @@ Every box and button of the window has a tooltip (hover the mouse over it).
 | Lines | Multi-line text only: lines aligned left, centered or aligned right. |
 | Line spacing | Multi-line text only: distance from one line to the next, as a multiple of the text size (1.6 by default). |
 | Mirror | Reversed text, readable in a mirror (stamp, mould…). The relief or engraving stays on the right side of the face. |
-| Offset X | Moves the text along its reading direction (mm). On a cylinder or cone, the move follows the surface. |
+| Offset X | Moves the text along its reading direction (mm). On a curved face, the move follows the surface. |
 | Offset Y | Moves the text towards the top of the letters (mm), following the surface if it is curved. |
 | Offset Z | Lifts the text off the face (positive) or sinks it (negative), in mm. |
 | Rotation | Rotates the text on the face, in degrees. Used to correct the automatically chosen direction (90°, 180°…). |
 | Pad | Raised text, with its height in mm. Checked by default. |
 | Pocket | Engraved text, with its depth in mm. |
-| Text attached to the face | Cylinders, cones and text in a ring only. See [section 7](#7-frozen-text-or-text-attached-to-the-face). |
+| Text attached to the face | Curved faces and text in a ring only. See [section 7](#7-frozen-text-or-text-attached-to-the-face). |
 | Live preview | Updates the preview as soon as you stop typing or changing a setting (pause of 0.7 s in the Text box, 0.3 s for the other settings), and as soon as you leave the Text box. |
 
 ### Text on several lines
@@ -85,7 +85,7 @@ In the **Text** box, **Enter** starts a new line. As soon as the text has two li
 - **Lines**: aligned left, centered or aligned right, relative to each other. Whatever the choice, the block of lines stays centred at the text position; Offset X and Y move it as a whole.
 - **Line spacing**: distance from one line to the next, as a multiple of the text size. With 1.6 (the default) and a 4 mm text, the lines are 6.4 mm apart.
 
-Blank lines in the middle of the text are kept (they add space); those at the start and at the end are removed. This works everywhere: planar face (Pad or Pocket), cylinder or cone, frozen or attached text.
+Blank lines in the middle of the text are kept (they add space); those at the start and at the end are removed. This works everywhere: planar face (Pad or Pocket), curved face, frozen or attached text.
 
 FreeCAD's ShapeString only writes on one line. For a multi-line text, the ShapeString is therefore computed by the macro, from the same `TextSurfaceWrap.py` file as attached text (see [section 7](#attached-text-box-checked)). Its alignment and spacing are in its properties (group *TextSurface*: `LineAlignment`, `LineSpacing`). A one-line text stays a standard FreeCAD ShapeString.
 
@@ -110,7 +110,7 @@ On a given face, a text readable from the outside can still be turned four ways.
 To keep the text aligned with the part, the top of the letters is never slanted: it is always taken among the directions of the part itself.
 
 - **Planar face**: the top of the letters follows one of the X, Y or Z axes of the Body (one way or the other), as seen on the face. Axes almost perpendicular to the face are ignored.
-- **Cylinder or cone**: the text is placed either as a ring around the part (like a bottle label), or along the axis (like the writing on a pen).
+- **Curved face**: the text is placed either as a ring around the part (like a bottle label), or along the axis (like the writing on a pen).
 
 Without a 3D view, the macro puts the top of the letters towards +Z, or towards +Y if the face is horizontal.
 
@@ -129,7 +129,7 @@ If the view had been rotated (for example to look at the part from the right), t
 ### Centre of the text
 
 - **Planar face**: the text is centred on the centre of the face (its centre of mass), wherever you click. For an L- or U-shaped face, this point may fall outside the face: use Offset X and Y.
-- **Cylinder or cone**: the text is centred **on the clicked point**. Without a click (face selected in the tree), it is centred in the middle of the face.
+- **Curved face**: the text is centred **on the clicked point**. Without a click (face selected in the tree), it is centred in the middle of the face.
 
 ## 5. Planar faces
 
@@ -166,7 +166,7 @@ In this mode, the settings follow the circle:
 
 As on a cylinder, the text is **frozen** or **attached** (see [section 7](#7-frozen-text-or-text-attached-to-the-face)): the macro stores the face and the edge, and finds them again if FreeCAD renames them. If the circle changes (radius, position), an attached text follows it at once, a frozen text the next time the macro is run.
 
-## 6. Cylinders and cones
+## 6. Curved faces
 
 A PartDesign Pad can only push a flat profile in a straight line. On a curved surface, the macro **wraps** the text:
 
@@ -182,9 +182,24 @@ Result:
 
 The way the letters are built on the surface is inspired by *Sketch on surface* from the Curves workbench (Chris_G).
 
+### Torus, sphere and surfaces of revolution
+
+A torus (ring, O-ring groove, handle), a sphere (knob, ball) or any other **surface of revolution** (a sketch turned around an axis: vase, bottle, button…) is accepted too. These surfaces are curved in two directions at once: they cannot be unrolled flat without distortion, like an orange peel. The macro uses an approximate unrolling, which is:
+
+- **exact along the circle** going through the clicked point (around the axis): the text keeps its length on its centre line;
+- **exact along the profile** going through that point: the letters keep their height.
+
+Away from these two lines, the letters get slightly wider where the surface moves away from the axis and narrower where it gets closer, as on a cone. The distortion stays small as long as the letters are small compared to the curvature of the surface. In practice:
+
+- **outer side of a torus**, equator of a sphere, belly of a vase: very good result;
+- **inner side of a torus** (towards the hole): the letters get narrower towards the hole; a tall text may overlap itself;
+- **near the pole of a sphere**: the letters get strongly squeezed. Right on the pole (on the axis), no text can be centred: the macro asks you to click elsewhere.
+
+Other free-form surfaces (lofts, fillets, imported B-spline surfaces) are not accepted.
+
 ## 7. Frozen text or text attached to the face
 
-On a cylinder, a cone or for a [text in a ring](#text-in-a-ring-along-a-circular-edge), the **Text attached to the face** box chooses how the text is linked to the part. It is unchecked by default.
+On a curved face or for a [text in a ring](#text-in-a-ring-along-a-circular-edge), the **Text attached to the face** box chooses how the text is linked to the part. It is unchecked by default.
 
 ### Frozen text (box unchecked, recommended)
 
@@ -222,12 +237,12 @@ Pad or Pocket, frozen or attached text: these choices do not change when editing
 
 ### Moving a text to another face
 
-Select the text (click its letters) **and** the new face, then run the macro. The text is placed on the new face like a new text: centred on the face (planar face) or on the clicked point (cylinder, cone), oriented from the view. Its other settings are kept.
+Select the text (click its letters) **and** the new face, then run the macro. The text is placed on the new face like a new text: centred on the face (planar face) or on the clicked point (curved face), oriented from the view. Its other settings are kept.
 
 A text can only be moved to a face of the same type:
 
 - from a planar face to another planar face;
-- from a cylinder or cone to another cylinder or cone;
+- from a curved face to another curved face;
 - a text in a ring: select the text, the planar face **and** the circular edge to follow. To change only the edge (from the outer edge to the inner edge, for example), select the text and the new edge.
 
 To go from a planar face to a curved one, or the other way round, create a new text.
@@ -265,7 +280,7 @@ Frozen texts created with a version of the macro older than this feature did not
 
 ## 10. Known limitations
 
-- Only planar, cylindrical and conical faces are accepted. A face produced by a revolution may not be recognised as a cylinder or cone.
+- Only planar faces, cylinders, cones, tori, spheres and surfaces of revolution are accepted. Free-form surfaces (lofts, fillets, imported B-spline surfaces) are not.
 - A text longer than the circumference of a cylinder, or than the circle of a text in a ring, overlaps itself.
 - The direction of the text is chosen from the view when the macro is run: rotate the view before running it, or use the Rotation setting.
 
@@ -277,7 +292,7 @@ Frozen texts created with a version of the macro older than this feature did not
 
 > 🇬🇧 **English version**: [at the top of this document](#textsurface).
 
-Macro FreeCAD qui écrit un texte en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre ou cône. Sur une face plane, le texte peut aussi suivre un cercle, en anneau.
+Macro FreeCAD qui écrit un texte en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère ou surface de révolution. Sur une face plane, le texte peut aussi suivre un cercle, en anneau.
 
 On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide. 
 
@@ -288,7 +303,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 3. [Les réglages](#3-les-réglages)
 4. [Comment choisir la direction et l'emplacement du texte](#4-comment-choisir-la-direction-et-lemplacement-du-texte)
 5. [Faces planes](#5-faces-planes)
-6. [Cylindres et cônes](#6-cylindres-et-cônes)
+6. [Faces courbes](#6-faces-courbes)
 7. [Texte figé ou texte attaché à la face](#7-texte-figé-ou-texte-attaché-à-la-face)
 8. [Modifier, déplacer ou remettre en place un texte](#8-modifier-déplacer-ou-remettre-en-place-un-texte)
 9. [Envoyer un fichier à quelqu'un](#9-envoyer-un-fichier-à-quelquun)
@@ -305,9 +320,9 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 
 ## 2. Utilisation
 
-1. Dans un Body PartDesign, cliquer sur la face où écrire : une face plane, un cylindre ou un cône.
+1. Dans un Body PartDesign, cliquer sur la face où écrire : une face plane, ou une face courbe (cylindre, cône, tore, sphère, surface de révolution).
    - Sur une face plane, le texte est centré sur la face, quel que soit l'endroit du clic.
-   - Sur un cylindre ou un cône, le texte est centré **à l'endroit du clic**.
+   - Sur une face courbe, le texte est centré **à l'endroit du clic**.
    - Pour écrire **en anneau** sur une face plane, sélectionner aussi (Ctrl+clic) une de ses arêtes circulaires, ou cliquer seulement cette arête : voir [Texte en anneau](#texte-en-anneau-le-long-dune-arête-circulaire). Sur une face ronde (disque, anneau), la macro pose de toute façon la question.
 2. Lancer la macro. Le texte (ou son aperçu sur une face courbe) apparaît, avec la fenêtre de réglages.
 3. Saisir le texte (**Entrée** passe à la ligne), choisir la police, la taille, Pad (relief) ou Cavité (gravure)…
@@ -342,13 +357,13 @@ Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souri
 | Lignes | Texte sur plusieurs lignes seulement : lignes alignées à gauche, centrées ou alignées à droite. |
 | Interligne | Texte sur plusieurs lignes seulement : distance d'une ligne à la suivante, en multiple de la taille du texte (1,6 par défaut). |
 | Miroir | Texte à l'envers, lisible dans un miroir (tampon, moule…). Le relief ou la gravure restent du bon côté de la face. |
-| Offset X | Décale le texte dans son sens de lecture (mm). Sur un cylindre ou un cône, le déplacement suit la surface. |
+| Offset X | Décale le texte dans son sens de lecture (mm). Sur une face courbe, le déplacement suit la surface. |
 | Offset Y | Décale le texte vers le haut des lettres (mm), en suivant la surface si elle est courbe. |
 | Offset Z | Décolle le texte de la face (positif) ou l'enfonce (négatif), en mm. |
 | Rotation | Fait tourner le texte sur la face, en degrés. Sert à corriger le sens choisi automatiquement (90°, 180°…). |
 | Pad | Texte en relief, avec sa hauteur en mm. Coché par défaut. |
 | Cavité | Texte gravé, avec sa profondeur en mm. |
-| Texte attaché à la face | Cylindres, cônes et texte en anneau uniquement. Voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face). |
+| Texte attaché à la face | Faces courbes et texte en anneau uniquement. Voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face). |
 | Voir en temps réel | Met l'aperçu à jour dès qu'on s'arrête de taper ou de changer un réglage (pause de 0,7 s dans la case Texte, 0,3 s pour les autres réglages), et dès qu'on quitte la case Texte. |
 
 ### Texte sur plusieurs lignes
@@ -358,7 +373,7 @@ Dans la case **Texte**, **Entrée** passe à la ligne. Dès que le texte a au mo
 - **Lignes** : alignées à gauche, centrées ou alignées à droite, les unes par rapport aux autres. Quel que soit le choix, le bloc de lignes reste centré à l'endroit du texte ; Offset X et Y le déplacent en entier.
 - **Interligne** : distance d'une ligne à la suivante, en multiple de la taille du texte. Avec 1,6 (la valeur par défaut) et un texte de 4 mm, les lignes sont espacées de 6,4 mm.
 
-Les lignes vides au milieu du texte sont gardées (elles ajoutent de l'espace) ; celles du début et de la fin sont retirées. Cela fonctionne partout : face plane (Pad ou Cavité), cylindre ou cône, texte figé ou attaché.
+Les lignes vides au milieu du texte sont gardées (elles ajoutent de l'espace) ; celles du début et de la fin sont retirées. Cela fonctionne partout : face plane (Pad ou Cavité), face courbe, texte figé ou attaché.
 
 Le ShapeString de FreeCAD n'écrit que sur une ligne. Pour un texte sur plusieurs lignes, le ShapeString est donc calculé par la macro, depuis le même fichier `TextSurfaceWrap.py` que le texte attaché (voir la [section 7](#texte-attaché-case-cochée)). Son alignement et son interligne sont dans ses propriétés (groupe *TextSurface* : `LineAlignment`, `LineSpacing`). Un texte d'une seule ligne reste un ShapeString FreeCAD standard.
 
@@ -383,7 +398,7 @@ Sur une face donnée, un texte lisible de l'extérieur peut encore être tourné
 Pour que le texte reste bien aligné sur la pièce, le haut des lettres n'est jamais en biais : il est toujours pris parmi les directions de la pièce elle-même.
 
 - **Face plane** : le haut des lettres suit l'un des axes X, Y ou Z du Body (dans un sens ou dans l'autre), tel qu'il apparaît sur la face. Les axes presque perpendiculaires à la face sont ignorés.
-- **Cylindre ou cône** : le texte est posé soit en anneau, autour de la pièce (comme une étiquette de bouteille), soit dans le sens de l'axe (comme l'inscription sur un stylo).
+- **Face courbe** : le texte est posé soit en anneau, autour de la pièce (comme une étiquette de bouteille), soit dans le sens de l'axe (comme l'inscription sur un stylo).
 
 Sans vue 3D, la macro met le haut des lettres vers +Z, ou vers +Y si la face est horizontale.
 
@@ -402,7 +417,7 @@ Si la vue avait été tournée (par exemple pour regarder la pièce depuis la dr
 ### Le centre du texte
 
 - **Face plane** : le texte est centré sur le centre de la face (son centre de gravité), quel que soit l'endroit du clic. Pour une face en L ou en U, ce point peut tomber hors de la face : utiliser alors Offset X et Y.
-- **Cylindre ou cône** : le texte est centré **sur le point cliqué**. Sans clic (face sélectionnée dans l'arborescence), il est centré au milieu de la face.
+- **Face courbe** : le texte est centré **sur le point cliqué**. Sans clic (face sélectionnée dans l'arborescence), il est centré au milieu de la face.
 
 ## 5. Faces planes
 
@@ -439,7 +454,7 @@ Dans ce mode, les réglages suivent le cercle :
 
 Comme sur un cylindre, le texte est **figé** ou **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)) : la macro mémorise la face et l'arête, et les retrouve si FreeCAD les renomme. Si le cercle change (rayon, position), un texte attaché le suit aussitôt, un texte figé au prochain lancement de la macro.
 
-## 6. Cylindres et cônes
+## 6. Faces courbes
 
 Un Pad PartDesign ne sait pousser qu'un profil plat en ligne droite. Sur une surface courbe, la macro **enroule** le texte :
 
@@ -455,9 +470,24 @@ Résultat :
 
 La méthode de construction des lettres sur la surface s'inspire de *Sketch on surface* de l'atelier Curves (Chris_G).
 
+### Tore, sphère et surfaces de révolution
+
+Un tore (anneau, gorge de joint, poignée), une sphère (bouton, boule) ou toute autre **surface de révolution** (esquisse tournée autour d'un axe : vase, bouteille, bouton…) sont aussi acceptés. Ces surfaces sont courbées dans deux directions à la fois : elles ne se déroulent pas à plat sans déformation, comme une peau d'orange. La macro utilise un déroulé approché, qui est :
+
+- **exact le long du cercle** qui passe par le point cliqué (autour de l'axe) : le texte garde sa longueur sur sa ligne médiane ;
+- **exact le long du profil** qui passe par ce point : les lettres gardent leur hauteur.
+
+En s'éloignant de ces deux lignes, les lettres s'élargissent un peu là où la surface s'éloigne de l'axe, et se resserrent là où elle s'en rapproche, comme sur un cône. La déformation reste faible tant que les lettres sont petites devant la courbure de la surface. En pratique :
+
+- **côté extérieur d'un tore**, équateur d'une sphère, ventre d'un vase : très bon résultat ;
+- **côté intérieur d'un tore** (vers le trou) : les lettres se resserrent vers le trou ; un texte haut peut se chevaucher ;
+- **près du pôle d'une sphère** : les lettres sont fortement resserrées. Pile sur le pôle (sur l'axe), aucun texte ne peut être centré : la macro demande de cliquer ailleurs.
+
+Les autres surfaces libres (lissages, congés, surfaces B-spline importées) ne sont pas acceptées.
+
 ## 7. Texte figé ou texte attaché à la face
 
-Sur un cylindre, un cône ou pour un [texte en anneau](#texte-en-anneau-le-long-dune-arête-circulaire), la case **Texte attaché à la face** permet de choisir comment le texte est lié à la pièce. Elle est décochée par défaut.
+Sur une face courbe ou pour un [texte en anneau](#texte-en-anneau-le-long-dune-arête-circulaire), la case **Texte attaché à la face** permet de choisir comment le texte est lié à la pièce. Elle est décochée par défaut.
 
 ### Texte figé (case décochée, recommandé)
 
@@ -495,12 +525,12 @@ Pad ou Cavité, texte figé ou attaché : ces choix ne changent pas en modificat
 
 ### Déplacer un texte sur une autre face
 
-Sélectionner le texte (clic sur ses lettres) **et** la nouvelle face, puis lancer la macro. Le texte se place sur la nouvelle face comme un nouveau texte : centré sur la face (face plane) ou sur le point cliqué (cylindre, cône), orienté d'après la vue. Ses autres réglages sont gardés.
+Sélectionner le texte (clic sur ses lettres) **et** la nouvelle face, puis lancer la macro. Le texte se place sur la nouvelle face comme un nouveau texte : centré sur la face (face plane) ou sur le point cliqué (face courbe), orienté d'après la vue. Ses autres réglages sont gardés.
 
 Le déplacement n'est possible que vers une face du même type :
 
 - d'une face plane vers une autre face plane ;
-- d'un cylindre ou d'un cône vers un autre cylindre ou cône ;
+- d'une face courbe vers une autre face courbe ;
 - un texte en anneau : sélectionner le texte, la face plane **et** l'arête circulaire à suivre. Pour ne changer que l'arête (du bord extérieur au bord intérieur, par exemple), sélectionner le texte et la nouvelle arête.
 
 Pour passer d'une face plane à une face courbe, ou l'inverse, il faut créer un nouveau texte.
@@ -538,6 +568,6 @@ Les textes figés créés avec une version de la macro antérieure à cette fonc
 
 ## 10. Limites connues
 
-- Seules les faces planes, cylindriques et coniques sont acceptées. Une face issue d'une révolution peut ne pas être reconnue comme cylindre ou cône.
+- Seules les faces planes, les cylindres, cônes, tores, sphères et surfaces de révolution sont acceptés. Les surfaces libres (lissages, congés, surfaces B-spline importées) ne le sont pas.
 - Un texte plus long que le tour d'un cylindre, ou que le cercle d'un texte en anneau, se chevauche lui-même.
 - Le sens du texte est choisi d'après la vue au lancement de la macro : tourner la vue avant de lancer, ou utiliser le réglage Rotation.
