@@ -48,7 +48,28 @@ TRANSLATIONS = {
     "fr": {
         # Messages de sélection
         "invalid_selection_title": "Sélection invalide",
-        "invalid_selection_msg": "Sélectionnez une FACE appartenant à un Body PartDesign.",
+        "invalid_selection_msg": "Sélectionnez une FACE appartenant à un Body PartDesign "
+                                 "(et, pour écrire en anneau sur une face plane, une de ses "
+                                 "arêtes circulaires).",
+        "ring_edge_msg": "Texte en anneau : l'arête choisie doit être un cercle (ou un arc) "
+                         "posé sur la face plane sélectionnée.",
+        "ring_center_msg": "Texte en anneau : le texte dépasse le centre du cercle. Réduisez la "
+                           "taille du texte ou rapprochez-le de l'arête (Offset Y).",
+        "ring_face_msg": "Pour écrire en anneau, la face sélectionnée doit être plane.",
+        "ring_edge_only_msg": "Arête seule : pour écrire en anneau, choisissez une arête "
+                              "circulaire qui borde une face plane (ou sélectionnez aussi la "
+                              "face).",
+        "ring_ask_title": "Face ronde",
+        "ring_ask_msg": "Cette face est ronde. Écrire le texte droit, ou en anneau, le long "
+                        "d'un de ses cercles ?",
+        "ring_ask_straight": "Texte droit",
+        "ring_ask_ring": "Texte en anneau",
+        "pick_edge_title": "Texte en anneau",
+        "pick_edge_msg": "Cliquez, dans la vue 3D, sur le cercle que le texte doit suivre :\n"
+                         "• bord extérieur : haut des lettres vers l'extérieur ;\n"
+                         "• bord intérieur : haut des lettres vers le centre.",
+        "pick_edge_wrong": "Ce n'est pas un des cercles de la face : cliquez sur un de ses "
+                           "bords circulaires.",
         "non_planar_msg": "La face sélectionnée doit être plane, cylindrique ou conique.",
         "need_operation_msg": "Sur une face courbe, cochez Pad ou Cavité.",
         "wrap_error_msg": "Impossible d'enrouler le texte :",
@@ -65,6 +86,7 @@ TRANSLATIONS = {
         "label_offset_y": "Offset Y :",
         "label_offset_z": "Offset Z :",
         "label_rotation": "Rotation (° autour de la normale) :",
+        "label_rotation_ring": "Rotation (° autour du centre) :",
         "pad_checkbox": "Pad",
         "pad_label": "Pad :",
         "cavity_checkbox": "Cavité",
@@ -144,6 +166,12 @@ TRANSLATIONS = {
                         "(valeur négative), en mm.",
         "tip_rotation": "Fait tourner le texte sur la face, en degrés.\n"
                         "Utile si le sens choisi automatiquement ne convient pas (90°, 180°…).",
+        "tip_offset_x_ring": "Fait glisser le texte le long du cercle, en mm "
+                             "(mesurés au milieu des lettres).",
+        "tip_offset_y_ring": "Distance entre le milieu des lettres et l'arête choisie, en mm.\n"
+                             "Négative : le texte est sur la face ; plus proche de 0 : "
+                             "plus près de l'arête.",
+        "tip_rotation_ring": "Fait tourner le texte autour du centre du cercle, en degrés.",
         "tip_pad_depth": "Hauteur du relief, en mm.",
         "tip_pad": "Texte en relief : ajoute de la matière.",
         "tip_cavity_depth": "Profondeur de la gravure, en mm.",
@@ -169,6 +197,8 @@ TRANSLATIONS = {
         "family_curved_msg": "Ce texte est sur un cylindre ou un cône : il ne peut être déplacé "
                              "que sur un autre cylindre ou cône. Pour le mettre sur une face "
                              "plane, créez un nouveau texte.",
+        "family_ring_msg": "Ce texte suit un cercle : pour le déplacer, sélectionnez le texte, "
+                           "la face plane ET l'arête circulaire à suivre, puis relancez la macro.",
         "face_after_text_msg": "Cette face n'existe pas encore à l'endroit du texte dans "
                                "l'arborescence (elle est créée après lui) : impossible d'y "
                                "placer le texte.",
@@ -210,7 +240,26 @@ TRANSLATIONS = {
     "en": {
         # Selection messages
         "invalid_selection_title": "Invalid selection",
-        "invalid_selection_msg": "Select a FACE belonging to a PartDesign Body.",
+        "invalid_selection_msg": "Select a FACE belonging to a PartDesign Body (and, to write "
+                                 "in a ring on a planar face, one of its circular edges).",
+        "ring_edge_msg": "Ring text: the chosen edge must be a circle (or an arc) lying on the "
+                         "selected planar face.",
+        "ring_center_msg": "Ring text: the text goes past the centre of the circle. Reduce the "
+                           "text size or move it closer to the edge (Offset Y).",
+        "ring_face_msg": "To write in a ring, the selected face must be planar.",
+        "ring_edge_only_msg": "Edge only: to write in a ring, choose a circular edge that "
+                              "borders a planar face (or select the face as well).",
+        "ring_ask_title": "Round face",
+        "ring_ask_msg": "This face is round. Write the text straight, or in a ring, along one "
+                        "of its circles?",
+        "ring_ask_straight": "Straight text",
+        "ring_ask_ring": "Text in a ring",
+        "pick_edge_title": "Text in a ring",
+        "pick_edge_msg": "In the 3D view, click the circle the text must follow:\n"
+                         "• outer edge: top of the letters towards the outside;\n"
+                         "• inner edge: top of the letters towards the centre.",
+        "pick_edge_wrong": "This is not one of the circles of the face: click one of its "
+                           "circular edges.",
         "non_planar_msg": "The selected face must be planar, cylindrical or conical.",
         "need_operation_msg": "On a curved face, check Pad or Pocket.",
         "wrap_error_msg": "Unable to wrap the text:",
@@ -227,6 +276,7 @@ TRANSLATIONS = {
         "label_offset_y": "Offset Y:",
         "label_offset_z": "Offset Z:",
         "label_rotation": "Rotation (° around the normal):",
+        "label_rotation_ring": "Rotation (° around the centre):",
         "pad_checkbox": "Pad",
         "pad_label": "Pad:",
         "cavity_checkbox": "Pocket",
@@ -305,6 +355,11 @@ TRANSLATIONS = {
                         "(negative value), in mm.",
         "tip_rotation": "Rotates the text on the face, in degrees.\n"
                         "Useful if the automatically chosen direction does not suit (90°, 180°…).",
+        "tip_offset_x_ring": "Slides the text along the circle, in mm "
+                             "(measured at the middle of the letters).",
+        "tip_offset_y_ring": "Distance from the middle of the letters to the chosen edge, in mm.\n"
+                             "Negative: the text is on the face; closer to 0: closer to the edge.",
+        "tip_rotation_ring": "Rotates the text around the centre of the circle, in degrees.",
         "tip_pad_depth": "Relief height, in mm.",
         "tip_pad": "Raised text: adds material.",
         "tip_cavity_depth": "Engraving depth, in mm.",
@@ -328,6 +383,8 @@ TRANSLATIONS = {
         "family_curved_msg": "This text is on a cylinder or cone: it can only be moved to "
                              "another cylinder or cone. To put it on a planar face, create a "
                              "new text.",
+        "family_ring_msg": "This text follows a circle: to move it, select the text, the planar "
+                           "face AND the circular edge to follow, then run the macro again.",
         "face_after_text_msg": "This face does not exist yet at the text's position in the "
                                "tree (it is created after it): the text cannot be placed there.",
         "other_body_msg": "The face must belong to the same Body as the text.",
@@ -759,12 +816,16 @@ def _ruledSolid(loops, s0, s1):
 
 def wrappedTextSolid(face, text_shape, anchor_u, anchor_v, up_axis="+V",
                      offset_x=0.0, offset_y=0.0, lift=0.0, angle=0.0,
-                     mirror=False, depth=1.0, additive=True):
+                     mirror=False, depth=1.0, additive=True, edge=None):
     """Volume du texte enroulé sur la face (repère de la forme de la face).
 
     additive=True : relief de hauteur depth vers l'extérieur.
     additive=False : outil de gravure de profondeur depth vers l'intérieur.
+    edge : arête circulaire d'un texte en anneau (face plane), sinon None.
     """
+    if edge is not None:
+        return ringTextSolid(face, edge, text_shape, anchor_u, up_axis, offset_x,
+                             offset_y, lift, angle, mirror, depth, additive)
     surface = face.Surface
     D = Development(surface)
     u0, v0 = anchor_u, anchor_v
@@ -823,6 +884,204 @@ def defaultAnchor(face, picked_point=None):
             pass
     u0, u1, v0, v1 = face.ParameterRange
     return 0.5 * (u0 + u1), 0.5 * (v0 + v1)
+
+
+# -----------------------------------------------------------------------------
+# Texte en anneau : sur une face plane, le long d'une arête circulaire
+# -----------------------------------------------------------------------------
+#
+# La ligne du texte est courbée autour du centre du cercle choisi. Le haut des
+# lettres regarde l'arête : vers l'extérieur pour le bord extérieur d'un anneau
+# (texte lu dans le sens des aiguilles d'une montre), vers le centre pour le
+# bord intérieur (texte lu dans l'autre sens). Comme sur une pièce de monnaie.
+# Réglages propres à l'anneau, rangés dans les propriétés communes :
+#   AnchorU = angle (radians) du milieu du texte autour du centre ;
+#   UpAxis  = "+R" (haut vers l'extérieur) ou "-R" (haut vers le centre) ;
+#   OffsetY = distance (mm) du milieu des lettres à l'arête, vers le haut
+#             des lettres (négative : le texte est à l'intérieur de la face) ;
+#   TextAngle = rotation (°) du texte autour du centre.
+
+RING_AXES = ["+R", "-R"]
+
+
+def isRingAxis(up_axis):
+    return up_axis in RING_AXES
+
+
+def circleOfEdge(edge):
+    curve = getattr(edge, "Curve", None)
+    if isinstance(curve, Part.Circle):
+        return curve
+    if isinstance(curve, Part.ArcOfCircle):
+        return curve.Circle
+    return None
+
+
+def ringFrame(face, edge):
+    """(centre, normale sortante, rayon, e1, e2) du cercle de l'arête, dans le
+    plan de la face, ou None si l'arête n'est pas un cercle posé sur ce plan.
+    e1 et e2 : axes fixes du plan (projection des axes de la pièce), pour
+    que l'angle du texte garde son sens quand le cercle est recalculé."""
+    circ = circleOfEdge(edge)
+    if circ is None or not isPlanarFace(face):
+        return None
+    center, n = faceCenterAndNormal(face)
+    if abs(circ.Axis.dot(n)) < 0.9999 or abs((circ.Center - center).dot(n)) > 1e-4:
+        return None
+    for ref in (V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)):
+        e1 = ref - n * ref.dot(n)
+        if e1.Length > 0.3:
+            break
+    e1.normalize()
+    e2 = n.cross(e1)
+    return circ.Center, n, circ.Radius, e1, e2
+
+
+def ringSide(face, edge):
+    """« +R » si la face est à l'intérieur du cercle (bord extérieur d'un
+    anneau, disque), « -R » si elle est à l'extérieur (bord d'un trou)."""
+    C, n, R, e1, e2 = ringFrame(face, edge)
+    d = max(min(R * 0.01, 0.05), 1e-3)
+    inside = outside = 0
+    for k in range(12):
+        t = 2 * math.pi * k / 12
+        radial = e1 * math.cos(t) + e2 * math.sin(t)
+        if R > d and face.isInside(C + radial * (R - d), 1e-6, True):
+            inside += 1
+        if face.isInside(C + radial * (R + d), 1e-6, True):
+            outside += 1
+    return "+R" if inside >= outside else "-R"
+
+
+def ringDefaultOffset(face, edge, side, size):
+    """OffsetY par défaut : texte au milieu de l'anneau (entre l'arête et le
+    cercle concentrique voisin de la face), sinon un peu en retrait de l'arête."""
+    C, n, R, e1, e2 = ringFrame(face, edge)
+    widths = []
+    for e in face.Edges:
+        c = circleOfEdge(e)
+        if c is None or (c.Center - C).Length > 1e-4 or abs(c.Radius - R) < 1e-6:
+            continue
+        w = R - c.Radius if side == "+R" else c.Radius - R
+        if w > 0:
+            widths.append(w)
+    if widths:
+        return -min(widths) / 2.0
+    return -(0.5 * size + 1.0)
+
+
+def ringAngleOf(face, edge, point):
+    C, n, R, e1, e2 = ringFrame(face, edge)
+    d = point - C
+    return math.atan2(d.dot(e2), d.dot(e1))
+
+
+def ringAnchor(face, edge, side, picked_point=None, view_up=None):
+    """Angle du milieu du texte : celui du point cliqué ; sans clic, en haut
+    de l'écran (haut des lettres vers l'extérieur) ou en bas (vers le
+    centre), là où le texte se lit sans tourner la tête."""
+    C, n, R, e1, e2 = ringFrame(face, edge)
+    if picked_point is not None:
+        d = picked_point - C
+        d = d - n * d.dot(n)
+        if d.Length > 1e-6:
+            return ringAngleOf(face, edge, picked_point)
+    up = None
+    if view_up is not None:
+        up = view_up - n * view_up.dot(n)
+        if up.Length < 1e-3:
+            up = None
+    t = math.atan2(up.dot(e2), up.dot(e1)) if up is not None else math.pi / 2
+    return t if side == "+R" else t + math.pi
+
+
+def ringPoint(face, edge, angle, side="+R", offset_y=0.0):
+    """Point du plan de la face au milieu du texte (mémoire de la face)."""
+    C, n, R, e1, e2 = ringFrame(face, edge)
+    s = -1.0 if side == "-R" else 1.0
+    r = max(R + s * offset_y, 0.0)
+    return C + (e1 * math.cos(angle) + e2 * math.sin(angle)) * r
+
+
+def ringTextSolid(face, edge, text_shape, anchor, up_axis="+R", offset_x=0.0,
+                  offset_y=0.0, lift=0.0, angle=0.0, mirror=False, depth=1.0,
+                  additive=True):
+    """Volume du texte courbé le long du cercle de l'arête (repère de la
+    forme de la face). Chaque lettre est dessinée à plat dans le plan de la
+    face, puis extrudée le long de la normale."""
+    frame = ringFrame(face, edge)
+    if frame is None:
+        raise ValueError(tr("ring_edge_msg"))
+    C, n, R, e1, e2 = frame
+    s = -1.0 if up_axis == "-R" else 1.0
+    r_ref = R + s * offset_y  # rayon du milieu des lettres : longueurs justes
+    if r_ref <= 1e-6:
+        raise ValueError(tr("ring_center_msg"))
+    t0 = anchor + math.radians(angle)
+    if additive:
+        a0, a1 = lift - OVERLAP, lift + depth
+    else:
+        a0, a1 = lift + OVERLAP, lift - depth
+    origin = C + n * a0
+
+    def to3d(x, y):
+        if mirror:
+            x = -x
+        r = R + s * (y + offset_y)
+        if r <= 1e-6:
+            raise ValueError(tr("ring_center_msg"))
+        t = t0 - s * (x + offset_x) / r_ref
+        return origin + e1 * (r * math.cos(t)) + e2 * (r * math.sin(t))
+
+    solids = []
+    for f in text_shape.Faces:
+        try:
+            wires = [f.OuterWire] + [w for w in f.Wires if not w.isSame(f.OuterWire)]
+            loops = []
+            for w in wires:
+                edges = []
+                for pts in _chainLoop(w):
+                    curve = Part.BSplineCurve()
+                    curve.interpolate([to3d(x, y) for (x, y) in pts])
+                    edges.append(curve.toShape())
+                loops.append(Part.Wire(edges))
+            glyph = Part.Face(loops, "Part::FaceMakerBullseye")
+            solid = glyph.extrude(n * (a1 - a0))
+            if solid.Volume < 0:
+                solid.reverse()
+            solids.append(solid)
+        except ValueError:
+            raise
+        except Exception as e:
+            FreeCAD.Console.PrintWarning("TextSurface : lettre ignorée ({})\n".format(e))
+    if not solids:
+        raise RuntimeError("Aucune lettre n'a pu être construite")
+    return Part.makeCompound(solids) if len(solids) > 1 else solids[0]
+
+
+def locateCircleEdge(src, name, center=None, radius=None):
+    """Arête circulaire suivie par un texte en anneau : (arête, nom, renommée ?).
+    Si son nom ne désigne plus un cercle (référence perdue par FreeCAD), elle
+    est cherchée par sa position : même centre, même rayon (mémorisés)."""
+    try:
+        edge = src.Shape.getElement(name)
+        if circleOfEdge(edge) is not None:
+            return edge, name, False
+    except Exception:
+        pass
+    if center is None:
+        raise ValueError("ring edge {} lost, select it again".format(name))
+    best = None
+    for i, e in enumerate(src.Shape.Edges, 1):
+        c = circleOfEdge(e)
+        if c is None:
+            continue
+        d = (c.Center - center).Length + abs(c.Radius - (radius or 0.0))
+        if best is None or d < best[0]:
+            best = (d, i, e)
+    if best is None:
+        raise ValueError("no circular edge left on {}".format(src.Label))
+    return best[2], "Edge{}".format(best[1]), True
 
 
 # -----------------------------------------------------------------------------
@@ -952,6 +1211,10 @@ FROZEN_PROPS = [
     ("App::PropertyVector", "FacePoint"),
     ("App::PropertyVector", "FaceAxis"),
     ("App::PropertyString", "TextSignature"),
+    # Texte en anneau : arête circulaire suivie (vide sinon), et sa mémoire
+    ("App::PropertyString", "EdgeName"),
+    ("App::PropertyVector", "RingCenter"),
+    ("App::PropertyFloat", "RingRadius"),
 ]
 
 
@@ -1195,21 +1458,42 @@ def frozenFace(boolean):
         raise ValueError("support object {} not found".format(boolean.FaceObject))
     point = boolean.FacePoint if boolean.FacePoint.Length > 0 else None
     axis = boolean.FaceAxis if boolean.FaceAxis.Length > 0 else None
-    face, name, changed = locateFace(src, boolean.FaceName, point, axis)
+    face, name, changed = locateFace(src, boolean.FaceName, point, axis,
+                                     planar=isFrozenRing(boolean))
     return src, face, name, changed
 
 
-def buildFrozen(boolean, src, face_name, face, ss, p, additive):
+def isFrozenRing(boolean):
+    return bool(getattr(boolean, "EdgeName", ""))
+
+
+def frozenEdge(boolean, src):
+    """Arête d'un texte figé en anneau : (arête, nom, renommée), ou
+    (None, "", False) pour un texte sur cylindre ou cône."""
+    if not isFrozenRing(boolean):
+        return None, "", False
+    known = boolean.RingRadius > 0
+    return locateCircleEdge(src, boolean.EdgeName, boolean.RingCenter if known else None,
+                            boolean.RingRadius if known else None)
+
+
+def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_name=""):
     """(Re)calcule la forme d'un texte figé et mémorise ses réglages."""
     tool = wrappedTextSolid(
         face, flatTextShape(ss), p["AnchorU"], p["AnchorV"], p["UpAxis"], p["OffsetX"],
-        p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"], p["Depth"], additive)
+        p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"], p["Depth"], additive, edge)
     frozenToolObject(boolean).Shape = cleanTool(tool)
     values = dict(p)
     values.update(TSKind="frozen", ShapeString=ss, FaceObject=src.Name,
                   FaceName=face_name, TextSignature=textSignature(ss),
-                  FacePoint=face.Surface.value(p["AnchorU"], p["AnchorV"]),
-                  FaceAxis=face.Surface.Axis)
+                  EdgeName=edge_name if edge is not None else "")
+    if edge is not None:
+        C, n, R, e1, e2 = ringFrame(face, edge)
+        values.update(FacePoint=ringPoint(face, edge, p["AnchorU"], p["UpAxis"], p["OffsetY"]),
+                      FaceAxis=n, RingCenter=C, RingRadius=R)
+    else:
+        values.update(FacePoint=face.Surface.value(p["AnchorU"], p["AnchorV"]),
+                      FaceAxis=face.Surface.Axis)
     storeProps(boolean, FROZEN_PROPS, values)
     boolean.touch()
 
@@ -1250,6 +1534,13 @@ def staleFrozenTexts(docs):
                 # le point d'ancrage, même juste après le recalcul.
                 if changed or surfaceDistance(face.Surface, obj.FacePoint) > 1e-4:
                     out.append((obj, "face"))
+                    continue
+                if isFrozenRing(obj):
+                    edge, _, moved = frozenEdge(obj, src)
+                    circ = circleOfEdge(edge)
+                    if moved or (circ.Center - obj.RingCenter).Length > 1e-4 \
+                            or abs(circ.Radius - obj.RingRadius) > 1e-4:
+                        out.append((obj, "face"))
             except Exception:
                 out.append((obj, "face"))
     return out
@@ -1279,14 +1570,18 @@ class WrappedText:
             # Mémoire de la face, pour la retrouver si son nom se perd
             ("App::PropertyVector", "FacePoint", "Anchor point on the face (last recompute)"),
             ("App::PropertyVector", "FaceAxis", "Face axis direction (last recompute)"),
+            # Texte en anneau sur une face plane (vide : cylindre ou cône)
+            ("App::PropertyLinkSub", "Edge", "Circular edge followed by a ring text (planar face)"),
+            ("App::PropertyVector", "RingCenter", "Circle centre (last recompute)"),
+            ("App::PropertyFloat", "RingRadius", "Circle radius (last recompute)"),
         ]
         for typ, name, doc in props:
             if not hasattr(obj, name):
                 obj.addProperty(typ, name, "TextSurface", doc)
                 if name == "UpAxis":
-                    obj.UpAxis = UP_AXES
+                    obj.UpAxis = UP_AXES + RING_AXES
                     obj.UpAxis = "+V"
-                if name in ("FacePoint", "FaceAxis"):
+                if name in ("FacePoint", "FaceAxis", "RingCenter", "RingRadius"):
                     obj.setEditorMode(name, 2)  # caché
 
     def onDocumentRestored(self, obj):
@@ -1300,7 +1595,8 @@ class WrappedText:
         face, new_name, changed = locateFace(
             src, subs[0] if subs else "",
             obj.FacePoint if known else None,
-            obj.FaceAxis if obj.FaceAxis.Length > 0 else None)
+            obj.FaceAxis if obj.FaceAxis.Length > 0 else None,
+            planar=bool(getattr(obj, "Edge", None)))
         if changed:
             obj.Face = (src, [new_name])
             # Message simple (pas un avertissement) : le problème est réglé
@@ -1308,20 +1604,46 @@ class WrappedText:
                 label=obj.Label, face=new_name, src=src.Label))
         return face
 
+    def findEdge(self, obj):
+        """Arête circulaire d'un texte en anneau (None sinon), retrouvée par sa
+        position si FreeCAD a perdu sa référence."""
+        link = getattr(obj, "Edge", None)
+        if not link:
+            return None
+        src, subs = link
+        known = obj.RingRadius > 0
+        edge, new_name, changed = locateCircleEdge(
+            src, subs[0] if subs else "", obj.RingCenter if known else None,
+            obj.RingRadius if known else None)
+        if changed:
+            obj.Edge = (src, [new_name])
+            FreeCAD.Console.PrintMessage(tr("face_relinked").format(
+                label=obj.Label, face=new_name, src=src.Label))
+        return edge
+
     def execute(self, obj):
         if not obj.Face or not obj.Text:
             return
         face = self.findFace(obj)
+        edge = self.findEdge(obj)
         try:
-            obj.FacePoint = face.valueAt(obj.AnchorU, obj.AnchorV)
-            obj.FaceAxis = face.Surface.Axis
+            if edge is not None:
+                C, n, R, e1, e2 = ringFrame(face, edge)
+                obj.FacePoint = ringPoint(face, edge, obj.AnchorU, obj.UpAxis,
+                                          obj.OffsetY.Value)
+                obj.FaceAxis = n
+                obj.RingCenter = C
+                obj.RingRadius = R
+            else:
+                obj.FacePoint = face.valueAt(obj.AnchorU, obj.AnchorV)
+                obj.FaceAxis = face.Surface.Axis
         except Exception:
             pass
         additive = "Additive" in obj.TypeId
         tool = wrappedTextSolid(
             face, flatTextShape(obj.Text), obj.AnchorU, obj.AnchorV, obj.UpAxis,
             obj.OffsetX.Value, obj.OffsetY.Value, obj.Lift.Value,
-            obj.TextAngle.Value, obj.Mirror, obj.Depth.Value, additive)
+            obj.TextAngle.Value, obj.Mirror, obj.Depth.Value, additive, edge)
         obj.AddSubShape = tool
         base = obj.BaseFeature.Shape if obj.BaseFeature else None
         if base is None or base.isNull():
@@ -1340,7 +1662,8 @@ class WrappedText:
         return None
 
 
-def makeWrappedText(body, name, additive, face_obj, face_name, text_obj, **params):
+def makeWrappedText(body, name, additive, face_obj, face_name, text_obj, edge_name=None,
+                    **params):
     typ = "PartDesign::FeatureAdditivePython" if additive else "PartDesign::FeatureSubtractivePython"
     obj = body.newObject(typ, name)
     WrappedText(obj)
@@ -1349,6 +1672,8 @@ def makeWrappedText(body, name, additive, face_obj, face_name, text_obj, **param
         # d'affichage et la pièce devient invisible.
         obj.ViewObject.Proxy = 0
     obj.Face = (face_obj, [face_name])
+    if edge_name:
+        obj.Edge = (face_obj, [edge_name])
     obj.Text = text_obj
     for key, val in params.items():
         setattr(obj, key, val)
@@ -1620,6 +1945,177 @@ def userPlacement(x, y, z, angle, mirror, lift=0.0):
     return user
 
 
+def planarFaceOfEdge(obj, edge_name, pt=None):
+    """Face plane bordée par une arête circulaire sélectionnée seule :
+    (objet, nom de la face, None), ou None si l'arête n'est pas un cercle,
+    ou si aucune ou plusieurs faces planes la bordent."""
+    try:
+        edge = obj.Shape.getElement(edge_name)
+        if circleOfEdge(edge) is None:
+            return None
+        found = [i for i, f in enumerate(obj.Shape.Faces, 1)
+                 if isPlanarFace(f) and any(e.isSame(edge) for e in f.Edges)
+                 and ringFrame(f, edge) is not None]
+    except Exception:
+        return None
+    if len(found) != 1:
+        return None
+    # Pas de point cliqué sur la face : le texte se place au point cliqué
+    # sur l'arête (voir start)
+    return obj, "Face{}".format(found[0]), None
+
+
+def _circleKey(edge):
+    c = circleOfEdge(edge)
+    return (round(c.Center.x, 4), round(c.Center.y, 4), round(c.Center.z, 4),
+            round(c.Radius, 4))
+
+
+def isRoundFace(face):
+    """Face plane dont le contour extérieur est surtout circulaire (disque,
+    anneau, même avec une encoche ou un méplat) : on propose d'y écrire en
+    anneau. Il faut qu'au moins 75 % du contour soient des arcs d'un même
+    cercle : une plaque percée ou un rectangle aux coins arrondis ne le
+    sont pas."""
+    try:
+        if not isPlanarFace(face):
+            return False
+        wire = face.OuterWire
+        lengths = {}
+        for e in wire.Edges:
+            if ringFrame(face, e) is not None:
+                key = _circleKey(e)
+                lengths[key] = lengths.get(key, 0.0) + e.Length
+        return bool(lengths) and max(lengths.values()) >= 0.75 * wire.Length
+    except Exception:
+        return False
+
+
+def ringCandidates(face):
+    """Cercles de la face qu'un texte en anneau peut suivre : une arête (la
+    plus longue) par cercle, qu'il soit complet ou coupé en arcs."""
+    best = {}
+    for e in face.Edges:
+        if ringFrame(face, e) is None:
+            continue
+        key = _circleKey(e)
+        if key not in best or e.Length > best[key].Length:
+            best[key] = e
+    return list(best.values())
+
+
+def askWriteMode():
+    """« flat », « ring » ou None (abandon)."""
+    box = QtGui.QMessageBox(FreeCADGui.getMainWindow())
+    box.setIcon(QtGui.QMessageBox.Question)
+    box.setWindowTitle(tr("ring_ask_title"))
+    box.setText(tr("ring_ask_msg"))
+    straight = box.addButton(tr("ring_ask_straight"), QtGui.QMessageBox.AcceptRole)
+    ring = box.addButton(tr("ring_ask_ring"), QtGui.QMessageBox.AcceptRole)
+    cancel = box.addButton(tr("btn_cancel"), QtGui.QMessageBox.RejectRole)
+    box.setDefaultButton(ring)
+    box.setEscapeButton(cancel)
+    (getattr(box, "exec", None) or box.exec_)()
+    clicked = box.clickedButton()
+    if clicked is straight:
+        return "flat"
+    if clicked is ring:
+        return "ring"
+    return None
+
+
+class EdgePicker(QtGui.QDialog):
+    """Petite fenêtre qui attend un clic sur un cercle de la face, puis
+    reprend la création du texte en anneau."""
+
+    def __init__(self, app, face_sel, parent=None):
+        super(EdgePicker, self).__init__(parent)
+        self.setWindowFlags(QtCore.Qt.Window | QtCore.Qt.WindowTitleHint |
+                            QtCore.Qt.WindowCloseButtonHint | QtCore.Qt.WindowStaysOnTopHint)
+        self.setWindowTitle(tr("pick_edge_title"))
+        self.app = app
+        self.face_sel = face_sel
+        self.done = False
+        layout = QtGui.QVBoxLayout(self)
+        self.label = QtGui.QLabel(tr("pick_edge_msg"))
+        layout.addWidget(self.label)
+        self.wrong = QtGui.QLabel("")
+        self.wrong.setStyleSheet("color: #c00000;")
+        self.wrong.setWordWrap(True)
+        layout.addWidget(self.wrong)
+        buttons = QtGui.QHBoxLayout()
+        buttons.addStretch()
+        cancel = QtGui.QPushButton(tr("btn_cancel"))
+        cancel.clicked.connect(self.close)
+        buttons.addWidget(cancel)
+        layout.addLayout(buttons)
+        FreeCADGui.Selection.addObserver(self)
+
+    # Observateur de sélection FreeCAD : on traite le clic hors du rappel
+    def addSelection(self, doc, obj, sub, pnt):
+        if sub and sub.split(".")[-1].startswith("Edge"):
+            QtCore.QTimer.singleShot(0, self.checkSelection)
+
+    def checkSelection(self):
+        if self.done:
+            return
+        edges = []
+        for sel in FreeCADGui.Selection.getSelectionEx():
+            pts = list(sel.PickedPoints)
+            for i, sub in enumerate(sel.SubElementNames):
+                name = sub.split(".")[-1]
+                if name.startswith("Edge"):
+                    edges.append((sel.Object, name, pts[i] if i < len(pts) else None))
+        if not edges:
+            return
+        obj, face_name, _ = self.face_sel
+        face = obj.Shape.getElement(face_name)
+        if self.app.ringEdgeOn(obj, face, edges[-1]) is None:
+            self.wrong.setText(tr("pick_edge_wrong"))
+            return
+        self.finish()
+        self.app.start(self.face_sel, edges[-1])
+
+    def finish(self):
+        self.done = True
+        try:
+            FreeCADGui.Selection.removeObserver(self)
+        except Exception:
+            pass
+        self.close()
+
+    def closeEvent(self, event):
+        if not self.done:
+            self.done = True
+            try:
+                FreeCADGui.Selection.removeObserver(self)
+            except Exception:
+                pass
+        event.accept()
+
+
+def isRingRecord(rec):
+    """Texte en anneau (face plane + arête circulaire) ?"""
+    feat = rec.get("feature")
+    if rec["kind"] == "attached":
+        return bool(getattr(feat, "Edge", None))
+    if rec["kind"] == "frozen":
+        return isFrozenRing(feat)
+    return False
+
+
+def storedRingEdge(rec, src):
+    """Nom actuel, sur src, de l'arête suivie par un texte en anneau."""
+    feat = rec["feature"]
+    if rec["kind"] == "attached":
+        link = feat.Edge
+        known = feat.RingRadius > 0
+        return locateCircleEdge(src, link[1][0] if link[1] else "",
+                                feat.RingCenter if known else None,
+                                feat.RingRadius if known else None)[1]
+    return frozenEdge(feat, src)[1]
+
+
 class TextSurfaceApp:
 
     def __init__(self):
@@ -1638,6 +2134,8 @@ class TextSurfaceApp:
         self.anchorU = 0.0
         self.anchorV = 0.0
         self.upAxis = "+V"
+        # Texte en anneau : nom de l'arête circulaire suivie, sur selObj
+        self.ringEdge = None
         # Texte existant en cours de modification (None : nouveau texte)
         self.edit = None
 
@@ -1723,7 +2221,7 @@ class TextSurfaceApp:
             tool = wrappedTextSolid(
                 face, flatTextShape(self.nouvelleShapeString), p["AnchorU"], p["AnchorV"],
                 p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
-                p["Mirror"], p["Depth"], additive)
+                p["Mirror"], p["Depth"], additive, self.ringEdgeShape())
         except Exception as e:
             FreeCAD.Console.PrintError("{} {}\n".format(tr("wrap_error_msg"), e))
             return
@@ -1805,7 +2303,8 @@ class TextSurfaceApp:
             if module is not None:
                 # Paramétrique : suit les modifications de la pièce
                 feat = module.makeWrappedText(
-                    self.bodyOfFace, name, additive, self.selObj, self.nomFace, ss, **p)
+                    self.bodyOfFace, name, additive, self.selObj, self.nomFace, ss,
+                    edge_name=self.ringEdge, **p)
                 labelShapeString(feat, ss)
                 ss.Visibility = False
             else:
@@ -1841,7 +2340,8 @@ class TextSurfaceApp:
         boolean.addObjects([shape_obj])
         ss = self.nouvelleShapeString
         ss.recompute()
-        buildFrozen(boolean, self.selObj, self.nomFace, face, ss, p, additive)
+        buildFrozen(boolean, self.selObj, self.nomFace, face, ss, p, additive,
+                    self.ringEdgeShape(), self.ringEdge or "")
         labelShapeString(boolean, ss)
         ss.Visibility = False
 
@@ -1875,10 +2375,50 @@ class TextSurfaceApp:
     def warn(self, msg):
         QtGui.QMessageBox.warning(None, tr("window_title"), msg)
 
+    def ringEdgeShape(self):
+        return self.selObj.Shape.getElement(self.ringEdge) if self.ringEdge else None
+
+    def ringEdgeOn(self, src, face, edge_sel):
+        """Nom, sur src, de l'arête circulaire sélectionnée (texte en anneau),
+        ou None si elle ne convient pas (pas un cercle posé sur la face).
+        Une arête prise sur un autre objet du Body est retrouvée sur src par
+        sa position (même centre, même rayon)."""
+        obj, sub, _ = edge_sel
+        try:
+            edge = obj.Shape.getElement(sub)
+            if obj is not src:
+                circ = circleOfEdge(edge)
+                body = self.findBodyOf(src)
+                if circ is None or body is None or self.findBodyOf(obj) is not body:
+                    return None
+                move = shapeToBody(src, body).inverse().multiply(shapeToBody(obj, body))
+                edge, sub, _ = locateCircleEdge(src, "", move.multVec(circ.Center), circ.Radius)
+                c = circleOfEdge(edge)
+                if (c.Center - move.multVec(circ.Center)).Length > 1e-3 \
+                        or abs(c.Radius - circ.Radius) > 1e-3:
+                    return None
+            if ringFrame(face, edge) is None:
+                return None
+            return sub
+        except Exception:
+            return None
+
+    def setupRing(self, face, picked_local=None):
+        """Côté du texte et angle par défaut d'un texte en anneau ; retourne
+        le décalage Offset Y qui le centre dans l'anneau."""
+        edge = self.ringEdgeShape()
+        self.upAxis = ringSide(face, edge)
+        self.anchorU = ringAnchor(face, edge, self.upAxis, picked_local,
+                                  getViewUp(self.bodyOfFace))
+        self.anchorV = 0.0
+        size = self.nouvelleShapeString.Size
+        return ringDefaultOffset(face, edge, self.upAxis, getattr(size, "Value", size))
+
     def analyseSelection(self):
         """Textes existants sélectionnés (dans l'arbre, ou par un clic sur leurs
-        lettres) et faces sélectionnées : [(objet, face, point cliqué global)]."""
-        texts, faces = [], []
+        lettres), faces et arêtes sélectionnées : [(objet, élément, point
+        cliqué global)]."""
+        texts, faces, edges = [], [], []
 
         def addText(rec):
             if all(r["feature"] is not rec["feature"] for r in texts):
@@ -1894,15 +2434,18 @@ class TextSurfaceApp:
                 continue
             points = list(sel.PickedPoints)
             for i, sub in enumerate(subs):
+                pt = points[i] if i < len(points) else None
+                if sub.split(".")[-1].startswith("Edge"):
+                    edges.append((obj, sub.split(".")[-1], pt))
+                    continue
                 if not sub.split(".")[-1].startswith("Face"):
                     continue
-                pt = points[i] if i < len(points) else None
                 rec = self.textAtPoint(obj, sub, pt)
                 if rec:
                     addText(rec)
                 else:
                     faces.append((obj, sub, pt))
-        return texts, faces
+        return texts, faces, edges
 
     def textAtPoint(self, obj, sub, pt):
         """Texte de la macro dont une lettre a été cliquée. La face cliquée est
@@ -1988,7 +2531,7 @@ class TextSurfaceApp:
     # ------------------------------------------------
     # Modification d'un texte existant
     # ------------------------------------------------
-    def runEdit(self, rec, target):
+    def runEdit(self, rec, target, edge_sel=None):
         if rec["kind"] == "legacy":
             self.warn(tr("legacy_frozen_msg"))
             return
@@ -2000,13 +2543,17 @@ class TextSurfaceApp:
         self.doc = feat.Document
         self.bodyOfFace = self.findBodyOf(feat)
         self.curved = rec["kind"] != "flat"
+        ring = isRingRecord(rec)
+        stored_edge = None
         picked_local = None
         same_face = target is None
         try:
             if target is not None:
                 obj, sub, pt = self.supportOnBase(rec, target)
                 face = obj.Shape.getElement(sub)
-                if self.curved and not isWrappable(face):
+                if ring and not isPlanarFace(face):
+                    raise ValueError(tr("family_ring_msg"))
+                if self.curved and not ring and not isWrappable(face):
                     raise ValueError(tr("family_curved_msg"))
                 if not self.curved and not isPlanarFace(face):
                     raise ValueError(tr("family_flat_msg"))
@@ -2032,6 +2579,26 @@ class TextSurfaceApp:
             # La même face, re-cliquée, garde le réglage d'origine
             cur = self.currentSupport(rec)
             same_face = cur is not None and cur[0] is self.selObj and cur[1] == self.nomFace
+        if ring:
+            # Arête suivie : celle sélectionnée, sinon celle du texte (même face)
+            try:
+                if same_face:
+                    stored_edge = storedRingEdge(rec, self.selObj)
+            except Exception:
+                stored_edge = None
+            if edge_sel is not None:
+                self.ringEdge = self.ringEdgeOn(self.selObj, face, edge_sel)
+                if self.ringEdge is None:
+                    self.warn(tr("ring_edge_msg"))
+                    return
+            elif stored_edge is not None:
+                self.ringEdge = stored_edge
+            else:
+                self.warn(tr("family_ring_msg"))
+                return
+            same_face = same_face and self.ringEdge == stored_edge
+            if picked_local is None and edge_sel is not None and edge_sel[2] is not None:
+                picked_local = self.bodyOfFace.getGlobalPlacement().inverse().multVec(edge_sel[2])
 
         # Réglages actuels du texte
         values = self.readSettings(rec)
@@ -2048,6 +2615,10 @@ class TextSurfaceApp:
             if same_face:
                 self.anchorU, self.anchorV = values["AnchorU"], values["AnchorV"]
                 self.upAxis = values["UpAxis"]
+            elif ring:
+                # Nouvelle arête ou nouvelle face : placé comme un nouveau texte
+                values.update(OffsetX=0.0, TextAngle=0.0,
+                              OffsetY=self.setupRing(face, picked_local))
             else:
                 self.anchorU, self.anchorV = defaultAnchor(face, picked_local)
                 self.upAxis = chooseUpAxis(
@@ -2151,12 +2722,17 @@ class TextSurfaceApp:
             if rec["kind"] == "attached":
                 if feat.Face[0] is not self.selObj or feat.Face[1][0] != self.nomFace:
                     feat.Face = (self.selObj, [self.nomFace])
+                if self.ringEdge:
+                    link = feat.Edge
+                    if not link or link[0] is not self.selObj or link[1][0] != self.ringEdge:
+                        feat.Edge = (self.selObj, [self.ringEdge])
                 for key, value in p.items():
                     if not isBound(feat, key):
                         setattr(feat, key, value)
             else:
                 face = self.selObj.Shape.getElement(self.nomFace)
-                buildFrozen(feat, self.selObj, self.nomFace, face, ss, p, rec["additive"])
+                buildFrozen(feat, self.selObj, self.nomFace, face, ss, p, rec["additive"],
+                            self.ringEdgeShape(), self.ringEdge or "")
         self.doc.recompute()
 
     def run(self):
@@ -2172,13 +2748,21 @@ class TextSurfaceApp:
         self.FichierPoliceDeCaracteres = loadFontFromIni(DefaultFont)
 
         # --- Analyse de la sélection : faces, et texte existant éventuel ---
-        texts, faces = self.analyseSelection()
+        texts, faces, edges = self.analyseSelection()
         if len(texts) > 1:
             self.warn(tr("several_texts_msg"))
             return
         if texts:
-            self.runEdit(texts[0], faces[0] if faces else None)
+            self.runEdit(texts[0], faces[0] if faces else None, edges[0] if edges else None)
             return
+
+        if not faces and edges:
+            # Arête seule : la face plane qu'elle borde (texte en anneau)
+            face_sel = planarFaceOfEdge(*edges[0])
+            if face_sel is None:
+                self.warn(tr("ring_edge_only_msg"))
+                return
+            faces = [face_sel]
 
         invalid = not faces
         if not invalid:
@@ -2195,9 +2779,48 @@ class TextSurfaceApp:
             )
             return
 
+        face = self.selObj.Shape.getElement(self.nomFace)
+        if not edges and isRoundFace(face):
+            # Face ronde sans cercle sélectionné : texte droit ou en anneau ?
+            mode = askWriteMode()
+            if mode is None:
+                return
+            if mode == "ring":
+                circles = ringCandidates(face)
+                if len(circles) == 1:
+                    # Un seul cercle (disque) : pas besoin de cliquer
+                    name = next("Edge{}".format(i) for i, e in
+                                enumerate(self.selObj.Shape.Edges, 1) if e.isSame(circles[0]))
+                    edges = [(self.selObj, name, None)]
+                else:
+                    global textsurfpicker
+                    textsurfpicker = EdgePicker(self, faces[0], FreeCADGui.getMainWindow())
+                    textsurfpicker.show()
+                    return
+        self.start(faces[0], edges[0] if edges else None)
+
+    def start(self, face_sel, edge_sel=None):
+        """Crée le texte de travail et ouvre la fenêtre de réglages, pour la
+        face (et l'arête circulaire d'un texte en anneau) choisies."""
+        self.selObj, self.nomFace, picked_global = face_sel
+        self.bodyOfFace = self.findBodyOf(self.selObj)
+        edges = [edge_sel] if edge_sel is not None else []
+
         # --- Sélection valide ---
         face = self.selObj.Shape.getElement(self.nomFace)
-        if isPlanarFace(face):
+        if edges:
+            # Face + arête circulaire : texte en anneau
+            if not isPlanarFace(face):
+                self.warn(tr("ring_face_msg"))
+                return
+            self.ringEdge = self.ringEdgeOn(self.selObj, face, edges[0])
+            if self.ringEdge is None:
+                self.warn(tr("ring_edge_msg"))
+                return
+            self.curved = True
+            if picked_global is None:
+                picked_global = edges[0][2]
+        elif isPlanarFace(face):
             self.curved = False
         elif isWrappable(face):
             self.curved = True
@@ -2230,9 +2853,13 @@ class TextSurfaceApp:
             picked = None
             if picked_global is not None:
                 picked = self.bodyOfFace.getGlobalPlacement().inverse().multVec(picked_global)
-            self.anchorU, self.anchorV = defaultAnchor(face, picked)
-            self.upAxis = chooseUpAxis(
-                face, self.anchorU, self.anchorV, getViewUp(self.bodyOfFace))
+            ring_offset = None
+            if self.ringEdge:
+                ring_offset = self.setupRing(face, picked)
+            else:
+                self.anchorU, self.anchorV = defaultAnchor(face, picked)
+                self.upAxis = chooseUpAxis(
+                    face, self.anchorU, self.anchorV, getViewUp(self.bodyOfFace))
             self.nouvelleShapeString.Visibility = False
         else:
             self.setupAttachment()
@@ -2243,6 +2870,8 @@ class TextSurfaceApp:
         global textsurfdialog
         textsurfdialog = TextAdjustDialog(self, FreeCADGui.getMainWindow())
         self.dlg = textsurfdialog
+        if self.curved and ring_offset is not None:
+            textsurfdialog.ySpin.setValue(ring_offset)
         textsurfdialog.show()
 
         # Pad (relief) proposé par défaut
@@ -2353,6 +2982,8 @@ class TextAdjustDialog(QtGui.QDialog):
         self.rotSpin.setValue(0)
         layout.addRow(tr("label_rotation"), self.rotSpin)
         self.rotSpin.valueChanged.connect(self.onUserChangedSomething)
+        if app.ringEdge:
+            layout.labelForField(self.rotSpin).setText(tr("label_rotation_ring"))
 
         # --- Pad / Cavité ---
         self.padSpin = QtGui.QDoubleSpinBox()
@@ -2503,6 +3134,10 @@ class TextAdjustDialog(QtGui.QDialog):
             self.validateBtn: "tip_validate",
             self.cancelBtn: "tip_cancel",
         }
+        if self.app.ringEdge:
+            # Texte en anneau : les réglages suivent le cercle
+            for w in (self.xSpin, self.ySpin, self.rotSpin):
+                tips[w] += "_ring"
         for widget, key in tips.items():
             widget.setToolTip(tr(key))
 
@@ -2798,7 +3433,9 @@ def updateStaleFrozen():
             src, face, name, _ = frozenFace(b)
             ss = frozenShapeString(b)
             ss.recompute()
-            buildFrozen(b, src, name, face, ss, frozenParams(b), b.Type == "Fuse")
+            edge, edge_name, _ = frozenEdge(b, src)
+            buildFrozen(b, src, name, face, ss, frozenParams(b), b.Type == "Fuse",
+                        edge, edge_name)
             if b.Name not in done:
                 ok.append("• {} : {}".format(b.Label, tr("stale_reason_" + reason)))
                 done.add(b.Name)
