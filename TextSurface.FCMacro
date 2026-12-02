@@ -70,7 +70,10 @@ TRANSLATIONS = {
                          "• bord intérieur : haut des lettres vers le centre.",
         "pick_edge_wrong": "Ce n'est pas un des cercles de la face : cliquez sur un de ses "
                            "bords circulaires.",
-        "non_planar_msg": "La face sélectionnée doit être plane, cylindrique ou conique.",
+        "non_planar_msg": "La face sélectionnée doit être plane, cylindrique, conique, torique, "
+                          "sphérique ou de révolution (profil tourné autour d'un axe).",
+        "wrap_axis_msg": "le point choisi est sur l'axe de la surface (pôle d'une sphère…) : "
+                         "cliquez ailleurs sur la face.",
         "need_operation_msg": "Sur une face courbe, cochez Pad ou Cavité.",
         "wrap_error_msg": "Impossible d'enrouler le texte :",
 
@@ -159,9 +162,9 @@ TRANSLATIONS = {
         "tip_mirror": "Écrit le texte à l'envers, lisible dans un miroir (tampon, moule…). "
                       "Le relief ou la gravure restent du bon côté de la face.",
         "tip_offset_x": "Décale le texte dans son sens de lecture, en mm.\n"
-                        "Sur un cylindre ou un cône, le déplacement suit la surface.",
+                        "Sur une face courbe, le déplacement suit la surface.",
         "tip_offset_y": "Décale le texte vers le haut des lettres, en mm.\n"
-                        "Sur un cylindre ou un cône, le déplacement suit la surface.",
+                        "Sur une face courbe, le déplacement suit la surface.",
         "tip_offset_z": "Décolle le texte de la face (valeur positive) ou l'enfonce "
                         "(valeur négative), en mm.",
         "tip_rotation": "Fait tourner le texte sur la face, en degrés.\n"
@@ -196,10 +199,10 @@ TRANSLATIONS = {
                              "ses réglages n'ont pas été mémorisés et il ne peut pas être "
                              "modifié. Supprimez-le et créez-en un nouveau.",
         "family_flat_msg": "Ce texte est sur une face plane : il ne peut être déplacé que sur "
-                           "une autre face plane. Pour le mettre sur un cylindre ou un cône, "
+                           "une autre face plane. Pour le mettre sur une face courbe, "
                            "créez un nouveau texte.",
-        "family_curved_msg": "Ce texte est sur un cylindre ou un cône : il ne peut être déplacé "
-                             "que sur un autre cylindre ou cône. Pour le mettre sur une face "
+        "family_curved_msg": "Ce texte est sur une face courbe : il ne peut être déplacé "
+                             "que sur une autre face courbe. Pour le mettre sur une face "
                              "plane, créez un nouveau texte.",
         "family_ring_msg": "Ce texte suit un cercle : pour le déplacer, sélectionnez le texte, "
                            "la face plane ET l'arête circulaire à suivre, puis relancez la macro.",
@@ -264,7 +267,10 @@ TRANSLATIONS = {
                          "• inner edge: top of the letters towards the centre.",
         "pick_edge_wrong": "This is not one of the circles of the face: click one of its "
                            "circular edges.",
-        "non_planar_msg": "The selected face must be planar, cylindrical or conical.",
+        "non_planar_msg": "The selected face must be planar, cylindrical, conical, toroidal, "
+                          "spherical or of revolution (profile turned around an axis).",
+        "wrap_axis_msg": "the chosen point is on the axis of the surface (pole of a sphere…): "
+                         "click elsewhere on the face.",
         "need_operation_msg": "On a curved face, check Pad or Pocket.",
         "wrap_error_msg": "Unable to wrap the text:",
 
@@ -352,9 +358,9 @@ TRANSLATIONS = {
         "tip_mirror": "Writes the text reversed, readable in a mirror (stamp, mould…). "
                       "The relief or engraving stays on the right side of the face.",
         "tip_offset_x": "Moves the text along its reading direction, in mm.\n"
-                        "On a cylinder or cone, the move follows the surface.",
+                        "On a curved face, the move follows the surface.",
         "tip_offset_y": "Moves the text towards the top of the letters, in mm.\n"
-                        "On a cylinder or cone, the move follows the surface.",
+                        "On a curved face, the move follows the surface.",
         "tip_offset_z": "Lifts the text off the face (positive value) or sinks it "
                         "(negative value), in mm.",
         "tip_rotation": "Rotates the text on the face, in degrees.\n"
@@ -388,9 +394,9 @@ TRANSLATIONS = {
                              "its settings were not saved and it cannot be edited. Delete it "
                              "and create a new one.",
         "family_flat_msg": "This text is on a planar face: it can only be moved to another "
-                           "planar face. To put it on a cylinder or cone, create a new text.",
-        "family_curved_msg": "This text is on a cylinder or cone: it can only be moved to "
-                             "another cylinder or cone. To put it on a planar face, create a "
+                           "planar face. To put it on a curved face, create a new text.",
+        "family_curved_msg": "This text is on a curved face: it can only be moved to "
+                             "another curved face. To put it on a planar face, create a "
                              "new text.",
         "family_ring_msg": "This text follows a circle: to move it, select the text, the planar "
                            "face AND the circular edge to follow, then run the macro again.",
@@ -598,6 +604,9 @@ def getViewUp(body):
 # Le texte plat est posé sur ce déroulé, puis chaque point est reporté sur la
 # surface. Les lettres gardent leur taille ; sur un cône, seul subsiste le
 # léger « éventail » imposé par la géométrie (comme sur un gobelet).
+# Un tore, une sphère ou une autre surface de révolution ne se déroulent pas :
+# on utilise un déroulé approché, exact le long du cercle et du profil qui
+# passent par le point d'ancrage (voir RevolutionDevelopment).
 #
 # Construction du volume : contours des lettres tracés dans l'espace (u, v) de
 # la surface, faces sur la surface, puis épaisseur le long de la normale.
@@ -615,8 +624,105 @@ OVERLAP = 0.05
 # Déroulé de la surface
 # -----------------------------------------------------------------------------
 
+REVOLUTION_SURFACES = (Part.Toroid, Part.Sphere, Part.SurfaceOfRevolution)
+
+
 def isWrappable(face):
-    return isinstance(face.Surface, (Part.Cylinder, Part.Cone))
+    return isinstance(face.Surface, (Part.Cylinder, Part.Cone) + REVOLUTION_SURFACES)
+
+
+def surfaceAxis(surface):
+    """Axe de la surface (cylindre, cône, tore, sphère, révolution)."""
+    axis = getattr(surface, "Axis", None)
+    return axis if axis is not None else surface.Direction
+
+
+def onSurfaceAxis(surface, u, v):
+    """Point sur l'axe de la surface (pôle d'une sphère, pointe d'un cône) :
+    le sens « autour » n'y existe pas, aucun texte ne peut y être centré."""
+    h = 1e-5
+    try:
+        return (surface.value(u + h, v) - surface.value(u - h, v)).Length < 2 * h * 1e-4
+    except Exception:
+        return False
+
+
+def developmentFor(surface, u0, v0):
+    """Déroulé de la surface autour du point d'ancrage (u0, v0)."""
+    if isinstance(surface, REVOLUTION_SURFACES):
+        return RevolutionDevelopment(surface, u0, v0)
+    return Development(surface)
+
+
+class RevolutionDevelopment:
+    """Déroulé approché d'une surface de révolution (tore, sphère, ou profil
+    quelconque tourné autour d'un axe), qui ne se déroule pas à plat.
+
+    Pour ces surfaces, u est l'angle autour de l'axe et v avance le long du
+    profil ; les deux directions se croisent à angle droit. Déroulé :
+        X = rho0 (u - u0)   rho0 : distance à l'axe au point d'ancrage
+        Y = L(v)            L : longueur du profil depuis le point d'ancrage
+    Les longueurs sont exactes sur le cercle et le profil qui passent par le
+    point d'ancrage. Ailleurs, les lettres s'élargissent ou se resserrent
+    comme la distance à l'axe (léger éventail, comme sur un cône)."""
+
+    SAMPLES = 800
+
+    def __init__(self, surface, u0, v0):
+        self.surface = surface
+        self.u0, self.v0 = u0, v0
+        h = 1e-5
+        p1, p2 = surface.value(u0 + h, v0), surface.value(u0 - h, v0)
+        self.rho0 = (p1 - p2).Length / (2 * h)
+        if self.rho0 < 1e-6:
+            raise ValueError(tr("wrap_axis_msg"))
+        # Longueur du profil (le long de v), tabulée autour de v0
+        if surface.isVPeriodic():
+            period = surface.VPeriod()
+            lo, hi = v0 - period, v0 + period
+        else:
+            lo, hi = surface.bounds()[2:4]
+        n = self.SAMPLES
+        vs = [lo + (hi - lo) * i / n for i in range(n + 1)]
+        pts = [surface.value(u0, v) for v in vs]
+        ls = [0.0]
+        for a, b in zip(pts, pts[1:]):
+            ls.append(ls[-1] + (b - a).Length)
+        ref = self._interp(v0, vs, ls)
+        self.vs, self.ls = vs, [l - ref for l in ls]
+
+    @staticmethod
+    def _interp(x, xs, ys):
+        """Interpolation linéaire (prolongée au-delà des bouts)."""
+        if x <= xs[0]:
+            i = 0
+        elif x >= xs[-1]:
+            i = len(xs) - 2
+        else:
+            lo, hi = 0, len(xs) - 1
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                if xs[mid] <= x:
+                    lo = mid
+                else:
+                    hi = mid
+            i = lo
+        x0, x1, y0, y1 = xs[i], xs[i + 1], ys[i], ys[i + 1]
+        if abs(x1 - x0) < 1e-15:
+            return y0
+        return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+
+    def dev(self, u, v):
+        return (self.rho0 * (u - self.u0), self._interp(v, self.vs, self.ls))
+
+    def inv(self, X, Y, psi_ref):
+        return (self.u0 + X / self.rho0, self._interp(Y, self.ls, self.vs))
+
+    def psi(self, u):
+        return 0.0
+
+    def jacobian(self, u, v):
+        return (1.0, 0.0), (0.0, 1.0)
 
 
 class Development:
@@ -836,7 +942,7 @@ def wrappedTextSolid(face, text_shape, anchor_u, anchor_v, up_axis="+V",
         return ringTextSolid(face, edge, text_shape, anchor_u, up_axis, offset_x,
                              offset_y, lift, angle, mirror, depth, additive)
     surface = face.Surface
-    D = Development(surface)
+    D = developmentFor(surface, anchor_u, anchor_v)
     u0, v0 = anchor_u, anchor_v
     k = outwardSign(face, u0, v0)
 
@@ -1199,7 +1305,7 @@ def locateFace(src, name, point=None, axis=None, planar=False):
             d = f.distToShape(vertex)[0]
             if axis is not None and not planar:
                 # Pénalité si l'axe n'est plus parallèle
-                d += 100.0 * (1.0 - abs(f.Surface.Axis.dot(axis)))
+                d += 100.0 * (1.0 - abs(surfaceAxis(f.Surface).dot(axis)))
             return d
         index, face = min(faces, key=score)
     else:
@@ -1527,7 +1633,7 @@ def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_
                       FaceAxis=n, RingCenter=C, RingRadius=R)
     else:
         values.update(FacePoint=face.Surface.value(p["AnchorU"], p["AnchorV"]),
-                      FaceAxis=face.Surface.Axis)
+                      FaceAxis=surfaceAxis(face.Surface))
     storeProps(boolean, FROZEN_PROPS, values)
     boolean.touch()
 
@@ -1590,7 +1696,7 @@ class WrappedText:
 
     def setProperties(self, obj):
         props = [
-            ("App::PropertyLinkSub", "Face", "Support face (cylinder or cone)"),
+            ("App::PropertyLinkSub", "Face", "Support face (cylinder, cone, torus, sphere, revolution)"),
             ("App::PropertyLink", "Text", "ShapeString to wrap"),
             ("App::PropertyFloat", "AnchorU", "Anchor U parameter on the surface"),
             ("App::PropertyFloat", "AnchorV", "Anchor V parameter on the surface"),
@@ -1670,7 +1776,7 @@ class WrappedText:
                 obj.RingRadius = R
             else:
                 obj.FacePoint = face.valueAt(obj.AnchorU, obj.AnchorV)
-                obj.FaceAxis = face.Surface.Axis
+                obj.FaceAxis = surfaceAxis(face.Surface)
         except Exception:
             pass
         additive = "Additive" in obj.TypeId
@@ -2639,6 +2745,13 @@ class TextSurfaceApp:
             if picked_local is None and edge_sel is not None and edge_sel[2] is not None:
                 picked_local = self.bodyOfFace.getGlobalPlacement().inverse().multVec(edge_sel[2])
 
+        if self.curved and not ring and not same_face:
+            u, v = defaultAnchor(face, picked_local)
+            if onSurfaceAxis(face.Surface, u, v):
+                msg = tr("wrap_axis_msg")
+                self.warn(msg[0].upper() + msg[1:])
+                return
+
         # Réglages actuels du texte
         values = self.readSettings(rec)
         self.FichierPoliceDeCaracteres = ss.FontFile
@@ -2872,6 +2985,15 @@ class TextSurfaceApp:
             return
 
         self.doc = self.selObj.Document
+        picked = None
+        if picked_global is not None:
+            picked = self.bodyOfFace.getGlobalPlacement().inverse().multVec(picked_global)
+        if self.curved and not self.ringEdge:
+            self.anchorU, self.anchorV = defaultAnchor(face, picked)
+            if onSurfaceAxis(face.Surface, self.anchorU, self.anchorV):
+                msg = tr("wrap_axis_msg")
+                self.warn(msg[0].upper() + msg[1:])
+                return
         # Pas de transaction pendant le réglage : FreeCAD clôt celle d'une macro
         # dès qu'elle rend la main (fenêtre non modale). Les objets de travail
         # (texte, aperçu) ne sont donc pas enregistrés pour Annuler (Ctrl+Z) ;
@@ -2889,14 +3011,10 @@ class TextSurfaceApp:
         if self.curved:
             # Texte plat, caché, au repère du Body : il sert de source au
             # texte enroulé (modifier son contenu met à jour la pièce).
-            picked = None
-            if picked_global is not None:
-                picked = self.bodyOfFace.getGlobalPlacement().inverse().multVec(picked_global)
             ring_offset = None
             if self.ringEdge:
                 ring_offset = self.setupRing(face, picked)
             else:
-                self.anchorU, self.anchorV = defaultAnchor(face, picked)
                 self.upAxis = chooseUpAxis(
                     face, self.anchorU, self.anchorV, getViewUp(self.bodyOfFace))
             self.nouvelleShapeString.Visibility = False
