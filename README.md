@@ -1,5 +1,7 @@
 # TextSurface
 
+<img src="TextSurface.svg" width="64" alt="TextSurface icon">
+
 > 🇫🇷 **Version française** : [plus bas dans ce document](#textsurface--version-française).
 
 FreeCAD macro that writes raised or engraved text on a face of a PartDesign part: a planar face, a cylinder or a cone.
@@ -24,6 +26,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 ## 1. Installing
 
 - Copy `TextSurface.FCMacro` into the FreeCAD macro folder (to find this folder: menu *Macro → Macros…*).
+- Optional: copy `TextSurface.svg` (the icon above) into the same folder, to give the macro this icon on a toolbar button (*Macro → Macros…*, select the macro, then **Toolbar**; or *Tools → Customize → Macros*, *Pixmap* field).
 - The macro's **Help** button opens this document on GitHub, in the browser: it is always the up-to-date version.
 - FreeCAD 1.0 or later. Tested with FreeCAD 1.1 and 1.2 (development).
 
@@ -241,6 +244,8 @@ Frozen texts created with a version of the macro older than this feature did not
 
 # TextSurface — version française
 
+<img src="TextSurface.svg" width="64" alt="Icône TextSurface">
+
 > 🇬🇧 **English version**: [at the top of this document](#textsurface).
 
 Macro FreeCAD qui écrit un texte en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre ou cône.
@@ -265,6 +270,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 ## 1. Installation
 
 - Copier `TextSurface.FCMacro` dans le dossier des macros de FreeCAD (pour connaître ce dossier : menu *Macro → Macros…* ).
+- Facultatif : copier aussi `TextSurface.svg` (l'icône ci-dessus) dans ce dossier, pour donner cette icône au bouton de la macro dans une barre d'outils (*Macro → Macros…*, choisir la macro, puis **Barre d'outils** ; ou *Outils → Personnaliser → Macros*, champ *Icône*).
 - Le bouton **Aide** de la macro ouvre ce document sur GitHub, dans le navigateur : c'est toujours la version à jour.
 - FreeCAD 1.0 ou plus récent. Testé avec FreeCAD 1.1 et 1.2 (développement).
 
