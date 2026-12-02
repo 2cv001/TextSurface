@@ -8,6 +8,12 @@ FreeCAD macro that writes raised or engraved text on a face of a PartDesign part
 
 Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
 
+<p>
+  <img src="images/cone.png" width="260" alt="Text on a cone">
+  <img src="images/torus.png" width="260" alt="Text on a torus">
+  <img src="images/ring.png" width="260" alt="Text in a ring on a planar face">
+</p>
+
 ## Contents
 
 1. [Installing](#1-installing)
@@ -155,6 +161,8 @@ The **Top of the letters towards the centre** box shows this choice and reverses
 
 The text is centred **where you click** (on the edge, or on the face; without a click: at the top of the screen for the outer edge, at the bottom for the inner edge). It is placed halfway between the chosen edge and the next concentric circle of the face; without such a circle, a little inside the edge. The letters keep their width at the middle of their height: they get slightly wider towards the outside, narrower towards the centre.
 
+<img src="images/ring.png" width="400" alt="Text in a ring: outer edge at the top, read clockwise; at the bottom, top of the letters towards the centre">
+
 In this mode, the settings follow the circle:
 
 | Setting | Purpose |
@@ -173,6 +181,8 @@ A PartDesign Pad can only push a flat profile in a straight line. On a curved su
 1. A cylinder or a cone unrolls flat without distortion (like a bottle label or a paper cup). The text is laid on this unrolled surface.
 2. Every point of the letter outlines is carried over onto the surface.
 3. The letters are thickened perpendicular to the surface, by the requested height or depth. They bite 0.05 mm into the part so that the union is clean.
+
+<img src="images/cone.png" width="400" alt="Text on a cone">
 
 Result:
 
@@ -195,11 +205,25 @@ Away from these two lines, the letters get slightly wider where the surface move
 - **inner side of a torus** (towards the hole): the letters get narrower towards the hole; a tall text may overlap itself;
 - **near the pole of a sphere**: the letters get strongly squeezed. Right on the pole (on the axis), no text can be centred: the macro asks you to click elsewhere.
 
+<p>
+  <img src="images/torus.png" width="260" alt="Text on a torus">
+  <img src="images/sphere.png" width="260" alt="Text on a sphere">
+  <img src="images/revolution.png" width="260" alt="Text on a surface of revolution (vase)">
+</p>
+
 Other free-form surfaces (lofts, fillets, imported B-spline surfaces) are not accepted.
 
 ## 7. Frozen text or text attached to the face
 
 On a curved face or for a [text in a ring](#text-in-a-ring-along-a-circular-edge), the **Text attached to the face** box chooses how the text is linked to the part. It is unchecked by default.
+
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="images/attach_1.png" width="250" alt="Frozen and attached texts"><br>1. Two texts on a cylinder: the top one frozen, the bottom one attached.</td>
+    <td width="33%" align="center"><img src="images/attach_2.png" width="250" alt="Radius increased"><br>2. The radius is increased: the attached text follows, the frozen text has sunk into the part.</td>
+    <td width="33%" align="center"><img src="images/attach_3.png" width="250" alt="Frozen text recomputed"><br>3. The macro is run again: the frozen text is recomputed and back on the surface.</td>
+  </tr>
+</table>
 
 ### Frozen text (box unchecked, recommended)
 
@@ -294,7 +318,13 @@ Frozen texts created with a version of the macro older than this feature did not
 
 Macro FreeCAD qui écrit un texte en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère ou surface de révolution. Sur une face plane, le texte peut aussi suivre un cercle, en anneau.
 
-On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide. 
+On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide.
+
+<p>
+  <img src="images/cone.png" width="260" alt="Texte sur un cône">
+  <img src="images/torus.png" width="260" alt="Texte sur un tore">
+  <img src="images/ring.png" width="260" alt="Texte en anneau sur une face plane">
+</p>
 
 ## Sommaire
 
@@ -443,6 +473,8 @@ La case **Haut des lettres vers le centre** montre ce choix et permet de l'inver
 
 Le texte est centré **à l'endroit du clic** (sur l'arête, ou sur la face ; sans clic : en haut de l'écran pour le bord extérieur, en bas pour le bord intérieur). Il est placé à mi-chemin entre l'arête choisie et le cercle concentrique suivant de la face ; sans un tel cercle, un peu en retrait de l'arête. Les lettres gardent leur largeur au milieu de leur hauteur : elles s'élargissent un peu vers l'extérieur, se resserrent vers le centre.
 
+<img src="images/ring.png" width="400" alt="Texte en anneau : en haut, lu dans le sens des aiguilles d'une montre ; en bas, haut des lettres vers le centre">
+
 Dans ce mode, les réglages suivent le cercle :
 
 | Réglage | Rôle |
@@ -461,6 +493,8 @@ Un Pad PartDesign ne sait pousser qu'un profil plat en ligne droite. Sur une sur
 1. Un cylindre ou un cône se déroule à plat sans déformation (comme une étiquette de bouteille ou un gobelet en carton). Le texte est posé sur ce déroulé.
 2. Chaque point des contours des lettres est reporté sur la surface.
 3. Les lettres sont épaissies perpendiculairement à la surface, sur la hauteur ou la profondeur demandée. Elles mordent de 0,05 mm dans la pièce pour que l'assemblage soit net.
+
+<img src="images/cone.png" width="400" alt="Texte sur un cône">
 
 Résultat :
 
@@ -483,11 +517,25 @@ En s'éloignant de ces deux lignes, les lettres s'élargissent un peu là où la
 - **côté intérieur d'un tore** (vers le trou) : les lettres se resserrent vers le trou ; un texte haut peut se chevaucher ;
 - **près du pôle d'une sphère** : les lettres sont fortement resserrées. Pile sur le pôle (sur l'axe), aucun texte ne peut être centré : la macro demande de cliquer ailleurs.
 
+<p>
+  <img src="images/torus.png" width="260" alt="Texte sur un tore">
+  <img src="images/sphere.png" width="260" alt="Texte sur une sphère">
+  <img src="images/revolution.png" width="260" alt="Texte sur une surface de révolution (vase)">
+</p>
+
 Les autres surfaces libres (lissages, congés, surfaces B-spline importées) ne sont pas acceptées.
 
 ## 7. Texte figé ou texte attaché à la face
 
 Sur une face courbe ou pour un [texte en anneau](#texte-en-anneau-le-long-dune-arête-circulaire), la case **Texte attaché à la face** permet de choisir comment le texte est lié à la pièce. Elle est décochée par défaut.
+
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="images/attach_1.png" width="250" alt="Textes figé et attaché"><br>1. Deux textes sur un cylindre : celui du haut figé, celui du bas attaché.</td>
+    <td width="33%" align="center"><img src="images/attach_2.png" width="250" alt="Rayon agrandi"><br>2. Le rayon est agrandi : le texte attaché suit, le texte figé s'est enfoncé dans la pièce.</td>
+    <td width="33%" align="center"><img src="images/attach_3.png" width="250" alt="Texte figé recalculé"><br>3. La macro est relancée : le texte figé est recalculé et revient sur la surface.</td>
+  </tr>
+</table>
 
 ### Texte figé (case décochée, recommandé)
 
