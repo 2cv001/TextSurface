@@ -168,9 +168,13 @@ TRANSLATIONS = {
                         "Utile si le sens choisi automatiquement ne convient pas (90°, 180°…).",
         "tip_offset_x_ring": "Fait glisser le texte le long du cercle, en mm "
                              "(mesurés au milieu des lettres).",
-        "tip_offset_y_ring": "Distance entre le milieu des lettres et l'arête choisie, en mm.\n"
-                             "Négative : le texte est sur la face ; plus proche de 0 : "
-                             "plus près de l'arête.",
+        "tip_offset_y_ring": "Décale le texte vers le haut des lettres, en mm, à partir de "
+                             "l'arête choisie.\n0 : le milieu des lettres est sur l'arête.",
+        "ring_inward_checkbox": "Haut des lettres vers le centre",
+        "tip_ring_inward": "Coché : haut des lettres vers le centre du cercle (texte lu dans le "
+                           "sens inverse des aiguilles d'une montre).\nDécoché : vers "
+                           "l'extérieur (sens des aiguilles d'une montre).\nChoisi d'après la "
+                           "vue : lisible depuis l'écran. Le texte est retourné sur place.",
         "tip_rotation_ring": "Fait tourner le texte autour du centre du cercle, en degrés.",
         "tip_pad_depth": "Hauteur du relief, en mm.",
         "tip_pad": "Texte en relief : ajoute de la matière.",
@@ -357,8 +361,13 @@ TRANSLATIONS = {
                         "Useful if the automatically chosen direction does not suit (90°, 180°…).",
         "tip_offset_x_ring": "Slides the text along the circle, in mm "
                              "(measured at the middle of the letters).",
-        "tip_offset_y_ring": "Distance from the middle of the letters to the chosen edge, in mm.\n"
-                             "Negative: the text is on the face; closer to 0: closer to the edge.",
+        "tip_offset_y_ring": "Moves the text towards the top of the letters, in mm, from the "
+                             "chosen edge.\n0: the middle of the letters is on the edge.",
+        "ring_inward_checkbox": "Top of the letters towards the centre",
+        "tip_ring_inward": "Checked: top of the letters towards the centre of the circle (text "
+                           "read anticlockwise).\nUnchecked: towards the outside (clockwise).\n"
+                           "Chosen from the view: readable from the screen. The text is turned "
+                           "over in place.",
         "tip_rotation_ring": "Rotates the text around the centre of the circle, in degrees.",
         "tip_pad_depth": "Relief height, in mm.",
         "tip_pad": "Raised text: adds material.",
@@ -891,14 +900,16 @@ def defaultAnchor(face, picked_point=None):
 # -----------------------------------------------------------------------------
 #
 # La ligne du texte est courbée autour du centre du cercle choisi. Le haut des
-# lettres regarde l'arête : vers l'extérieur pour le bord extérieur d'un anneau
-# (texte lu dans le sens des aiguilles d'une montre), vers le centre pour le
-# bord intérieur (texte lu dans l'autre sens). Comme sur une pièce de monnaie.
+# lettres est choisi d'après la vue, comme sur les autres faces : texte placé
+# dans la moitié haute du cercle (à l'écran), haut des lettres vers l'extérieur
+# (lu dans le sens des aiguilles d'une montre) ; dans la moitié basse, vers le
+# centre (lu dans l'autre sens). Comme sur une pièce de monnaie. Pile sur le
+# côté, le haut des lettres regarde l'arête choisie.
 # Réglages propres à l'anneau, rangés dans les propriétés communes :
 #   AnchorU = angle (radians) du milieu du texte autour du centre ;
 #   UpAxis  = "+R" (haut vers l'extérieur) ou "-R" (haut vers le centre) ;
 #   OffsetY = distance (mm) du milieu des lettres à l'arête, vers le haut
-#             des lettres (négative : le texte est à l'intérieur de la face) ;
+#             des lettres ;
 #   TextAngle = rotation (°) du texte autour du centre.
 
 RING_AXES = ["+R", "-R"]
@@ -993,6 +1004,29 @@ def ringAnchor(face, edge, side, picked_point=None, view_up=None):
             up = None
     t = math.atan2(up.dot(e2), up.dot(e1)) if up is not None else math.pi / 2
     return t if side == "+R" else t + math.pi
+
+
+# En dessous de ce sinus d'angle (10°) entre le rayon du point et le haut de
+# l'écran, le texte est sur le côté : la vue ne départage pas.
+RING_VIEW_MIN = math.sin(math.radians(10))
+
+
+def ringUpFromView(face, edge, angle, band, view_up=None):
+    """Haut des lettres d'un texte en anneau à l'angle donné : « +R » si le
+    point est dans la moitié haute du cercle à l'écran, « -R » dans la moitié
+    basse ; sur le côté (ou sans vue), band : vers l'arête choisie."""
+    C, n, R, e1, e2 = ringFrame(face, edge)
+    if view_up is not None:
+        up = view_up - n * view_up.dot(n)
+        if up.Length > 1e-3:
+            up.normalize()
+            radial = e1 * math.cos(angle) + e2 * math.sin(angle)
+            d = radial.dot(up)
+            if d > RING_VIEW_MIN:
+                return "+R"
+            if d < -RING_VIEW_MIN:
+                return "-R"
+    return band
 
 
 def ringPoint(face, edge, angle, side="+R", offset_y=0.0):
@@ -2407,12 +2441,17 @@ class TextSurfaceApp:
         """Côté du texte et angle par défaut d'un texte en anneau ; retourne
         le décalage Offset Y qui le centre dans l'anneau."""
         edge = self.ringEdgeShape()
-        self.upAxis = ringSide(face, edge)
-        self.anchorU = ringAnchor(face, edge, self.upAxis, picked_local,
-                                  getViewUp(self.bodyOfFace))
+        view_up = getViewUp(self.bodyOfFace)
+        # band : côté de l'arête où est la face ; le haut des lettres vient de la vue
+        band = ringSide(face, edge)
+        self.anchorU = ringAnchor(face, edge, band, picked_local, view_up)
         self.anchorV = 0.0
+        self.upAxis = ringUpFromView(face, edge, self.anchorU, band, view_up)
         size = self.nouvelleShapeString.Size
-        return ringDefaultOffset(face, edge, self.upAxis, getattr(size, "Value", size))
+        offset = ringDefaultOffset(face, edge, band, getattr(size, "Value", size))
+        # Offset Y est compté vers le haut des lettres : il change de signe
+        # quand le haut des lettres ne regarde pas l'arête
+        return offset if self.upAxis == band else -offset
 
     def analyseSelection(self):
         """Textes existants sélectionnés (dans l'arbre, ou par un clic sur leurs
@@ -2985,6 +3024,13 @@ class TextAdjustDialog(QtGui.QDialog):
         if app.ringEdge:
             layout.labelForField(self.rotSpin).setText(tr("label_rotation_ring"))
 
+        # --- Texte en anneau : sens du haut des lettres ---
+        self.inwardCheck = QtGui.QCheckBox(tr("ring_inward_checkbox"))
+        self.inwardCheck.setChecked(app.upAxis == "-R")
+        self.inwardCheck.toggled.connect(self.onInwardToggled)
+        layout.addRow(self.inwardCheck)
+        self.inwardCheck.setVisible(bool(app.ringEdge))
+
         # --- Pad / Cavité ---
         self.padSpin = QtGui.QDoubleSpinBox()
         self.padSpin.setRange(0.1, 1000)
@@ -3098,7 +3144,8 @@ class TextAdjustDialog(QtGui.QDialog):
         if rec["kind"] == "attached":
             bound += [(feat, "OffsetX", (self.xSpin,)), (feat, "OffsetY", (self.ySpin,)),
                       (feat, "Lift", (self.zSpin,)), (feat, "TextAngle", (self.rotSpin,)),
-                      (feat, "Mirror", (self.mirrorCheck,))]
+                      (feat, "Mirror", (self.mirrorCheck,)),
+                      (feat, "UpAxis", (self.inwardCheck,))]
         for obj, prop, ws in bound:
             expr = boundExpression(obj, prop)
             if expr:
@@ -3106,6 +3153,10 @@ class TextAdjustDialog(QtGui.QDialog):
                     w.setEnabled(False)
                     w.boundByExpression = True
                     w.setToolTip(tr("bound_tip").format(expr))
+        # Retourner le texte change le signe des deux décalages : impossible
+        # si l'un d'eux est piloté par une expression
+        if any(getattr(w, "boundByExpression", False) for w in (self.xSpin, self.ySpin)):
+            self.inwardCheck.setEnabled(False)
 
     # ------------------------------------------------
     # Bulles d'aide
@@ -3128,6 +3179,7 @@ class TextAdjustDialog(QtGui.QDialog):
             self.cavitySpin: "tip_cavity_depth",
             self.cavityCheck: "tip_cavity",
             self.parametricCheck: "parametric_tooltip",
+            self.inwardCheck: "tip_ring_inward",
             self.livePreviewCheck: "tip_live",
             self.helpBtn: "tip_help",
             self.applyBtn: "tip_apply",
@@ -3226,6 +3278,19 @@ class TextAdjustDialog(QtGui.QDialog):
     # ------------------------------------------------
     # Application des changements
     # ------------------------------------------------
+    def onInwardToggled(self, checked):
+        """Retourne le texte en anneau sur place : le sens du texte s'inverse,
+        donc les deux décalages aussi, et le texte ne bouge pas."""
+        self.app.upAxis = "-R" if checked else "+R"
+        for spin in (self.xSpin, self.ySpin):
+            spin.blockSignals(True)
+            spin.setValue(-spin.value())
+            spin.blockSignals(False)
+        if self.livePreviewCheck.isChecked():
+            self.scheduleLive(LIVE_DELAY_VALUE)
+        elif self.app.previewObj is not None:
+            self.updatePreview()
+
     def onLivePreviewToggled(self, checked):
         if checked:
             self.applyChanges(forcePreview=True)
