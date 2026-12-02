@@ -143,20 +143,26 @@ The text is a ShapeString attached to the face; the macro then creates a perfect
 
 On a planar face, the text can follow a circle, like the writing around a coin. Select the face **and** one of its circular edges (Ctrl+click), then run the macro. The circular edge **alone** is enough: the macro takes the planar face it borders, and centres the text where you clicked the edge.
 
-If only the face is selected and its outline is round (disc, ring, washer…, even with a notch or a flat: at least 75 % of the outline on the same circle), the macro asks whether to write the text **straight** or **in a ring**. For a ring, a small window then asks you to click, in the 3D view, the circle the text must follow (a full disc has only one: no click needed). Another kind of face (rectangular plate with a hole, for example) is not asked about: select the edge with the face to write around the hole. The line of the text is bent around the centre of the circle, and **the top of the letters faces the chosen edge**:
+If only the face is selected and its outline is round (disc, ring, washer…, even with a notch or a flat: at least 75 % of the outline on the same circle), the macro asks whether to write the text **straight** or **in a ring**. For a ring, a small window then asks you to click, in the 3D view, the circle the text must follow (a full disc has only one: no click needed). Another kind of face (rectangular plate with a hole, for example) is not asked about: select the edge with the face to write around the hole.
 
-- **outer edge** of a ring (or edge of a disc): top of the letters towards the outside, the text reads clockwise;
-- **inner edge** (edge of a hole): top of the letters towards the centre, the text reads anticlockwise, without turning the part over.
+The line of the text is bent around the centre of the circle. As on the other faces, **the top of the letters is chosen from the view**, so that the text reads from the screen, like on a coin:
 
-The text is centred **where you click on the face** (without a click: at the top of the screen for the outer edge, at the bottom for the inner edge). It is placed halfway between the chosen edge and the next concentric circle of the face; without such a circle, a little inside the edge. The letters keep their width at the middle of their height: they get slightly wider towards the outside, narrower towards the centre.
+- text in the **upper half** of the circle (on screen): top of the letters towards the outside, the text reads clockwise;
+- text in the **lower half**: top of the letters towards the centre, the text reads anticlockwise, without turning the part over;
+- text **right on the side** (less than 10° from the horizontal through the centre): the view cannot decide, the top of the letters faces the chosen edge.
+
+The **Top of the letters towards the centre** box shows this choice and reverses it: the text is turned over in place.
+
+The text is centred **where you click** (on the edge, or on the face; without a click: at the top of the screen for the outer edge, at the bottom for the inner edge). It is placed halfway between the chosen edge and the next concentric circle of the face; without such a circle, a little inside the edge. The letters keep their width at the middle of their height: they get slightly wider towards the outside, narrower towards the centre.
 
 In this mode, the settings follow the circle:
 
 | Setting | Purpose |
 |---|---|
 | Offset X | Slides the text along the circle (mm, measured at the middle of the letters). |
-| Offset Y | Distance from the middle of the letters to the chosen edge (mm). Negative: the text is on the face; the closer to 0, the closer to the edge. |
+| Offset Y | Moves the text towards the top of the letters (mm), from the chosen edge: at 0, the middle of the letters is on the edge. |
 | Rotation | Turns the text around the centre of the circle, in degrees. |
+| Top of the letters towards the centre | Checked: top of the letters towards the centre (text read anticlockwise); unchecked: towards the outside. |
 
 As on a cylinder, the text is **frozen** or **attached** (see [section 7](#7-frozen-text-or-text-attached-to-the-face)): the macro stores the face and the edge, and finds them again if FreeCAD renames them. If the circle changes (radius, position), an attached text follows it at once, a frozen text the next time the macro is run.
 
@@ -410,20 +416,26 @@ Le texte est un ShapeString attaché à la face, puis la macro crée un **Pad** 
 
 Sur une face plane, le texte peut suivre un cercle, comme l'inscription autour d'une pièce de monnaie. Sélectionner la face **et** une de ses arêtes circulaires (Ctrl+clic), puis lancer la macro. L'arête circulaire **seule** suffit : la macro prend la face plane qu'elle borde, et centre le texte à l'endroit du clic sur l'arête.
 
-Si seule la face est sélectionnée et que son contour est rond (disque, anneau, rondelle…, même avec une encoche ou un méplat : au moins 75 % du contour sur un même cercle), la macro demande s'il faut écrire le texte **droit** ou **en anneau**. Pour l'anneau, une petite fenêtre demande ensuite de cliquer, dans la vue 3D, sur le cercle que le texte doit suivre (un disque plein n'en a qu'un : pas de clic à faire). Pour une autre face (plaque rectangulaire percée, par exemple), la question n'est pas posée : sélectionner l'arête avec la face pour écrire autour du trou. La ligne du texte est courbée autour du centre du cercle, et **le haut des lettres regarde l'arête choisie** :
+Si seule la face est sélectionnée et que son contour est rond (disque, anneau, rondelle…, même avec une encoche ou un méplat : au moins 75 % du contour sur un même cercle), la macro demande s'il faut écrire le texte **droit** ou **en anneau**. Pour l'anneau, une petite fenêtre demande ensuite de cliquer, dans la vue 3D, sur le cercle que le texte doit suivre (un disque plein n'en a qu'un : pas de clic à faire). Pour une autre face (plaque rectangulaire percée, par exemple), la question n'est pas posée : sélectionner l'arête avec la face pour écrire autour du trou.
 
-- **bord extérieur** d'un anneau (ou bord d'un disque) : haut des lettres vers l'extérieur, le texte se lit dans le sens des aiguilles d'une montre ;
-- **bord intérieur** (bord d'un trou) : haut des lettres vers le centre, le texte se lit dans l'autre sens, sans retourner la pièce.
+La ligne du texte est courbée autour du centre du cercle. Comme sur les autres faces, **le haut des lettres est choisi d'après la vue**, pour que le texte se lise depuis l'écran, comme sur une pièce de monnaie :
 
-Le texte est centré **à l'endroit du clic sur la face** (sans clic : en haut de l'écran pour le bord extérieur, en bas pour le bord intérieur). Il est placé à mi-chemin entre l'arête choisie et le cercle concentrique suivant de la face ; sans un tel cercle, un peu en retrait de l'arête. Les lettres gardent leur largeur au milieu de leur hauteur : elles s'élargissent un peu vers l'extérieur, se resserrent vers le centre.
+- texte dans la **moitié haute** du cercle (à l'écran) : haut des lettres vers l'extérieur, le texte se lit dans le sens des aiguilles d'une montre ;
+- texte dans la **moitié basse** : haut des lettres vers le centre, le texte se lit dans l'autre sens, sans retourner la pièce ;
+- texte **pile sur le côté** (à moins de 10° de l'horizontale passant par le centre) : la vue ne départage pas, le haut des lettres regarde l'arête choisie.
+
+La case **Haut des lettres vers le centre** montre ce choix et permet de l'inverser : le texte est retourné sur place.
+
+Le texte est centré **à l'endroit du clic** (sur l'arête, ou sur la face ; sans clic : en haut de l'écran pour le bord extérieur, en bas pour le bord intérieur). Il est placé à mi-chemin entre l'arête choisie et le cercle concentrique suivant de la face ; sans un tel cercle, un peu en retrait de l'arête. Les lettres gardent leur largeur au milieu de leur hauteur : elles s'élargissent un peu vers l'extérieur, se resserrent vers le centre.
 
 Dans ce mode, les réglages suivent le cercle :
 
 | Réglage | Rôle |
 |---|---|
 | Offset X | Fait glisser le texte le long du cercle (mm, mesurés au milieu des lettres). |
-| Offset Y | Distance entre le milieu des lettres et l'arête choisie (mm). Négative : le texte est sur la face ; plus elle est proche de 0, plus le texte est près de l'arête. |
+| Offset Y | Décale le texte vers le haut des lettres (mm), à partir de l'arête choisie : à 0, le milieu des lettres est sur l'arête. |
 | Rotation | Fait tourner le texte autour du centre du cercle, en degrés. |
+| Haut des lettres vers le centre | Cochée : haut des lettres vers le centre (texte lu dans le sens inverse des aiguilles d'une montre) ; décochée : vers l'extérieur. |
 
 Comme sur un cylindre, le texte est **figé** ou **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)) : la macro mémorise la face et l'arête, et les retrouve si FreeCAD les renomme. Si le cercle change (rayon, position), un texte attaché le suit aussitôt, un texte figé au prochain lancement de la macro.
 
