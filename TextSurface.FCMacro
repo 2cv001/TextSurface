@@ -219,6 +219,9 @@ TRANSLATIONS = {
         "stale_reason_face": "n'est plus sur sa face (pièce modifiée)",
         "stale_transaction": "Mise à jour des textes figés",
         "stale_done": "{} texte(s) figé(s) n'étaient plus à jour : recalculé(s).",
+        "fixed_title": "Textes remis en place",
+        "fixed_msg": "{} texte(s) remis en place :",
+        "fixed_reason_flat": "face support retrouvée ({face})",
         "stale_failed": "Ces textes figés ne sont plus à jour, mais n'ont pas pu être "
                         "recalculés. Sélectionnez le texte et sa face, puis relancez la macro :",
 
@@ -412,6 +415,9 @@ TRANSLATIONS = {
         "stale_reason_face": "no longer on its face (part modified)",
         "stale_transaction": "Update frozen texts",
         "stale_done": "{} frozen text(s) were out of date: recomputed.",
+        "fixed_title": "Texts put back",
+        "fixed_msg": "{} text(s) put back:",
+        "fixed_reason_flat": "support face found again ({face})",
         "stale_failed": "These frozen texts are out of date but could not be recomputed. "
                         "Select the text and its face, then run the macro again:",
 
@@ -1470,9 +1476,9 @@ def repairFlatTexts(doc):
     """Textes sur face plane dont FreeCAD a perdu la face (pièce modifiée en
     dessous, par exemple un texte figé recalculé) : la face est retrouvée sur
     le même objet par la dernière position connue du texte (même plan, même
-    orientation), et l'accroche est refaite. Retourne le nombre de textes
-    réparés."""
-    repaired = 0
+    orientation), et l'accroche est refaite. Retourne la liste des textes
+    réparés (une ligne par texte, pour le compte rendu)."""
+    repaired = []
     for feat in doc.Objects:
         rec = findTextRecord(feat) if feat.TypeId in ("PartDesign::Pad", "PartDesign::Pocket") else None
         if not rec or rec["kind"] != "flat":
@@ -1505,7 +1511,8 @@ def repairFlatTexts(doc):
                 raise ValueError("face not found")
             ss.AttachmentSupport = [(src, best[1])]
             ss.recompute()
-            repaired += 1
+            repaired.append("• {} : {}".format(
+                feat.Label, tr("fixed_reason_flat").format(face=best[1])))
             FreeCAD.Console.PrintMessage(tr("face_relinked").format(
                 label=feat.Label, face=best[1], src=src.Label))
         except Exception as e:
@@ -3589,12 +3596,14 @@ def updateStaleFrozen():
     """Recalcule, sans rien demander, les textes figés du document actif qui ne
     sont plus à jour (texte modifié, par exemple par une cellule, ou pièce
     modifiée sous le texte). Un seul Annuler défait la mise à jour.
-    Retourne le nombre de textes recalculés."""
+    Retourne la liste des textes remis en place (une ligne par texte) : les
+    textes figés recalculés, et les textes sur face plane posés dessus dont
+    la face a été retrouvée."""
     doc = FreeCAD.ActiveDocument
     if doc is None:
-        return 0
+        return []
     if not staleFrozenTexts([doc]):
-        return 0
+        return []
 
     def treeIndex(obj):
         for parent in obj.InList:
@@ -3627,7 +3636,9 @@ def updateStaleFrozen():
             skip.add(b.Name)
         doc.recompute()
         # Un texte plan posé sur ce texte figé a pu perdre sa face
-        if repairFlatTexts(doc):
+        flat = repairFlatTexts(doc)
+        if flat:
+            ok.extend(line for line in flat if line not in ok)
             doc.recompute()
         if b.Name in done and any(x.Name == b.Name for x, _ in staleFrozenTexts([doc])):
             skip.add(b.Name)  # ne se stabilise pas : on n'insiste pas
@@ -3639,7 +3650,7 @@ def updateStaleFrozen():
         # Seul cas où l'on interrompt l'utilisateur : il doit agir
         QtGui.QMessageBox.warning(None, tr("stale_title"),
                                   tr("stale_failed") + "\n" + "\n".join(failed))
-    return len(ok)
+    return ok
 
 
 def syncWrapModule():
@@ -3672,6 +3683,7 @@ def main():
         QtGui.QMessageBox.information(
             None, tr("repaired_title"), tr("repaired_msg").format(repaired))
         return
+    fixed = []
     if FreeCAD.ActiveDocument is not None:
         doc = FreeCAD.ActiveDocument
         migrateTexts(doc)
@@ -3679,13 +3691,17 @@ def main():
                (findTextRecord(o) for o in doc.Objects
                 if o.TypeId in ("PartDesign::Pad", "PartDesign::Pocket")) if r):
             doc.openTransaction(tr("migrate_transaction"))
-            if repairFlatTexts(doc):
+            fixed = repairFlatTexts(doc)
+            if fixed:
                 doc.recompute()
             doc.commitTransaction()
-    updated = updateStaleFrozen()
-    if updated and not has_selection:
-        # Lancée seulement pour mettre à jour : on le dit, puis on s'arrête là
-        QtGui.QMessageBox.information(None, tr("stale_title"), tr("stale_done").format(updated))
+    fixed += [line for line in updateStaleFrozen() if line not in fixed]
+    if fixed and not has_selection:
+        # Lancée seulement pour mettre à jour : on dit quels textes ont été
+        # remis en place, puis on s'arrête là
+        QtGui.QMessageBox.information(
+            None, tr("fixed_title"),
+            tr("fixed_msg").format(len(fixed)) + "\n" + "\n".join(fixed))
         return
     app = TextSurfaceApp()
     app.run()
