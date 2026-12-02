@@ -283,7 +283,7 @@ A frozen text does not follow changes (see [section 7](#7-frozen-text-or-text-at
 - **text, size or font changed**: the ShapeString has changed, for example because a spreadsheet cell has changed;
 - **no longer on its face**: the part has been modified under the text (radius, height…).
 
-The letters are recomputed with the stored settings and laid back on their face (found again by its position if FreeCAD renamed it). The Report view lists the recomputed texts, and a single Undo (Ctrl+Z) reverts this update. If nothing was selected, the macro shows a window listing the texts put back (frozen texts recomputed, and texts on a planar face whose face was found again), with the reason for each, and stops there: running the macro with nothing selected is therefore a way to update the texts.
+The letters are recomputed with the stored settings and laid back on their face (found again by its position if FreeCAD renamed it). The Report view lists the recomputed texts, and a single Undo (Ctrl+Z) reverts this update. A window then lists the texts put back (frozen texts recomputed, and texts on a planar face whose face was found again), with the reason for each. If a face or a text was selected, the macro then carries on as usual; if nothing was selected, it stops there: running the macro with nothing selected is therefore a way to update the texts.
 
 If the face of a frozen text cannot be found, a window says so: then select the text and its new face, and run the macro again.
 
@@ -596,7 +596,7 @@ Un texte figé ne suit pas les modifications (voir la [section 7](#7-texte-figé
 - **texte, taille ou police modifiés** : le ShapeString a changé, par exemple parce qu'une cellule du tableur a changé ;
 - **n'est plus sur sa face** : la pièce a été modifiée sous le texte (rayon, hauteur…).
 
-Les lettres sont recalculées avec les réglages mémorisés et reposées sur leur face (retrouvée par sa position si FreeCAD l'a renommée). La Vue rapport liste les textes recalculés, et un seul Annuler (Ctrl+Z) défait cette mise à jour. Si rien n'était sélectionné, la macro affiche une fenêtre qui liste les textes remis en place (textes figés recalculés, et textes sur face plane dont la face a été retrouvée), avec la raison pour chacun, et s'arrête là : lancer la macro sans sélection sert donc à mettre à jour les textes.
+Les lettres sont recalculées avec les réglages mémorisés et reposées sur leur face (retrouvée par sa position si FreeCAD l'a renommée). La Vue rapport liste les textes recalculés, et un seul Annuler (Ctrl+Z) défait cette mise à jour. Une fenêtre liste alors les textes remis en place (textes figés recalculés, et textes sur face plane dont la face a été retrouvée), avec la raison pour chacun. Si une face ou un texte était sélectionné, la macro continue ensuite normalement ; si rien n'était sélectionné, elle s'arrête là : lancer la macro sans sélection sert donc à mettre à jour les textes.
 
 Si la face d'un texte figé ne peut pas être retrouvée, une fenêtre le signale : sélectionner alors le texte et sa nouvelle face, puis relancer la macro.
 
