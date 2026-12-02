@@ -9,7 +9,7 @@ FreeCAD macro that writes raised or engraved text on a face of a PartDesign part
 Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
 
 <p>
-  <img src="images/cone.png" width="260" alt="Text on a cone">
+  <img src="images/cone.png" width="260" alt="Text engraved on a cone (Pocket)">
   <img src="images/torus.png" width="260" alt="Text on a torus">
   <img src="images/ring.png" width="260" alt="Text in a ring on a planar face">
 </p>
@@ -182,7 +182,7 @@ A PartDesign Pad can only push a flat profile in a straight line. On a curved su
 2. Every point of the letter outlines is carried over onto the surface.
 3. The letters are thickened perpendicular to the surface, by the requested height or depth. They bite 0.05 mm into the part so that the union is clean.
 
-<img src="images/cone.png" width="400" alt="Text on a cone">
+<img src="images/cone.png" width="400" alt="Text engraved on a cone (Pocket)">
 
 Result:
 
@@ -219,9 +219,10 @@ On a curved face or for a [text in a ring](#text-in-a-ring-along-a-circular-edge
 
 <table>
   <tr>
-    <td width="33%" align="center"><img src="images/attach_1.png" width="250" alt="Frozen and attached texts"><br>1. Two texts on a cylinder: the top one frozen, the bottom one attached.</td>
-    <td width="33%" align="center"><img src="images/attach_2.png" width="250" alt="Radius increased"><br>2. The radius is increased: the attached text follows, the frozen text has sunk into the part.</td>
-    <td width="33%" align="center"><img src="images/attach_3.png" width="250" alt="Frozen text recomputed"><br>3. The macro is run again: the frozen text is recomputed and back on the surface.</td>
+    <td width="25%" align="center"><img src="images/attach_1.png" width="190" alt="Frozen and attached texts"><br>1. Two texts on a cylinder: the top one frozen, the bottom one attached.</td>
+    <td width="25%" align="center"><img src="images/attach_2.png" width="190" alt="Radius reduced"><br>2. The radius is reduced (view turned): the attached text follows, the frozen text stays where it was, in the void.</td>
+    <td width="25%" align="center"><img src="images/attach_3.png" width="190" alt="Radius increased"><br>3. The radius is increased: the attached text follows, the frozen text has sunk into the part.</td>
+    <td width="25%" align="center"><img src="images/attach_4.png" width="190" alt="Frozen text recomputed"><br>4. The macro is run again (even with nothing selected): the frozen text is recomputed and back on the surface. A window lists the texts put back.</td>
   </tr>
 </table>
 
@@ -282,7 +283,7 @@ A frozen text does not follow changes (see [section 7](#7-frozen-text-or-text-at
 - **text, size or font changed**: the ShapeString has changed, for example because a spreadsheet cell has changed;
 - **no longer on its face**: the part has been modified under the text (radius, height…).
 
-The letters are recomputed with the stored settings and laid back on their face (found again by its position if FreeCAD renamed it). The Report view lists the recomputed texts, and a single Undo (Ctrl+Z) reverts this update. If nothing was selected, the macro shows the number of recomputed texts and stops there: running the macro with nothing selected is therefore a way to update frozen texts.
+The letters are recomputed with the stored settings and laid back on their face (found again by its position if FreeCAD renamed it). The Report view lists the recomputed texts, and a single Undo (Ctrl+Z) reverts this update. If nothing was selected, the macro shows a window listing the texts put back (frozen texts recomputed, and texts on a planar face whose face was found again), with the reason for each, and stops there: running the macro with nothing selected is therefore a way to update the texts.
 
 If the face of a frozen text cannot be found, a window says so: then select the text and its new face, and run the macro again.
 
@@ -321,7 +322,7 @@ Macro FreeCAD qui écrit un texte en relief ou en gravure sur une face d'une pi�
 On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide.
 
 <p>
-  <img src="images/cone.png" width="260" alt="Texte sur un cône">
+  <img src="images/cone.png" width="260" alt="Texte gravé sur un cône (Cavité)">
   <img src="images/torus.png" width="260" alt="Texte sur un tore">
   <img src="images/ring.png" width="260" alt="Texte en anneau sur une face plane">
 </p>
@@ -494,7 +495,7 @@ Un Pad PartDesign ne sait pousser qu'un profil plat en ligne droite. Sur une sur
 2. Chaque point des contours des lettres est reporté sur la surface.
 3. Les lettres sont épaissies perpendiculairement à la surface, sur la hauteur ou la profondeur demandée. Elles mordent de 0,05 mm dans la pièce pour que l'assemblage soit net.
 
-<img src="images/cone.png" width="400" alt="Texte sur un cône">
+<img src="images/cone.png" width="400" alt="Texte gravé sur un cône (Cavité)">
 
 Résultat :
 
@@ -531,9 +532,10 @@ Sur une face courbe ou pour un [texte en anneau](#texte-en-anneau-le-long-dune-a
 
 <table>
   <tr>
-    <td width="33%" align="center"><img src="images/attach_1.png" width="250" alt="Textes figé et attaché"><br>1. Deux textes sur un cylindre : celui du haut figé, celui du bas attaché.</td>
-    <td width="33%" align="center"><img src="images/attach_2.png" width="250" alt="Rayon agrandi"><br>2. Le rayon est agrandi : le texte attaché suit, le texte figé s'est enfoncé dans la pièce.</td>
-    <td width="33%" align="center"><img src="images/attach_3.png" width="250" alt="Texte figé recalculé"><br>3. La macro est relancée : le texte figé est recalculé et revient sur la surface.</td>
+    <td width="25%" align="center"><img src="images/attach_1.png" width="190" alt="Textes figé et attaché"><br>1. Deux textes sur un cylindre : celui du haut figé, celui du bas attaché.</td>
+    <td width="25%" align="center"><img src="images/attach_2.png" width="190" alt="Rayon réduit"><br>2. Le rayon est réduit (vue tournée) : le texte attaché suit, le texte figé reste où il était, dans le vide.</td>
+    <td width="25%" align="center"><img src="images/attach_3.png" width="190" alt="Rayon agrandi"><br>3. Le rayon est agrandi : le texte attaché suit, le texte figé s'est enfoncé dans la pièce.</td>
+    <td width="25%" align="center"><img src="images/attach_4.png" width="190" alt="Texte figé recalculé"><br>4. La macro est relancée (même sans rien sélectionner) : le texte figé est recalculé et revient sur la surface. Une fenêtre liste les textes remis en place.</td>
   </tr>
 </table>
 
@@ -594,7 +596,7 @@ Un texte figé ne suit pas les modifications (voir la [section 7](#7-texte-figé
 - **texte, taille ou police modifiés** : le ShapeString a changé, par exemple parce qu'une cellule du tableur a changé ;
 - **n'est plus sur sa face** : la pièce a été modifiée sous le texte (rayon, hauteur…).
 
-Les lettres sont recalculées avec les réglages mémorisés et reposées sur leur face (retrouvée par sa position si FreeCAD l'a renommée). La Vue rapport liste les textes recalculés, et un seul Annuler (Ctrl+Z) défait cette mise à jour. Si rien n'était sélectionné, la macro indique le nombre de textes recalculés et s'arrête là : lancer la macro sans sélection sert donc à mettre à jour les textes figés.
+Les lettres sont recalculées avec les réglages mémorisés et reposées sur leur face (retrouvée par sa position si FreeCAD l'a renommée). La Vue rapport liste les textes recalculés, et un seul Annuler (Ctrl+Z) défait cette mise à jour. Si rien n'était sélectionné, la macro affiche une fenêtre qui liste les textes remis en place (textes figés recalculés, et textes sur face plane dont la face a été retrouvée), avec la raison pour chacun, et s'arrête là : lancer la macro sans sélection sert donc à mettre à jour les textes.
 
 Si la face d'un texte figé ne peut pas être retrouvée, une fenêtre le signale : sélectionner alors le texte et sa nouvelle face, puis relancer la macro.
 
