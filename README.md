@@ -72,7 +72,7 @@ Every box and button of the window has a tooltip (hover the mouse over it).
 | Pad | Raised text, with its height in mm. Checked by default. |
 | Pocket | Engraved text, with its depth in mm. |
 | Text attached to the face | Cylinders and cones only. See [section 7](#7-frozen-text-or-text-attached-to-the-face). |
-| Live preview | Updates the preview at every change. |
+| Live preview | Updates the preview as soon as you stop typing or changing a setting (pause of 0.7 s in the Text box, 0.3 s for the other settings), and as soon as you leave the Text box. |
 
 ### Text on several lines
 
@@ -313,7 +313,7 @@ Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souri
 | Pad | Texte en relief, avec sa hauteur en mm. Coché par défaut. |
 | Cavité | Texte gravé, avec sa profondeur en mm. |
 | Texte attaché à la face | Cylindres et cônes uniquement. Voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face). |
-| Voir en temps réel | Met l'aperçu à jour à chaque modification. |
+| Voir en temps réel | Met l'aperçu à jour dès qu'on s'arrête de taper ou de changer un réglage (pause de 0,7 s dans la case Texte, 0,3 s pour les autres réglages), et dès qu'on quitte la case Texte. |
 
 ### Texte sur plusieurs lignes
 

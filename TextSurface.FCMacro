@@ -105,9 +105,9 @@ TRANSLATIONS = {
         "parametric_warn_question": "Attacher quand même le texte à la face ?",
         "parametric_warn_yes": "J'ai compris, attacher le texte",
         "parametric_warn_no": "Non, garder le texte figé",
-        "repaired_title": "Textes attachés réactivés",
-        "repaired_msg": "{} texte(s) attaché(s) ont été réactivés. Ils suivent de nouveau les "
-                        "modifications de la pièce, sur cet ordinateur et aux prochaines ouvertures.",
+        "repaired_title": "Textes réactivés",
+        "repaired_msg": "{} texte(s) (attachés ou sur plusieurs lignes) ont été réactivés. Ils sont "
+                        "de nouveau recalculés, sur cet ordinateur et aux prochaines ouvertures.",
 
         # Boutons
         "btn_apply": "Appliquer",
@@ -117,7 +117,19 @@ TRANSLATIONS = {
         "btn_help": "Aide",
 
         # Bulles d'aide
-        "tip_text": "Texte à écrire sur la face.",
+        "tip_text": "Texte à écrire sur la face. Entrée pour passer à la ligne.",
+        "label_align": "Lignes :",
+        "align_left": "Alignées à gauche",
+        "align_center": "Centrées",
+        "align_right": "Alignées à droite",
+        "label_spacing": "Interligne :",
+        "spacing_suffix": " × taille",
+        "tip_align": "Aligne les lignes les unes par rapport aux autres "
+                     "(texte sur plusieurs lignes). Le bloc reste centré à l'endroit du texte.",
+        "tip_spacing": "Distance d'une ligne à la suivante, en multiple de la taille du "
+                       "texte (texte sur plusieurs lignes).",
+        "multiline_unavailable": "texte sur plusieurs lignes impossible (module non "
+                                 "installé) : les lignes sont mises bout à bout.",
         "tip_font": "Fichier de police TrueType ou OpenType (.ttf, .otf). "
                     "Le dernier choix est mémorisé.",
         "tip_font_browse": "Choisir un fichier de police.",
@@ -136,7 +148,7 @@ TRANSLATIONS = {
         "tip_pad": "Texte en relief : ajoute de la matière.",
         "tip_cavity_depth": "Profondeur de la gravure, en mm.",
         "tip_cavity": "Texte gravé : retire de la matière.",
-        "tip_live": "Met l'aperçu à jour à chaque modification d'un réglage.",
+        "tip_live": "Met l'aperçu à jour dès qu'on s'arrête de taper ou de changer un réglage.",
         "tip_help": "Ouvre l'aide de la macro sur GitHub, dans le navigateur.",
         "tip_apply": "Met à jour l'aperçu avec les réglages actuels.",
         "tip_validate": "Crée le texte dans la pièce et ferme la fenêtre.\n"
@@ -254,9 +266,9 @@ TRANSLATIONS = {
         "parametric_warn_question": "Attach the text to the face anyway?",
         "parametric_warn_yes": "I understand, attach the text",
         "parametric_warn_no": "No, keep frozen text",
-        "repaired_title": "Attached texts reactivated",
-        "repaired_msg": "{} attached text(s) have been reactivated. They follow changes to the "
-                        "part again, on this computer and the next time the file is opened.",
+        "repaired_title": "Texts reactivated",
+        "repaired_msg": "{} text(s) (attached or multi-line) have been reactivated. They are "
+                        "recomputed again, on this computer and the next time the file is opened.",
 
         # Buttons
         "btn_apply": "Apply",
@@ -266,7 +278,19 @@ TRANSLATIONS = {
         "btn_help": "Help",
 
         # Tooltips
-        "tip_text": "Text to write on the face.",
+        "tip_text": "Text to write on the face. Press Enter for a new line.",
+        "label_align": "Lines:",
+        "align_left": "Aligned left",
+        "align_center": "Centered",
+        "align_right": "Aligned right",
+        "label_spacing": "Line spacing:",
+        "spacing_suffix": " × size",
+        "tip_align": "Aligns the lines with each other (multi-line text). "
+                     "The block stays centered at the text position.",
+        "tip_spacing": "Distance from one line to the next, as a multiple of the text "
+                       "size (multi-line text).",
+        "multiline_unavailable": "multi-line text not possible (module not installed): "
+                                 "the lines are joined.",
         "tip_font": "TrueType or OpenType font file (.ttf, .otf). "
                     "The last choice is remembered.",
         "tip_font_browse": "Choose a font file.",
@@ -285,7 +309,7 @@ TRANSLATIONS = {
         "tip_pad": "Raised text: adds material.",
         "tip_cavity_depth": "Engraving depth, in mm.",
         "tip_cavity": "Engraved text: removes material.",
-        "tip_live": "Updates the preview each time a setting changes.",
+        "tip_live": "Updates the preview as soon as you stop typing or changing a setting.",
         "tip_help": "Opens the macro help on GitHub, in the browser.",
         "tip_apply": "Updates the preview with the current settings.",
         "tip_validate": "Creates the text in the part and closes the window.\n"
@@ -391,6 +415,11 @@ def loadWrapModule():
 # Léger décollement du texte pendant l'édition, pour qu'il ne soit pas
 # masqué par la face (z-fighting). Il n'est pas conservé à la validation.
 EDIT_LIFT = 0.001
+
+# Temps réel : pause (ms) après la dernière frappe dans la case Texte, ou le
+# dernier changement d'un autre réglage, avant de recalculer l'aperçu.
+LIVE_DELAY_TEXT = 700
+LIVE_DELAY_VALUE = 300
 
 
 # --- Charger la police depuis le INI si présent ---
@@ -1131,6 +1160,15 @@ def findTextRecord(obj):
     return None
 
 
+def shapeToBody(obj, body):
+    """Placement qui ramène dans le repère du Body les points de obj.Shape.
+    Ces points tiennent déjà compte du placement de obj lui-même (une fonction
+    PartDesign tournée, ou le Body s'il est sélectionné) : seul compte le
+    repère de son conteneur."""
+    container = obj.getGlobalPlacement().multiply(obj.Placement.inverse())
+    return body.getGlobalPlacement().inverse().multiply(container)
+
+
 def textToolShape(rec):
     """Volume des lettres d'un texte (repère du Body), pour reconnaître un clic
     sur ses lettres dans la vue 3D."""
@@ -1138,7 +1176,13 @@ def textToolShape(rec):
     try:
         if rec["kind"] == "frozen":
             return frozenToolObject(f).Shape
-        return f.AddSubShape
+        # Pad / Cavité : FreeCAD garde la forme des lettres dans le repère de
+        # la fonction (tourné pour un texte sur une face verticale, par
+        # exemple) ; on la ramène dans le repère du Body.
+        tool = f.AddSubShape.copy()
+        if tool.Placement.isIdentity() and not f.Placement.isIdentity():
+            tool.Placement = f.Placement
+        return tool
     except Exception:
         return None
 
@@ -1309,6 +1353,237 @@ def makeWrappedText(body, name, additive, face_obj, face_name, text_obj, **param
     for key, val in params.items():
         setattr(obj, key, val)
     return obj
+
+
+# -----------------------------------------------------------------------------
+# Texte sur plusieurs lignes
+# -----------------------------------------------------------------------------
+#
+# Le ShapeString de FreeCAD n'écrit que sur une ligne. Quand le texte en a
+# plusieurs, le ShapeString reçoit le calcul ci-dessous (même objet, mêmes
+# propriétés, plus l'interligne et l'alignement des lignes). Le calcul vient de
+# la copie de la macro (TextSurfaceWrap), comme pour le texte attaché. Un texte
+# d'une seule ligne garde le calcul standard de FreeCAD.
+
+from draftobjects.shapestring import ShapeString as DraftShapeString
+
+MULTILINE_CLASS = "MultiLineShapeString"
+LINE_ALIGNMENTS = ["Left", "Center", "Right"]
+DEFAULT_LINE_SPACING = 1.6  # distance entre deux lignes, en multiple de la taille
+
+
+def textLines(text):
+    """Lignes d'un texte, sans les lignes vides du début et de la fin (les
+    lignes vides au milieu sont gardées : elles espacent le texte)."""
+    lines = [line.rstrip() for line in (text or "").replace("\r\n", "\n")
+             .replace("\r", "\n").split("\n")]
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return lines
+
+
+def hasMultiLineProxy(ss):
+    return type(getattr(ss, "Proxy", None)).__name__ == MULTILINE_CLASS
+
+
+def syncTextProxy(ss):
+    """Donne au ShapeString le calcul qui convient à son nombre de lignes.
+    Retourne False si le calcul sur plusieurs lignes n'a pas pu être installé."""
+    multi = len(textLines(ss.String)) > 1
+    if multi == hasMultiLineProxy(ss):
+        return True
+    if multi:
+        module = loadWrapModule()
+        if module is None:
+            return False
+        module.MultiLineShapeString(ss)
+    else:
+        DraftShapeString(ss)
+    ss.touch()
+    return True
+
+
+def setLineLayout(ss, alignment=None, spacing=None, skip_bound=False):
+    """Alignement et interligne d'un texte sur plusieurs lignes."""
+    if not hasMultiLineProxy(ss):
+        return
+    for prop, value in (("LineAlignment", alignment), ("LineSpacing", spacing)):
+        if value is None or not hasattr(ss, prop) or (skip_bound and isBound(ss, prop)):
+            continue
+        if getattr(ss, prop) != value:
+            setattr(ss, prop, value)
+
+
+def lineLayout(ss):
+    """(alignement, interligne) d'un ShapeString ; valeurs par défaut sinon."""
+    return (getattr(ss, "LineAlignment", "Center") or "Center",
+            getattr(ss, "LineSpacing", DEFAULT_LINE_SPACING) or DEFAULT_LINE_SPACING)
+
+
+def copyTextStyle(src, dst):
+    """Recopie sur dst (ShapeString de travail) le style de src : justification,
+    autres réglages FreeCAD, et mise en page sur plusieurs lignes."""
+    for prop in ("Justification", "JustificationReference", "KeepLeftMargin",
+                 "ScaleToSize", "ObliqueAngle", "MakeFace", "Fuse"):
+        if hasattr(src, prop) and hasattr(dst, prop):
+            try:
+                setattr(dst, prop, getattr(src, prop))
+            except Exception:
+                pass
+    if syncTextProxy(dst):
+        setLineLayout(dst, *lineLayout(src))
+
+
+class MultiLineShapeString(DraftShapeString):
+    """ShapeString de FreeCAD, étendu au texte sur plusieurs lignes."""
+
+    def __init__(self, obj):
+        super().__init__(obj)
+        self.setLineProperties(obj)
+
+    def setLineProperties(self, obj):
+        if not hasattr(obj, "LineSpacing"):
+            obj.addProperty("App::PropertyFloat", "LineSpacing", "TextSurface",
+                            "Distance between two lines, as a multiple of the text size")
+            obj.LineSpacing = DEFAULT_LINE_SPACING
+        if not hasattr(obj, "LineAlignment"):
+            obj.addProperty("App::PropertyEnumeration", "LineAlignment", "TextSurface",
+                            "Alignment of the lines with each other")
+            obj.LineAlignment = LINE_ALIGNMENTS
+            obj.LineAlignment = "Center"
+
+    def onDocumentRestored(self, obj):
+        super().onDocumentRestored(obj)
+        self.setLineProperties(obj)
+
+    def execute(self, obj):
+        lines = textLines(obj.String)
+        if len(lines) < 2:
+            return super().execute(obj)
+        if self.props_changed_placement_only() or not obj.FontFile:
+            obj.positionBySupport()
+            self.props_changed_clear()
+            return
+        font_file = obj.FontFile
+        if font_file[0] == "." and obj.Document.FileName:
+            font_file = os.path.abspath(
+                os.path.join(os.path.dirname(obj.Document.FileName), font_file))
+        if not os.path.isfile(font_file):
+            FreeCAD.Console.PrintError("{}: font file not found\n".format(obj.Label))
+            self.props_changed_clear()
+            return
+
+        plm = obj.Placement
+        size = obj.Size.Value
+        tracking = obj.Tracking.Value if hasattr(obj.Tracking, "Value") else obj.Tracking
+        fill = obj.MakeFace
+        if fill:
+            # Police « bâton » (traits sans surface) : pas de faces, comme FreeCAD
+            char = Part.makeWireString("L", font_file, 1, 0)[0]
+            faces = self.make_faces(char)
+            if not faces:
+                fill = False
+            else:
+                comp = Part.Compound(char)
+                factor = 1 / comp.BoundBox.YLength
+                fill = sum(f.Area for f in faces) > (0.03 / factor ** 2) and math.isclose(
+                    comp.BoundBox.DiagonalLength, Part.Compound(faces).BoundBox.DiagonalLength,
+                    rel_tol=1e-7)
+        cap_height = Part.Compound(
+            Part.makeWireString("M", font_file, size, tracking)[0]).BoundBox.YMax
+        scale = size / cap_height if obj.ScaleToSize and cap_height > 0 else 1.0
+        cap_height *= scale
+        pitch = size * max(obj.LineSpacing, 0.1)
+        oblique = obj.ObliqueAngle.Value if hasattr(obj.ObliqueAngle, "Value") else obj.ObliqueAngle
+
+        placed = []  # (forme de la ligne, sa largeur)
+        for i, line in enumerate(lines):
+            if not line.strip():
+                continue
+            shapes = []
+            for char in Part.makeWireString(line, font_file, size, tracking):
+                if not fill:
+                    shapes.extend(char)
+                elif char:
+                    shapes.extend(self.make_faces(char))
+            if not shapes:
+                continue
+            comp = Part.Compound(shapes)
+            if fill and obj.Fuse and len(shapes) > 1:
+                comp = shapes[0].fuse(shapes[1:]).removeSplitter()
+                comp = Part.Compound(comp.Faces)
+            if scale != 1.0:
+                comp.scale(scale)
+            if oblique and -80 <= oblique <= 80:
+                mtx = FreeCAD.Matrix()
+                mtx.A12 = math.tan(math.radians(oblique))
+                comp = comp.transformGeometry(mtx)
+            box = comp.optimalBoundingBox()
+            # Alignement des lignes entre elles (ligne de base à -i * interligne)
+            if obj.LineAlignment == "Left":
+                dx = -box.XMin
+            elif obj.LineAlignment == "Right":
+                dx = -box.XMax
+            else:
+                dx = -(box.XMin + box.XMax) / 2
+            comp.translate(FreeCAD.Vector(dx, -i * pitch, 0))
+            placed.append((comp, box.XLength))
+        if not placed:
+            FreeCAD.Console.PrintWarning("{}: string has no wires\n".format(obj.Label))
+            self.props_changed_clear()
+            return
+
+        # Bloc de lignes placé comme un ShapeString : selon sa justification
+        width = max(w for _, w in placed)
+        just = obj.Justification
+        if "Left" in just:
+            bx = {"Left": 0.0, "Center": width / 2, "Right": width}[obj.LineAlignment]
+        elif "Right" in just:
+            bx = {"Left": -width, "Center": -width / 2, "Right": 0.0}[obj.LineAlignment]
+        else:
+            bx = {"Left": -width / 2, "Center": 0.0, "Right": width / 2}[obj.LineAlignment]
+        whole = Part.Compound([c for c, _ in placed])
+        if "Shape" in obj.JustificationReference:
+            bb = whole.optimalBoundingBox()
+            top, bottom = bb.YMax, bb.YMin
+        else:
+            top, bottom = cap_height, -(len(lines) - 1) * pitch
+        if "Top" in just:
+            by = -top
+        elif "Bottom" in just:
+            by = -bottom
+        else:
+            by = -(top + bottom) / 2
+        result = []
+        for comp, _ in placed:
+            for sub in comp.SubShapes:
+                sub.translate(FreeCAD.Vector(bx, by, 0))
+                result.append(sub)
+        obj.Shape = Part.Compound(result)
+        obj.Placement = plm
+        obj.positionBySupport()
+        self.props_changed_clear()
+
+
+def repairMultiLineTexts():
+    """Textes sur plusieurs lignes dont le calcul n'a pas pu être chargé à
+    l'ouverture du fichier (macro jamais lancée sur cet ordinateur) :
+    le calcul est réinstallé. Retourne le nombre de textes réactivés."""
+    fixed = []
+    for doc in FreeCAD.listDocuments().values():
+        for obj in doc.Objects:
+            if (isShapeString(obj) and len(textLines(obj.String)) > 1
+                    and not hasMultiLineProxy(obj) and findTextRecord(obj)):
+                if syncTextProxy(obj):
+                    fixed.append(obj)
+    for doc in {o.Document for o in fixed}:
+        doc.recompute()
+    if fixed:
+        FreeCAD.Console.PrintMessage(
+            "TextSurface : {} texte(s) sur plusieurs lignes réactivé(s)\n".format(len(fixed)))
+    return len(fixed)
 
 
 def isBound(obj, prop):
@@ -1494,6 +1769,7 @@ class TextSurfaceApp:
         params = dict(String=old.String, FontFile=old.FontFile,
                       Size=old.Size, Tracking=old.Tracking)
         justification = old.Justification
+        layout = lineLayout(old) if hasMultiLineProxy(old) else None
         attach = None
         if not self.curved:
             attach = (old.AttachmentSupport, old.MapMode, old.MapReversed,
@@ -1504,6 +1780,8 @@ class TextSurfaceApp:
         self.doc.openTransaction(tr("transaction_name"))
         ss = Draft.makeShapeString(**params)
         ss.Justification = justification
+        if layout and syncTextProxy(ss):
+            setLineLayout(ss, *layout)
         self.bodyOfFace.addObject(ss)
         if attach:
             ss.AttachmentSupport, ss.MapMode, ss.MapReversed, ss.AttachmentOffset = attach
@@ -1637,7 +1915,7 @@ class TextSurfaceApp:
         try:
             face = obj.Shape.getElement(sub.split(".")[-1])
             # Repère de la forme de l'objet → repère du Body
-            to_body = body.getGlobalPlacement().inverse().multiply(obj.getGlobalPlacement())
+            to_body = shapeToBody(obj, body)
             outline = [to_body.multVec(v.Point) for v in face.OuterWire.Vertexes][:8]
         except Exception:
             outline = []
@@ -1686,7 +1964,8 @@ class TextSurfaceApp:
             return obj, sub, pt
         if base is None:
             raise ValueError(tr("face_after_text_msg"))
-        picked = obj.Shape.getElement(sub)
+        picked = obj.Shape.getElement(sub).copy()
+        picked.Placement = shapeToBody(obj, body).multiply(picked.Placement)
         planar = isPlanarFace(picked)
         # Point exactement sur la face cliquée : le point de la vue 3D est
         # calculé sur un maillage approché, à quelques centièmes de mm.
@@ -1762,13 +2041,7 @@ class TextSurfaceApp:
         self.nouvelleShapeString = Draft.makeShapeString(
             String=ss.String, FontFile=ss.FontFile, Size=ss.Size,
             Tracking=getattr(ss, "Tracking", 0.0))
-        for prop in ("Justification", "JustificationReference", "KeepLeftMargin",
-                     "ScaleToSize", "ObliqueAngle", "MakeFace", "Fuse"):
-            if hasattr(ss, prop) and hasattr(self.nouvelleShapeString, prop):
-                try:
-                    setattr(self.nouvelleShapeString, prop, getattr(ss, prop))
-                except Exception:
-                    pass
+        copyTextStyle(ss, self.nouvelleShapeString)
         self.bodyOfFace.addObject(self.nouvelleShapeString)
 
         if self.curved:
@@ -1839,6 +2112,7 @@ class TextSurfaceApp:
         tmp = self.nouvelleShapeString
         d = self.dlg
         text_values = dict(String=tmp.String, FontFile=tmp.FontFile, Size=tmp.Size)
+        layout = lineLayout(tmp) if hasMultiLineProxy(tmp) else None
         self.clearPreview()
         self.doc.removeObject(tmp.Name)
         self.nouvelleShapeString = None
@@ -1851,6 +2125,10 @@ class TextSurfaceApp:
             current = current.Value if hasattr(current, "Value") else current
             if current != value:
                 setattr(ss, prop, value)
+        # Une ou plusieurs lignes : le calcul du ShapeString suit
+        syncTextProxy(ss)
+        if layout:
+            setLineLayout(ss, *layout, skip_bound=True)
         ss.recompute()
 
         depth = d.padSpin.value() if rec["additive"] else d.cavitySpin.value()
@@ -1995,10 +2273,36 @@ class TextAdjustDialog(QtGui.QDialog):
         layout = QtGui.QFormLayout()
 
         # --- Texte ---
-        self.textEdit = QtGui.QLineEdit(self.shape.String)
+        # Plusieurs lignes possibles : Entrée passe à la ligne
+        self.textEdit = QtGui.QPlainTextEdit(self.shape.String)
         self.textEdit.setMinimumWidth(300)
+        self.textEdit.setTabChangesFocus(True)
+        rows = self.textEdit.fontMetrics().lineSpacing()
+        self.textEdit.setFixedHeight(rows * 3 + 14)
         layout.addRow(tr("label_text"), self.textEdit)
-        self.textEdit.textChanged.connect(self.onUserChangedSomething)
+        self.textEdit.textChanged.connect(self.onTextChanged)
+
+        # --- Texte sur plusieurs lignes : alignement et interligne ---
+        align, spacing = lineLayout(self.shape)
+        self.alignCombo = QtGui.QComboBox()
+        for key in LINE_ALIGNMENTS:
+            self.alignCombo.addItem(tr("align_" + key.lower()), key)
+        self.alignCombo.setCurrentIndex(LINE_ALIGNMENTS.index(align))
+        self.alignCombo.currentIndexChanged.connect(self.onUserChangedSomething)
+        self.spacingSpin = QtGui.QDoubleSpinBox()
+        self.spacingSpin.setRange(0.5, 10)
+        self.spacingSpin.setDecimals(2)
+        self.spacingSpin.setSingleStep(0.1)
+        self.spacingSpin.setSuffix(tr("spacing_suffix"))
+        self.spacingSpin.setValue(spacing)
+        self.spacingSpin.valueChanged.connect(self.onUserChangedSomething)
+        linesLayout = QtGui.QHBoxLayout()
+        linesLayout.addWidget(self.alignCombo)
+        self.spacingLabel = QtGui.QLabel(tr("label_spacing"))
+        linesLayout.addWidget(self.spacingLabel)
+        linesLayout.addWidget(self.spacingSpin)
+        layout.addRow(tr("label_align"), linesLayout)
+        self.updateLineWidgets()
 
         # --- Police de caractères ---
         self.fontEdit = QtGui.QLineEdit(app.FichierPoliceDeCaracteres)
@@ -2119,6 +2423,12 @@ class TextAdjustDialog(QtGui.QDialog):
         self.setLayout(layout)
         self.setToolTips()
 
+        # Temps réel : recalcul après une pause dans la saisie
+        self.liveTimer = QtCore.QTimer(self)
+        self.liveTimer.setSingleShot(True)
+        self.liveTimer.timeout.connect(self.flushLive)
+        self.textEdit.installEventFilter(self)
+
     # ------------------------------------------------
     # Modification d'un texte existant : fenêtre préremplie
     # ------------------------------------------------
@@ -2151,6 +2461,8 @@ class TextAdjustDialog(QtGui.QDialog):
         bound = [(ss, "String", (self.textEdit,)),
                  (ss, "FontFile", (self.fontEdit, self.fontBtn)),
                  (ss, "Size", (self.sizeSpin,)),
+                 (ss, "LineAlignment", (self.alignCombo,)),
+                 (ss, "LineSpacing", (self.spacingSpin,)),
                  (feat, depth_prop, (self.padSpin if additive else self.cavitySpin,))]
         if rec["kind"] == "attached":
             bound += [(feat, "OffsetX", (self.xSpin,)), (feat, "OffsetY", (self.ySpin,)),
@@ -2161,6 +2473,7 @@ class TextAdjustDialog(QtGui.QDialog):
             if expr:
                 for w in ws:
                     w.setEnabled(False)
+                    w.boundByExpression = True
                     w.setToolTip(tr("bound_tip").format(expr))
 
     # ------------------------------------------------
@@ -2169,6 +2482,8 @@ class TextAdjustDialog(QtGui.QDialog):
     def setToolTips(self):
         tips = {
             self.textEdit: "tip_text",
+            self.alignCombo: "tip_align",
+            self.spacingSpin: "tip_spacing",
             self.fontEdit: "tip_font",
             self.fontBtn: "tip_font_browse",
             self.sizeSpin: "tip_size",
@@ -2282,9 +2597,17 @@ class TextAdjustDialog(QtGui.QDialog):
 
     def applyChanges(self, forcePreview=False, lift=EDIT_LIFT):
 
-        new_text = self.textEdit.text().strip()
-        if new_text:
-            self.shape.String = new_text
+        lines = textLines(self.textEdit.toPlainText())
+        if lines:
+            new_text = "\n".join(lines).strip()
+            if self.shape.String != new_text:
+                self.shape.String = new_text
+            if not syncTextProxy(self.shape):
+                # Calcul sur plusieurs lignes indisponible : une seule ligne
+                FreeCAD.Console.PrintWarning("TextSurface : {}\n".format(tr("multiline_unavailable")))
+                self.shape.String = " ".join(l.strip() for l in lines if l.strip())
+                syncTextProxy(self.shape)
+            setLineLayout(self.shape, self.alignCombo.currentData(), self.spacingSpin.value())
 
         font_path = self.fontEdit.text().strip()
         if font_path and font_path != self.shape.FontFile:
@@ -2357,12 +2680,8 @@ class TextAdjustDialog(QtGui.QDialog):
     # ------------------------------------------------
     # Preview profondeur
     # ------------------------------------------------
-    def onDepthChanged(self):
-        if self.livePreviewCheck.isChecked():
-            if self.padCheck.isChecked():
-                self.app.showPadPreview()
-            elif self.cavityCheck.isChecked():
-                self.app.showPocketPreview()
+    def onDepthChanged(self, *args):
+        self.scheduleLive(LIVE_DELAY_VALUE)
 
     # ------------------------------------------------
     # Appliquer preview
@@ -2373,9 +2692,36 @@ class TextAdjustDialog(QtGui.QDialog):
     # ------------------------------------------------
     # Changement utilisateur
     # ------------------------------------------------
-    def onUserChangedSomething(self):
-        if self.livePreviewCheck.isChecked():
+    # Temps réel : l'aperçu n'est pas recalculé à chaque touche ou clic, mais
+    # après une courte pause (et tout de suite en quittant la case Texte).
+    def onUserChangedSomething(self, *args):
+        self.scheduleLive(LIVE_DELAY_VALUE)
+
+    def onTextChanged(self):
+        self.updateLineWidgets()
+        self.scheduleLive(LIVE_DELAY_TEXT)
+
+    def scheduleLive(self, delay_ms):
+        if self.livePreviewCheck.isChecked() and not self.finished_:
+            self.liveTimer.start(delay_ms)  # relancé à chaque changement
+
+    def flushLive(self):
+        self.liveTimer.stop()
+        if self.livePreviewCheck.isChecked() and not self.finished_:
             self.applyChanges()
+
+    def eventFilter(self, obj, event):
+        if (obj is self.textEdit and event.type() == QtCore.QEvent.FocusOut
+                and self.liveTimer.isActive()):
+            self.flushLive()
+        return super(TextAdjustDialog, self).eventFilter(obj, event)
+
+    def updateLineWidgets(self):
+        """Alignement et interligne ne servent qu'à partir de deux lignes."""
+        multi = len(textLines(self.textEdit.toPlainText())) > 1
+        for w in (self.alignCombo, self.spacingSpin, self.spacingLabel):
+            if not getattr(w, "boundByExpression", False):
+                w.setEnabled(multi)
 
 
 README_URL = "https://github.com/2cv001/TextSurface#readme"
@@ -2500,7 +2846,7 @@ def syncWrapModule():
 def main():
     syncWrapModule()
     has_selection = bool(FreeCADGui.Selection.getSelectionEx())
-    repaired = repairAttachedTexts()
+    repaired = repairMultiLineTexts() + repairAttachedTexts()
     if repaired and not has_selection:
         # Lancée seulement pour réactiver un fichier reçu : on s'arrête là
         QtGui.QMessageBox.information(
