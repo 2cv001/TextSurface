@@ -4,6 +4,7 @@
 from PySide import QtGui, QtCore
 import FreeCADGui, FreeCAD, Draft, Part
 import importlib
+import importlib.util
 import math
 import os
 import re
@@ -455,13 +456,17 @@ ini_path = os.path.join(macro_path, macro_name + ".ini")
 # Un texte enroulé paramétrique est une fonction PartDesign en Python. À la
 # réouverture d'un fichier, FreeCAD ne charge son code que s'il vient de
 # FreeCAD ou d'un addon installé. Dans ce cas seulement, la macro se recopie
-# dans <profil>/Mod/TextSurface sous le nom TextSurfaceWrap.py, et la fonction
+# dans <profil>/Mod/TextSurfaceWrap sous le nom TextSurfaceWrap.py, et la fonction
 # est créée depuis cette copie. Le texte figé (par défaut) n'a besoin de rien.
+# Le nom du module est enregistré dans les fichiers .FCStd (TextSurfaceWrap.WrappedText,
+# TextSurfaceWrap.MultiLineShapeString) : il ne doit jamais changer. Le dossier, lui,
+# peut changer : FreeCAD met chaque dossier de Mod dans sys.path à son démarrage.
+# Il ne s'appelle pas Mod/TextSurface, nom réservé à un éventuel addon TextSurface.
 WRAP_MODULE = "TextSurfaceWrap"
 
 
 def wrapModuleDir():
-    return os.path.normpath(os.path.join(FreeCAD.getUserAppDataDir(), "Mod", "TextSurface"))
+    return os.path.normpath(os.path.join(FreeCAD.getUserAppDataDir(), "Mod", WRAP_MODULE))
 
 
 def loadWrapModule():
@@ -481,10 +486,17 @@ def loadWrapModule():
             with open(dst, "wb") as f:
                 f.write(data)
             FreeCAD.Console.PrintMessage("TextSurface : module installé dans {}\n".format(dst_dir))
-        if dst_dir not in sys.path:
-            sys.path.insert(0, dst_dir)
-        module = importlib.import_module(WRAP_MODULE)
-        return importlib.reload(module)  # prend en compte une version mise à jour
+        # Chargé depuis son fichier, sans toucher à sys.path, puis enregistré sous
+        # son nom : les fichiers ouverts pendant cette séance le trouvent. Au
+        # prochain démarrage, FreeCAD met lui-même le dossier dans sys.path.
+        spec = importlib.util.spec_from_file_location(WRAP_MODULE, dst)
+        module = sys.modules.get(WRAP_MODULE)
+        if module is None or os.path.normcase(os.path.realpath(
+                getattr(module, "__file__", "") or "")) != os.path.normcase(os.path.realpath(dst)):
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[WRAP_MODULE] = module
+        spec.loader.exec_module(module)  # prend en compte une version mise à jour
+        return module
     except Exception as e:
         FreeCAD.Console.PrintWarning(
             "TextSurface : module non installé ({}). Le texte sera figé.\n".format(e))
@@ -1439,20 +1451,24 @@ def migrateTexts(doc):
     if not todo:
         return 0
     doc.openTransaction(tr("migrate_transaction"))
-    for obj, ss, relabel, relink, detach in todo:
-        if detach:
-            ss.MapMode = "Deactivated"
-            ss.AttachmentSupport = None
-            ss.Placement = FreeCAD.Placement()
-            ss.recompute()
-        if relink:
-            storeProps(obj, FROZEN_PROPS, {"ShapeString": ss})
-            try:
-                obj.removeProperty("TextObject")
-            except Exception:
-                pass
-        if relabel:
-            labelShapeString(obj, ss)
+    try:
+        for obj, ss, relabel, relink, detach in todo:
+            if detach:
+                ss.MapMode = "Deactivated"
+                ss.AttachmentSupport = None
+                ss.Placement = FreeCAD.Placement()
+                ss.recompute()
+            if relink:
+                storeProps(obj, FROZEN_PROPS, {"ShapeString": ss})
+                try:
+                    obj.removeProperty("TextObject")
+                except Exception:
+                    pass
+            if relabel:
+                labelShapeString(obj, ss)
+    except Exception:
+        doc.abortTransaction()  # rien de fait à moitié
+        raise
     doc.commitTransaction()
     return len(todo)
 
@@ -3616,32 +3632,38 @@ def updateStaleFrozen():
     # recommence la vérification : le texte suivant voit ainsi la forme à jour.
     ok, failed, done, skip = [], [], set(), set()
     doc.openTransaction(tr("stale_transaction"))
-    for _ in range(50):
-        stale = [(b, r) for b, r in staleFrozenTexts([doc]) if b.Name not in skip]
-        if not stale:
-            break
-        b, reason = min(stale, key=lambda item: treeIndex(item[0]))
-        try:
-            src, face, name, _ = frozenFace(b)
-            ss = frozenShapeString(b)
-            ss.recompute()
-            edge, edge_name, _ = frozenEdge(b, src)
-            buildFrozen(b, src, name, face, ss, frozenParams(b), b.Type == "Fuse",
-                        edge, edge_name)
-            if b.Name not in done:
-                ok.append("• {} : {}".format(b.Label, tr("stale_reason_" + reason)))
-                done.add(b.Name)
-        except Exception as e:
-            failed.append("• {} : {}".format(b.Label, e))
-            skip.add(b.Name)
-        doc.recompute()
-        # Un texte plan posé sur ce texte figé a pu perdre sa face
-        flat = repairFlatTexts(doc)
-        if flat:
-            ok.extend(line for line in flat if line not in ok)
+    try:
+        for _ in range(50):
+            stale = [(b, r) for b, r in staleFrozenTexts([doc]) if b.Name not in skip]
+            if not stale:
+                break
+            b, reason = min(stale, key=lambda item: treeIndex(item[0]))
+            try:
+                src, face, name, _ = frozenFace(b)
+                ss = frozenShapeString(b)
+                ss.recompute()
+                edge, edge_name, _ = frozenEdge(b, src)
+                buildFrozen(b, src, name, face, ss, frozenParams(b), b.Type == "Fuse",
+                            edge, edge_name)
+                if b.Name not in done:
+                    ok.append("• {} : {}".format(b.Label, tr("stale_reason_" + reason)))
+                    done.add(b.Name)
+            except Exception as e:
+                failed.append("• {} : {}".format(b.Label, e))
+                skip.add(b.Name)
             doc.recompute()
-        if b.Name in done and any(x.Name == b.Name for x, _ in staleFrozenTexts([doc])):
-            skip.add(b.Name)  # ne se stabilise pas : on n'insiste pas
+            # Un texte plan posé sur ce texte figé a pu perdre sa face
+            flat = repairFlatTexts(doc)
+            if flat:
+                ok.extend(line for line in flat if line not in ok)
+                doc.recompute()
+            if b.Name in done and any(x.Name == b.Name for x, _ in staleFrozenTexts([doc])):
+                skip.add(b.Name)  # ne se stabilise pas : on n'insiste pas
+    except Exception:
+        # Erreur imprévue (hors d'un texte) : rien de fait à moitié
+        doc.abortTransaction()
+        doc.recompute()
+        raise
     doc.commitTransaction()
     if ok:
         FreeCAD.Console.PrintMessage("TextSurface : {}\n{}\n".format(
@@ -3691,9 +3713,14 @@ def main():
                (findTextRecord(o) for o in doc.Objects
                 if o.TypeId in ("PartDesign::Pad", "PartDesign::Pocket")) if r):
             doc.openTransaction(tr("migrate_transaction"))
-            fixed = repairFlatTexts(doc)
-            if fixed:
+            try:
+                fixed = repairFlatTexts(doc)
+                if fixed:
+                    doc.recompute()
+            except Exception:
+                doc.abortTransaction()  # rien de fait à moitié
                 doc.recompute()
+                raise
             doc.commitTransaction()
     fixed += [line for line in updateStaleFrozen() if line not in fixed]
     if fixed:
