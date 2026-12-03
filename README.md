@@ -4,14 +4,17 @@
 
 > 🇫🇷 **Version française** : [plus bas dans ce document](#textsurface--version-française).
 
-FreeCAD macro that writes raised or engraved text on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere or a surface of revolution. On a planar face, the text can also follow a circle, in a ring.
+FreeCAD macro that writes raised or engraved text, on one or several lines, on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere or a surface of revolution. On a planar face, the text can also follow a circle, in a ring.
 
 Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
 
 <p>
+  <img src="images/flat_1.png" width="260" alt="Text on a planar face">
+  <img src="images/multiline.png" width="260" alt="Text on several lines on a cylinder">
   <img src="images/cone.png" width="260" alt="Text engraved on a cone (Pocket)">
   <img src="images/torus.png" width="260" alt="Text on a torus">
   <img src="images/ring.png" width="260" alt="Text in a ring on a planar face">
+  <img src="images/revolution.png" width="260" alt="Text on a surface of revolution (vase)">
 </p>
 
 ## Contents
@@ -47,30 +50,16 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 4. **Apply** updates the preview. You can also tick **Live preview**.
 5. **OK** creates the text in the part.
 
-### Fonts
-
-The macro accepts `.ttf` and `.otf` font files. The **Browse…** button opens a file chooser; the chosen font is remembered in an `.ini` file next to the macro.
-
-Usual font folders:
-
-| System | Folder | Contents |
-|---|---|---|
-| Windows | `C:\Windows\Fonts` | system fonts |
-| Windows | `%LOCALAPPDATA%\Microsoft\Windows\Fonts` | fonts installed for the current user only |
-| Linux | `/usr/share/fonts` | system fonts |
-| Linux | `/usr/local/share/fonts` | fonts added by the administrator |
-| Linux | `~/.local/share/fonts` | user fonts (formerly `~/.fonts`) |
-
-Default font: Arial Bold (`C:\Windows\Fonts\arialbd.ttf`) on Windows, DejaVu Sans Bold (`/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf`) on Linux.
-
 ## 3. Settings
+
+<img src="images/dialog_en.png" width="480" alt="The macro window, for a text on a cylinder">
 
 Every box and button of the window has a tooltip (hover the mouse over it).
 
 | Setting | Purpose |
 |---|---|
 | Text | The text to write. **Enter** starts a new line: see [Text on several lines](#text-on-several-lines). |
-| Font | `.ttf` or `.otf` file. The last choice is remembered. |
+| Font | `.ttf` or `.otf` file. The last choice is remembered. See [Fonts](#fonts). |
 | Text size | Height of capital letters, in mm. |
 | Lines | Multi-line text only: lines aligned left, centered or aligned right. |
 | Line spacing | Multi-line text only: distance from one line to the next, as a multiple of the text size (1.6 by default). |
@@ -94,6 +83,24 @@ In the **Text** box, **Enter** starts a new line. As soon as the text has two li
 Blank lines in the middle of the text are kept (they add space); those at the start and at the end are removed. This works everywhere: planar face (Pad or Pocket), curved face, frozen or attached text.
 
 FreeCAD's ShapeString only writes on one line. For a multi-line text, the ShapeString is therefore computed by the macro, from the same `TextSurfaceWrap.py` file as attached text (see [section 7](#attached-text-box-checked)). Its alignment and spacing are in its properties (group *TextSurface*: `LineAlignment`, `LineSpacing`). A one-line text stays a standard FreeCAD ShapeString.
+
+<img src="images/multiline.png" width="400" alt="Text on three lines on a cylinder">
+
+### Fonts
+
+The macro accepts `.ttf` and `.otf` font files. The **Browse…** button opens a file chooser; the chosen font is remembered in an `.ini` file next to the macro.
+
+Usual font folders:
+
+| System | Folder | Contents |
+|---|---|---|
+| Windows | `C:\Windows\Fonts` | system fonts |
+| Windows | `%LOCALAPPDATA%\Microsoft\Windows\Fonts` | fonts installed for the current user only |
+| Linux | `/usr/share/fonts` | system fonts |
+| Linux | `/usr/local/share/fonts` | fonts added by the administrator |
+| Linux | `~/.local/share/fonts` | user fonts (formerly `~/.fonts`) |
+
+Default font: Arial Bold (`C:\Windows\Fonts\arialbd.ttf`) on Windows, DejaVu Sans Bold (`/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf`) on Linux.
 
 ## 4. How the direction and position of the text are chosen
 
@@ -215,14 +222,25 @@ Other free-form surfaces (lofts, fillets, imported B-spline surfaces) are not ac
 
 ## 7. Frozen text or text attached to the face
 
+On a planar face, the text is always attached to its face: if the part changes, it follows, without running the macro again. There is no box to check: it is an ordinary PartDesign Pad or Pocket, and the file works everywhere.
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="images/flat_1.png" width="190" alt="Text on a planar face"><br>1. A text on the planar top face of a box.</td>
+    <td width="25%" align="center"><img src="images/flat_2.png" width="190" alt="Box made taller"><br>2. The height of the box is increased: the text follows the face, without running the macro again.</td>
+    <td width="25%"></td>
+    <td width="25%"></td>
+  </tr>
+</table>
+
 On a curved face or for a [text in a ring](#text-in-a-ring-along-a-circular-edge), the **Text attached to the face** box chooses how the text is linked to the part. It is unchecked by default.
 
 <table>
   <tr>
-    <td width="25%" align="center"><img src="images/attach_1.png" width="190" alt="Frozen and attached texts"><br>1. Two texts on a cylinder: the top one frozen, the bottom one attached.</td>
-    <td width="25%" align="center"><img src="images/attach_2.png" width="190" alt="Radius reduced"><br>2. The radius is reduced (view turned): the attached text follows, the frozen text stays where it was, in the void.</td>
-    <td width="25%" align="center"><img src="images/attach_3.png" width="190" alt="Radius increased"><br>3. The radius is increased: the attached text follows, the frozen text has sunk into the part.</td>
-    <td width="25%" align="center"><img src="images/attach_4.png" width="190" alt="Frozen text recomputed"><br>4. The macro is run again (even with nothing selected): the frozen text is recomputed and back on the surface. A window lists the texts put back.</td>
+    <td width="25%" align="center"><img src="images/attach_1.png" width="190" alt="Frozen and attached texts"><br>3. Two texts on a cylinder: the top one frozen, the bottom one attached.</td>
+    <td width="25%" align="center"><img src="images/attach_2.png" width="190" alt="Radius reduced"><br>4. The radius is reduced (view turned): the attached text follows, the frozen text stays where it was, in the void.</td>
+    <td width="25%" align="center"><img src="images/attach_3.png" width="190" alt="Radius increased"><br>5. The radius is increased: the attached text follows, the frozen text has sunk into the part.</td>
+    <td width="25%" align="center"><img src="images/attach_4.png" width="190" alt="Frozen text recomputed"><br>6. The macro is run again (even with nothing selected): the frozen text is recomputed and back on the surface. A window lists the texts put back.</td>
   </tr>
 </table>
 
@@ -317,14 +335,17 @@ Frozen texts created with a version of the macro older than this feature did not
 
 > 🇬🇧 **English version**: [at the top of this document](#textsurface).
 
-Macro FreeCAD qui écrit un texte en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère ou surface de révolution. Sur une face plane, le texte peut aussi suivre un cercle, en anneau.
+Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère ou surface de révolution. Sur une face plane, le texte peut aussi suivre un cercle, en anneau.
 
 On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide.
 
 <p>
+  <img src="images/flat_1.png" width="260" alt="Texte sur une face plane">
+  <img src="images/multiline.png" width="260" alt="Texte sur plusieurs lignes sur un cylindre">
   <img src="images/cone.png" width="260" alt="Texte gravé sur un cône (Cavité)">
   <img src="images/torus.png" width="260" alt="Texte sur un tore">
   <img src="images/ring.png" width="260" alt="Texte en anneau sur une face plane">
+  <img src="images/revolution.png" width="260" alt="Texte sur une surface de révolution (vase)">
 </p>
 
 ## Sommaire
@@ -360,30 +381,16 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 4. **Appliquer** met l'aperçu à jour. Vous pouvez aussi cocher **Voir en temps réel**.
 5. **Valider** crée le texte dans la pièce.
 
-### Polices
-
-La macro accepte les fichiers de police `.ttf` et `.otf`. Le bouton **Choisir…** ouvre un sélecteur de fichier ; la police choisie est mémorisée dans un fichier `.ini` à côté de la macro.
-
-Dossiers habituels des polices :
-
-| Système | Dossier | Contenu |
-|---|---|---|
-| Windows | `C:\Windows\Fonts` | polices du système |
-| Windows | `%LOCALAPPDATA%\Microsoft\Windows\Fonts` | polices installées pour l'utilisateur seul |
-| Linux | `/usr/share/fonts` | polices du système |
-| Linux | `/usr/local/share/fonts` | polices ajoutées par l'administrateur |
-| Linux | `~/.local/share/fonts` | polices de l'utilisateur (anciennement `~/.fonts`) |
-
-Police par défaut : Arial Bold (`C:\Windows\Fonts\arialbd.ttf`) sous Windows, DejaVu Sans Bold (`/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf`) sous Linux.
-
 ## 3. Les réglages
+
+<img src="images/dialog_fr.png" width="480" alt="La fenêtre de la macro, pour un texte sur un cylindre">
 
 Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souris dessus).
 
 | Réglage | Rôle |
 |---|---|
 | Texte | Le texte à écrire. **Entrée** passe à la ligne : voir [Texte sur plusieurs lignes](#texte-sur-plusieurs-lignes). |
-| Police | Fichier `.ttf` ou `.otf`. Le dernier choix est mémorisé. |
+| Police | Fichier `.ttf` ou `.otf`. Le dernier choix est mémorisé. Voir [Polices](#polices). |
 | Taille du texte | Hauteur des majuscules, en mm. |
 | Lignes | Texte sur plusieurs lignes seulement : lignes alignées à gauche, centrées ou alignées à droite. |
 | Interligne | Texte sur plusieurs lignes seulement : distance d'une ligne à la suivante, en multiple de la taille du texte (1,6 par défaut). |
@@ -407,6 +414,24 @@ Dans la case **Texte**, **Entrée** passe à la ligne. Dès que le texte a au mo
 Les lignes vides au milieu du texte sont gardées (elles ajoutent de l'espace) ; celles du début et de la fin sont retirées. Cela fonctionne partout : face plane (Pad ou Cavité), face courbe, texte figé ou attaché.
 
 Le ShapeString de FreeCAD n'écrit que sur une ligne. Pour un texte sur plusieurs lignes, le ShapeString est donc calculé par la macro, depuis le même fichier `TextSurfaceWrap.py` que le texte attaché (voir la [section 7](#texte-attaché-case-cochée)). Son alignement et son interligne sont dans ses propriétés (groupe *TextSurface* : `LineAlignment`, `LineSpacing`). Un texte d'une seule ligne reste un ShapeString FreeCAD standard.
+
+<img src="images/multiline.png" width="400" alt="Texte sur trois lignes sur un cylindre">
+
+### Polices
+
+La macro accepte les fichiers de police `.ttf` et `.otf`. Le bouton **Choisir…** ouvre un sélecteur de fichier ; la police choisie est mémorisée dans un fichier `.ini` à côté de la macro.
+
+Dossiers habituels des polices :
+
+| Système | Dossier | Contenu |
+|---|---|---|
+| Windows | `C:\Windows\Fonts` | polices du système |
+| Windows | `%LOCALAPPDATA%\Microsoft\Windows\Fonts` | polices installées pour l'utilisateur seul |
+| Linux | `/usr/share/fonts` | polices du système |
+| Linux | `/usr/local/share/fonts` | polices ajoutées par l'administrateur |
+| Linux | `~/.local/share/fonts` | polices de l'utilisateur (anciennement `~/.fonts`) |
+
+Police par défaut : Arial Bold (`C:\Windows\Fonts\arialbd.ttf`) sous Windows, DejaVu Sans Bold (`/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf`) sous Linux.
 
 ## 4. Comment choisir la direction et l'emplacement du texte
 
@@ -528,14 +553,25 @@ Les autres surfaces libres (lissages, congés, surfaces B-spline importées) ne 
 
 ## 7. Texte figé ou texte attaché à la face
 
+Sur une face plane, le texte est toujours attaché à sa face : si la pièce change, il suit, sans relancer la macro. Aucune case à cocher : c'est un Pad ou une Cavité PartDesign ordinaire, et le fichier fonctionne partout.
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="images/flat_1.png" width="190" alt="Texte sur une face plane"><br>1. Un texte sur la face plane du dessus d'un pavé.</td>
+    <td width="25%" align="center"><img src="images/flat_2.png" width="190" alt="Pavé rehaussé"><br>2. La hauteur du pavé est augmentée : le texte suit la face, sans relancer la macro.</td>
+    <td width="25%"></td>
+    <td width="25%"></td>
+  </tr>
+</table>
+
 Sur une face courbe ou pour un [texte en anneau](#texte-en-anneau-le-long-dune-arête-circulaire), la case **Texte attaché à la face** permet de choisir comment le texte est lié à la pièce. Elle est décochée par défaut.
 
 <table>
   <tr>
-    <td width="25%" align="center"><img src="images/attach_1.png" width="190" alt="Textes figé et attaché"><br>1. Deux textes sur un cylindre : celui du haut figé, celui du bas attaché.</td>
-    <td width="25%" align="center"><img src="images/attach_2.png" width="190" alt="Rayon réduit"><br>2. Le rayon est réduit (vue tournée) : le texte attaché suit, le texte figé reste où il était, dans le vide.</td>
-    <td width="25%" align="center"><img src="images/attach_3.png" width="190" alt="Rayon agrandi"><br>3. Le rayon est agrandi : le texte attaché suit, le texte figé s'est enfoncé dans la pièce.</td>
-    <td width="25%" align="center"><img src="images/attach_4.png" width="190" alt="Texte figé recalculé"><br>4. La macro est relancée (même sans rien sélectionner) : le texte figé est recalculé et revient sur la surface. Une fenêtre liste les textes remis en place.</td>
+    <td width="25%" align="center"><img src="images/attach_1.png" width="190" alt="Textes figé et attaché"><br>3. Deux textes sur un cylindre : celui du haut figé, celui du bas attaché.</td>
+    <td width="25%" align="center"><img src="images/attach_2.png" width="190" alt="Rayon réduit"><br>4. Le rayon est réduit (vue tournée) : le texte attaché suit, le texte figé reste où il était, dans le vide.</td>
+    <td width="25%" align="center"><img src="images/attach_3.png" width="190" alt="Rayon agrandi"><br>5. Le rayon est agrandi : le texte attaché suit, le texte figé s'est enfoncé dans la pièce.</td>
+    <td width="25%" align="center"><img src="images/attach_4.png" width="190" alt="Texte figé recalculé"><br>6. La macro est relancée (même sans rien sélectionner) : le texte figé est recalculé et revient sur la surface. Une fenêtre liste les textes remis en place.</td>
   </tr>
 </table>
 
