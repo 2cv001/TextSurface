@@ -262,7 +262,7 @@ The text stays linked to the face. If the part is modified, it is recomputed and
 
 The object created is a PartDesign feature written in Python (`PartDesign::FeatureAdditivePython` or `FeatureSubtractivePython`). It sits in the Body like a Pad, but **its computation lives in the macro code**.
 
-A FreeCAD file does not store this code: only the computed shape and the name of the module that computes it. For security reasons, when opening a file FreeCAD only loads code from FreeCAD itself or from an installed addon. This is why, when an attached text is validated, the macro **copies the file `TextSurfaceWrap.py` into the `Mod/TextSurface` folder of the FreeCAD profile** (on Windows: `%APPDATA%\FreeCAD\v1-1\Mod\TextSurface`, the number depending on the FreeCAD version). This file is a copy of the macro, updated automatically when the macro changes.
+A FreeCAD file does not store this code: only the computed shape and the name of the module that computes it. For security reasons, when opening a file FreeCAD only loads code from FreeCAD itself or from an installed addon. This is why, when an attached text is validated, the macro **copies the file `TextSurfaceWrap.py` into the `Mod/TextSurfaceWrap` folder of the FreeCAD profile** (on Windows: `%APPDATA%\FreeCAD\v1-1\Mod\TextSurfaceWrap`, the number depending on the FreeCAD version). This file is a copy of the macro, updated automatically when the macro changes.
 
 When the box is checked, a warning window explains these two modes and the risk described in [section 9](#9-sending-a-file-to-someone). The default button is to refuse.
 
@@ -593,7 +593,7 @@ Le texte reste lié à la face. Si l'on modifie la pièce, il se recalcule et su
 
 L'objet créé est une fonction PartDesign écrite en Python (`PartDesign::FeatureAdditivePython` ou `FeatureSubtractivePython`). Elle se place dans le Body comme un Pad, mais **son calcul est dans le code de la macro**.
 
-Un fichier FreeCAD n'enregistre pas ce code : seulement la forme calculée et le nom du module qui la calcule. Par sécurité, FreeCAD n'accepte de charger à l'ouverture d'un fichier que du code de FreeCAD ou d'un addon installé. C'est pourquoi, en validant un texte attaché, la macro **dépose le fichier `TextSurfaceWrap.py` dans le dossier `Mod/TextSurface` du profil FreeCAD** (sous Windows : `%APPDATA%\FreeCAD\v1-1\Mod\TextSurface`, le numéro dépendant de la version de FreeCAD). Ce fichier est une copie de la macro, mise à jour automatiquement si la macro change.
+Un fichier FreeCAD n'enregistre pas ce code : seulement la forme calculée et le nom du module qui la calcule. Par sécurité, FreeCAD n'accepte de charger à l'ouverture d'un fichier que du code de FreeCAD ou d'un addon installé. C'est pourquoi, en validant un texte attaché, la macro **dépose le fichier `TextSurfaceWrap.py` dans le dossier `Mod/TextSurfaceWrap` du profil FreeCAD** (sous Windows : `%APPDATA%\FreeCAD\v1-1\Mod\TextSurfaceWrap`, le numéro dépendant de la version de FreeCAD). Ce fichier est une copie de la macro, mise à jour automatiquement si la macro change.
 
 Quand on coche la case, une fenêtre d'avertissement explique ces deux modes et le risque décrit à la [section 9](#9-envoyer-un-fichier-à-quelquun). Le bouton par défaut est le refus.
 
