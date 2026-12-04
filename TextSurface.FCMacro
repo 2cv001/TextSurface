@@ -78,6 +78,8 @@ TRANSLATIONS = {
         "need_operation_msg": "Sur une face courbe, cochez Pad ou Cavité.",
         "need_operation_sketch_msg": "Cochez Pad ou Cavité.",
         "wrap_error_msg": "Impossible d'enrouler le texte :",
+        "fix_settings_msg": "Rien n'a été créé. Corrigez les réglages, puis validez de nouveau.",
+        "final_error_msg": "Le texte n'a pas pu être créé ; la pièce n'a pas été modifiée.",
 
         # Esquisse posée sur une face (plane : Pad / Cavité ; courbe : enroulée)
         "sketch_source": "Esquisse : {}",
@@ -315,6 +317,8 @@ TRANSLATIONS = {
         "need_operation_msg": "On a curved face, check Pad or Pocket.",
         "need_operation_sketch_msg": "Check Pad or Pocket.",
         "wrap_error_msg": "Unable to wrap the text:",
+        "fix_settings_msg": "Nothing was created. Change the settings, then click OK again.",
+        "final_error_msg": "The text could not be created; the part was not changed.",
 
         # Sketch placed on a planar face
         "sketch_source": "Sketch: {}",
@@ -2667,18 +2671,41 @@ class TextSurfaceApp:
         """Ce qui est enroulé : l'esquisse choisie, sinon le texte de travail."""
         return self.sketch if self.sketch is not None else self.nouvelleShapeString
 
-    def showWrapPreview(self, color, name):
-        self.clearPreview()
+    def wrapTool(self):
+        """Volume du texte (ou du dessin) enroulé, avec les réglages de la
+        fenêtre, dans le repère du Body. Lève une exception s'il est impossible."""
         p, additive = self.wrapParams()
         face = self.selObj.Shape.getElement(self.nomFace)
+        return wrappedTextSolid(
+            face, flatTextShape(self.wrapSource()), p["AnchorU"], p["AnchorV"],
+            p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
+            p["Mirror"], p["Depth"], additive, self.ringEdgeShape())
+
+    def wrapError(self):
+        """Message si l'enroulement est impossible avec les réglages actuels
+        (texte qui dépasse le centre de l'anneau…), sinon None."""
         try:
-            tool = wrappedTextSolid(
-                face, flatTextShape(self.wrapSource()), p["AnchorU"], p["AnchorV"],
-                p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
-                p["Mirror"], p["Depth"], additive, self.ringEdgeShape())
+            self.wrapTool()
         except Exception as e:
-            FreeCAD.Console.PrintError("{} {}\n".format(tr("wrap_error_msg"), e))
+            return "{} {}".format(tr("wrap_error_msg"), e)
+        return None
+
+    def reportPreviewError(self, msg):
+        """Affiche (ou efface) dans la fenêtre la raison d'un aperçu impossible."""
+        dlg = getattr(self, "dlg", None)
+        if dlg is not None and hasattr(dlg, "setPreviewError"):
+            dlg.setPreviewError(msg)
+
+    def showWrapPreview(self, color, name):
+        self.clearPreview()
+        try:
+            tool = self.wrapTool()
+        except Exception as e:
+            msg = "{} {}".format(tr("wrap_error_msg"), e)
+            FreeCAD.Console.PrintError(msg + "\n")
+            self.reportPreviewError(msg)
             return
+        self.reportPreviewError(None)
         tool.Placement = globalPlacement(self.bodyOfFace).multiply(tool.Placement)
         obj = self.doc.addObject("Part::Feature", name)
         obj.Shape = tool
@@ -2687,6 +2714,7 @@ class TextSurfaceApp:
         self.previewObj = obj
 
     def showPreview(self, depth, color, name):
+        self.reportPreviewError(None)
         if self.curved:
             self.showWrapPreview(color, name)
             return
@@ -3725,6 +3753,13 @@ class TextAdjustDialog(QtGui.QDialog):
         self.livePreviewCheck.toggled.connect(self.onLivePreviewToggled)
         layout.addRow(self.livePreviewCheck)
 
+        # --- Raison d'un aperçu impossible (cachée tant que tout va bien) ---
+        self.errorLabel = QtGui.QLabel()
+        self.errorLabel.setWordWrap(True)
+        self.errorLabel.setStyleSheet("color: #c62828;")
+        self.errorLabel.setVisible(False)
+        layout.addRow(self.errorLabel)
+
         # --- Boutons ---
         btnLayout = QtGui.QHBoxLayout()
 
@@ -3887,9 +3922,18 @@ class TextAdjustDialog(QtGui.QDialog):
                 "need_operation_sketch_msg" if sketch else "need_operation_msg"))
             return
         if not self.finished_:
-            self.finished_ = True
             # Valeurs définitives, sans le décollement d'édition
             self.applyChanges(lift=0.0)
+            problem = self.app.wrapError() if self.app.curved else None
+            if problem:
+                # Impossible avec ces réglages : la fenêtre reste ouverte,
+                # réglages intacts, pour corriger et valider de nouveau
+                self.applyChanges()
+                self.setPreviewError(problem)
+                QtGui.QMessageBox.warning(self, tr("window_title"),
+                                          problem + "\n\n" + tr("fix_settings_msg"))
+                return
+            self.finished_ = True
             try:
                 self.app.applyFinalResult()
             except Exception as e:
@@ -3897,10 +3941,20 @@ class TextAdjustDialog(QtGui.QDialog):
                 FreeCAD.Console.PrintError("TextSurface : {}\n".format(e))
                 self.app.doc.abortTransaction()
                 self.app.finish(accepted=False)
+                QtGui.QMessageBox.warning(self, tr("window_title"),
+                                          "{}\n{}".format(tr("final_error_msg"), e))
             else:
                 self.app.finish(accepted=True)
         self.close()
         self.deleteLater()
+
+    def setPreviewError(self, msg):
+        """Message en rouge au-dessus des boutons ; None l'efface."""
+        label = getattr(self, "errorLabel", None)
+        if label is None:
+            return
+        label.setText(msg or "")
+        label.setVisible(bool(msg))
 
     def closeEvent(self, event):
         # Fermeture par la croix (ou Échap) = abandon
@@ -4083,6 +4137,7 @@ class TextAdjustDialog(QtGui.QDialog):
     def hidePreview(self):
         """Plus d'aperçu du volume : rien (texte, déjà visible) ou le dessin
         seul (esquisse, pas encore posée)."""
+        self.setPreviewError(None)
         if self.app.sketch is not None and not self.app.curved:
             self.app.showSketchPreview()
         else:
