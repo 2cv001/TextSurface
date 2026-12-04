@@ -203,7 +203,7 @@ The line of the text is bent around the centre of the circle. As on the other fa
 
 The **Top of the letters towards the centre** box shows this choice and reverses it: the text is turned over in place.
 
-The text is centred **where you click** (on the edge, or on the face; without a click: at the top of the screen for the outer edge, at the bottom for the inner edge). It is placed halfway between the chosen edge and the next concentric circle of the face; without such a circle, a little inside the edge, by an amount that follows the size of the text as long as Offset Y has not been changed by hand. The letters keep their width at the middle of their height: they get slightly wider towards the outside, narrower towards the centre.
+The text is centred **where you click** (on the edge, or on the face; without a click: at the top of the screen for the outer edge, at the bottom for the inner edge). It is placed halfway between the chosen edge and the next concentric circle of the face; without such a circle, a little inside the edge. The letters keep their width at the middle of their height: they get slightly wider towards the outside, narrower towards the centre.
 
 <img src="images/ring.png" width="400" alt="Text in a ring: outer edge at the top, read clockwise; at the bottom, top of the letters towards the centre">
 
@@ -215,8 +215,6 @@ In this mode, the settings follow the circle:
 | Offset Y | Moves the text towards the top of the letters (mm), from the chosen edge: at 0, the middle of the letters is on the edge. |
 | Rotation | Turns the text around the centre of the circle, in degrees. |
 | Top of the letters towards the centre | Checked: top of the letters towards the centre (text read anticlockwise); unchecked: towards the outside. |
-
-If the text goes past the centre of the circle (too large, or moved too far inside), the preview cannot be computed: a red message in the window says why, and **OK** creates nothing and keeps the window open until the settings are corrected.
 
 As on a cylinder, the text is **frozen** or **attached** (see [section 7](#7-frozen-text-or-text-attached-to-the-face)): the macro stores the face and the edge, and finds them again if FreeCAD renames them. If the circle changes (radius, position), an attached text follows it at once, a frozen text the next time the macro is run.
 
@@ -337,7 +335,7 @@ Tip: in the tree, clicking an object and then a face of that same object in the 
 
 A frozen text does not follow changes (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). Every time the macro is run, it checks the frozen texts of the active document and recomputes, without asking, those that are out of date:
 
-- **text, size or font changed**: the ShapeString has changed, for example because a spreadsheet cell has changed, or because one of its properties was changed in the tree (even if the document has not been recomputed since);
+- **text, size or font changed**: the ShapeString has changed, for example because a spreadsheet cell has changed;
 - **no longer on its face**: the part has been modified under the text (radius, height…).
 
 The letters are recomputed with the stored settings and laid back on their face (found again by its position if FreeCAD renamed it). The Report view lists the recomputed texts, and a single Undo (Ctrl+Z) reverts this update. A window then lists the texts put back (frozen texts recomputed, and texts on a planar face whose face was found again), with the reason for each. If a face or a text was selected, the macro then carries on as usual; if nothing was selected, it stops there: running the macro with nothing selected is therefore a way to update the texts.
@@ -574,7 +572,7 @@ La ligne du texte est courbée autour du centre du cercle. Comme sur les autres 
 
 La case **Haut des lettres vers le centre** montre ce choix et permet de l'inverser : le texte est retourné sur place.
 
-Le texte est centré **à l'endroit du clic** (sur l'arête, ou sur la face ; sans clic : en haut de l'écran pour le bord extérieur, en bas pour le bord intérieur). Il est placé à mi-chemin entre l'arête choisie et le cercle concentrique suivant de la face ; sans un tel cercle, un peu en retrait de l'arête, d'une distance qui suit la taille du texte tant que l'Offset Y n'a pas été réglé à la main. Les lettres gardent leur largeur au milieu de leur hauteur : elles s'élargissent un peu vers l'extérieur, se resserrent vers le centre.
+Le texte est centré **à l'endroit du clic** (sur l'arête, ou sur la face ; sans clic : en haut de l'écran pour le bord extérieur, en bas pour le bord intérieur). Il est placé à mi-chemin entre l'arête choisie et le cercle concentrique suivant de la face ; sans un tel cercle, un peu en retrait de l'arête. Les lettres gardent leur largeur au milieu de leur hauteur : elles s'élargissent un peu vers l'extérieur, se resserrent vers le centre.
 
 <img src="images/ring.png" width="400" alt="Texte en anneau : en haut, lu dans le sens des aiguilles d'une montre ; en bas, haut des lettres vers le centre">
 
@@ -586,8 +584,6 @@ Dans ce mode, les réglages suivent le cercle :
 | Offset Y | Décale le texte vers le haut des lettres (mm), à partir de l'arête choisie : à 0, le milieu des lettres est sur l'arête. |
 | Rotation | Fait tourner le texte autour du centre du cercle, en degrés. |
 | Haut des lettres vers le centre | Cochée : haut des lettres vers le centre (texte lu dans le sens inverse des aiguilles d'une montre) ; décochée : vers l'extérieur. |
-
-Si le texte dépasse le centre du cercle (trop grand, ou trop décalé vers l'intérieur), l'aperçu ne peut pas être calculé : un message rouge dans la fenêtre en donne la raison, et **Valider** ne crée rien et garde la fenêtre ouverte tant que les réglages ne sont pas corrigés.
 
 Comme sur un cylindre, le texte est **figé** ou **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)) : la macro mémorise la face et l'arête, et les retrouve si FreeCAD les renomme. Si le cercle change (rayon, position), un texte attaché le suit aussitôt, un texte figé au prochain lancement de la macro.
 
@@ -708,7 +704,7 @@ Astuce : dans l'arborescence, cliquer sur un objet puis sur une face de ce même
 
 Un texte figé ne suit pas les modifications (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). Chaque fois qu'on lance la macro, elle vérifie les textes figés du document actif et recalcule, sans rien demander, ceux qui ne sont plus à jour :
 
-- **texte, taille ou police modifiés** : le ShapeString a changé, par exemple parce qu'une cellule du tableur a changé, ou parce qu'une de ses propriétés a été modifiée dans l'arbre (même si le document n'a pas été recalculé depuis) ;
+- **texte, taille ou police modifiés** : le ShapeString a changé, par exemple parce qu'une cellule du tableur a changé ;
 - **n'est plus sur sa face** : la pièce a été modifiée sous le texte (rayon, hauteur…).
 
 Les lettres sont recalculées avec les réglages mémorisés et reposées sur leur face (retrouvée par sa position si FreeCAD l'a renommée). La Vue rapport liste les textes recalculés, et un seul Annuler (Ctrl+Z) défait cette mise à jour. Une fenêtre liste alors les textes remis en place (textes figés recalculés, et textes sur face plane dont la face a été retrouvée), avec la raison pour chacun. Si une face ou un texte était sélectionné, la macro continue ensuite normalement ; si rien n'était sélectionné, elle s'arrête là : lancer la macro sans sélection sert donc à mettre à jour les textes.
