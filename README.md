@@ -10,6 +10,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 
 <p>
   <img src="images/flat_1.png" width="260" alt="Text on a planar face">
+  <img src="images/sketch.png" width="260" alt="A sketch (geometric logo) put on a planar face">
   <img src="images/multiline.png" width="260" alt="Text on several lines on a cylinder">
   <img src="images/cone.png" width="260" alt="Text engraved on a cone (Pocket)">
   <img src="images/torus.png" width="260" alt="Text on a torus">
@@ -367,6 +368,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 
 <p>
   <img src="images/flat_1.png" width="260" alt="Texte sur une face plane">
+  <img src="images/sketch.png" width="260" alt="Une esquisse (logo géométrique) posée sur une face plane">
   <img src="images/multiline.png" width="260" alt="Texte sur plusieurs lignes sur un cylindre">
   <img src="images/cone.png" width="260" alt="Texte gravé sur un cône (Cavité)">
   <img src="images/torus.png" width="260" alt="Texte sur un tore">
