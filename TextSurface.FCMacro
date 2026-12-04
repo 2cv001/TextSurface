@@ -127,9 +127,11 @@ TRANSLATIONS = {
         "cavity_label": "Cavité :",
         "live_preview": "Voir en temps réel",
         "parametric_checkbox": "Texte attaché à la face (suit les modifications de la pièce)",
-        "parametric_tooltip": "Décoché : le texte est figé. Il est calculé une fois, puis ne bouge plus. "
-                              "Le fichier fonctionne sur n'importe quel ordinateur.\n"
-                              "Coché : le texte reste attaché à la face et suit la pièce, "
+        "parametric_tooltip": "Décoché : le texte est figé. Il ne suit pas tout seul les modifications "
+                              "de la pièce, du texte ou de l'esquisse : il suffit de relancer la macro "
+                              "pour le remettre à jour. Le fichier fonctionne sur n'importe quel "
+                              "ordinateur.\n"
+                              "Coché : le texte reste attaché à la face et suit la pièce tout de suite, "
                               "mais le fichier dépend de cette macro.",
         "parametric_warn_title": "Attention : texte attaché à la face",
         "parametric_warn_text":
@@ -354,10 +356,11 @@ TRANSLATIONS = {
         "cavity_label": "Pocket:",
         "live_preview": "Live preview",
         "parametric_checkbox": "Text attached to the face (follows changes to the part)",
-        "parametric_tooltip": "Unchecked: the text is frozen. It is computed once, then never moves. "
-                              "The file works on any computer.\n"
-                              "Checked: the text stays attached to the face and follows the part, "
-                              "but the file depends on this macro.",
+        "parametric_tooltip": "Unchecked: the text is frozen. It does not follow changes to the part, "
+                              "the text or the sketch by itself: just run the macro again to update "
+                              "it. The file works on any computer.\n"
+                              "Checked: the text stays attached to the face and follows the part at "
+                              "once, but the file depends on this macro.",
         "parametric_warn_title": "Warning: text attached to the face",
         "parametric_warn_text":
             "<b>Attached text (box checked)</b><br>"
