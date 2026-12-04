@@ -222,8 +222,9 @@ TRANSLATIONS = {
                     "changer un réglage ; le bouton Aperçu est alors caché.\n"
                     "Pour voir la pièce telle qu'elle sera : Voir le résultat.",
         "tip_help": "Ouvre l'aide de la macro sur GitHub, dans le navigateur.",
-        "tip_apply": "Met à jour l'aperçu avec les réglages actuels, sans rien changer "
-                     "dans la pièce : c'est Valider qui crée le texte.",
+        "tip_apply": "Met à jour l'aperçu (transparent) avec les réglages actuels, sans rien "
+                     "changer dans la pièce : c'est Valider qui crée le texte.\n"
+                     "Pour voir la pièce telle qu'elle sera : Voir le résultat.",
         "tip_result": "Montre la pièce telle qu'elle sera après Valider : texte soudé ou "
                       "gravé, opaque, de la couleur de la pièce. Rien n'est créé.\n"
                       "Plus lent que l'aperçu (quelques secondes sur une face courbe) ; "
@@ -465,8 +466,9 @@ TRANSLATIONS = {
                     "changing a setting; the Preview button is then hidden.\n"
                     "To see the part as it will be: Show result.",
         "tip_help": "Opens the macro help on GitHub, in the browser.",
-        "tip_apply": "Updates the preview with the current settings, without changing the "
-                     "part: OK creates the text.",
+        "tip_apply": "Updates the (transparent) preview with the current settings, without "
+                     "changing the part: OK creates the text.\n"
+                     "To see the part as it will be: Show result.",
         "tip_result": "Shows the part as it will be after OK: text fused or engraved, "
                       "opaque, in the colour of the part. Nothing is created.\n"
                       "Slower than the preview (a few seconds on a curved face); "
@@ -4251,30 +4253,39 @@ class TextAdjustDialog(QtGui.QDialog):
     # ------------------------------------------------
     # Toggle Pad
     # ------------------------------------------------
-    def onPadToggled(self, checked):
-        if checked:
-            self.cavityCheck.setChecked(False)
-            self.applyChanges()
-            if self.livePreviewCheck.isChecked():
-                self.app.showPadPreview()
-            else:
-                self.hidePreview()
-        else:
+    def volumePreviewShown(self):
+        """Un aperçu du volume (Pad, Cavité ou résultat) est-il affiché ?"""
+        pv = self.app.previewObj
+        try:
+            return pv is not None and pv.Name.startswith(
+                ("PreviewPad", "PreviewPocket", "PreviewResult"))
+        except Exception:
+            return False
+
+    def onOperationToggled(self, checked, other):
+        """Pad ou Cavité coché : l'autre se décoche. Un aperçu affiché (ou le
+        temps réel) est aussitôt recalculé pour la nouvelle opération, en un
+        seul calcul ; sinon rien n'est montré jusqu'à Aperçu."""
+        if not checked:
             self.hidePreview()
+            return
+        # Avant de décocher l'autre case, qui retire l'aperçu affiché
+        keep = self.livePreviewCheck.isChecked() or self.volumePreviewShown()
+        other.setChecked(False)
+        if keep:
+            self.applyChanges(forcePreview=True)
+        else:
+            self.applyChanges()
+            self.hidePreview()
+
+    def onPadToggled(self, checked):
+        self.onOperationToggled(checked, self.cavityCheck)
 
     # ------------------------------------------------
     # Toggle Cavité
     # ------------------------------------------------
     def onCavityToggled(self, checked):
-        if checked:
-            self.padCheck.setChecked(False)
-            self.applyChanges()
-            if self.livePreviewCheck.isChecked():
-                self.app.showPocketPreview()
-            else:
-                self.hidePreview()
-        else:
-            self.hidePreview()
+        self.onOperationToggled(checked, self.padCheck)
 
     # ------------------------------------------------
     # Preview profondeur
