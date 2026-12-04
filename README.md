@@ -49,7 +49,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
    - To put a **sketch** on the face instead of a text, choose it in the **Source** list of the window, or also select it (Ctrl+click): see [A sketch instead of a text](#a-sketch-instead-of-a-text).
 2. Run the macro. The text (or its preview on a curved face) appears, together with the settings window.
 3. Type the text (**Enter** starts a new line), choose the font, the size, Pad (raised) or Pocket (engraved)…
-4. **Preview** updates the preview, without changing the part. You can also tick **Live preview**.
+4. **Preview** updates the preview, without changing the part. You can also tick **Live preview**: the preview then follows on its own, and the Preview button is hidden. **Show result** shows the part as it will be after OK (text fused or engraved, opaque), still without creating anything: it is slower, so it is computed once, and the first change of a setting goes back to the preview.
 5. **OK** creates the text in the part. To edit it afterwards (rotation, offsets, size…), select it and run the macro again: see [section 8](#8-editing-moving-or-putting-back-a-text).
 
 ## 3. Settings
@@ -418,7 +418,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
    - Pour poser une **esquisse** sur la face à la place d'un texte, la choisir dans la liste **Source** de la fenêtre, ou la sélectionner aussi (Ctrl+clic) : voir [Une esquisse à la place du texte](#une-esquisse-à-la-place-du-texte).
 2. Lancer la macro. Le texte (ou son aperçu sur une face courbe) apparaît, avec la fenêtre de réglages.
 3. Saisir le texte (**Entrée** passe à la ligne), choisir la police, la taille, Pad (relief) ou Cavité (gravure)…
-4. **Aperçu** met l'aperçu à jour, sans rien changer dans la pièce. Vous pouvez aussi cocher **Voir en temps réel**.
+4. **Aperçu** met l'aperçu à jour, sans rien changer dans la pièce. Vous pouvez aussi cocher **Voir en temps réel** : l'aperçu suit alors tout seul, et le bouton Aperçu est caché. **Voir le résultat** montre la pièce telle qu'elle sera après Valider (texte soudé ou gravé, opaque), toujours sans rien créer : plus lent, il est calculé une seule fois, et le premier changement de réglage revient à l'aperçu.
 5. **Valider** crée le texte dans la pièce. Pour le modifier ensuite (rotation, décalages, taille…), le sélectionner et relancer la macro : voir la [section 8](#8-modifier-déplacer-ou-remettre-en-place-un-texte).
 
 ## 3. Les réglages
