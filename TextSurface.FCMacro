@@ -79,21 +79,23 @@ TRANSLATIONS = {
         "need_operation_sketch_msg": "Cochez Pad ou Cavité.",
         "wrap_error_msg": "Impossible d'enrouler le texte :",
 
-        # Esquisse posée sur une face plane
+        # Esquisse posée sur une face (plane : Pad / Cavité ; courbe : enroulée)
         "sketch_source": "Esquisse : {}",
         "label_source": "Source :",
         "source_text": "Texte",
         "tip_source": "Ce qui est posé sur la face : le texte ci-dessous, ou une esquisse du "
                       "document (logo, formes, texte du Sketcher…).\nSont proposées les esquisses "
                       "libres (pas déjà utilisées, pas dans un autre Body) et faites de contours "
-                      "fermés.\nL'esquisse est attachée à la face, puis un Pad ou une Cavité "
-                      "FreeCAD la prend comme profil : on la modifie ensuite dans le Sketcher.",
-        "tip_source_curved": "Esquisse : seulement pour un texte droit sur une face plane, "
-                             "pour l'instant.",
+                      "fermés.\nFace plane : l'esquisse est attachée à la face, puis un Pad ou "
+                      "une Cavité FreeCAD la prend comme profil.\nFace courbe : elle est "
+                      "enroulée comme un texte (figée ou attachée).\nOn la modifie ensuite "
+                      "dans le Sketcher.",
+        "tip_source_ring": "Esquisse : pas encore pour un texte en anneau.",
         "tip_source_edit": "La source d'un texte existant ne se change pas.",
-        "several_sketches_msg": "Sélectionnez une seule esquisse (et la face plane où la poser).",
-        "sketch_need_face_msg": "Sélectionnez aussi la face plane où poser l'esquisse.",
-        "sketch_face_msg": "Pour l'instant, une esquisse ne peut être posée que sur une face plane.",
+        "several_sketches_msg": "Sélectionnez une seule esquisse (et la face où la poser).",
+        "sketch_need_face_msg": "Sélectionnez aussi la face où poser l'esquisse.",
+        "sketch_ring_msg": "Une esquisse ne se pose pas encore en anneau : sélectionnez "
+                           "seulement la face.",
         "sketch_with_text_msg": "Sélectionnez soit un texte à modifier, soit une esquisse à poser, "
                                 "pas les deux.",
         "sketch_used_msg": "L'esquisse « {sketch} » est déjà utilisée par : {users}.\n"
@@ -314,14 +316,15 @@ TRANSLATIONS = {
         "source_text": "Text",
         "tip_source": "What is put on the face: the text below, or a sketch of the document "
                       "(logo, shapes, Sketcher text…).\nOffered sketches are free ones (not "
-                      "already used, not in another Body) made of closed outlines.\nThe sketch "
-                      "is attached to the face, then a FreeCAD Pad or Pocket uses it as its "
-                      "profile: edit it afterwards in the Sketcher.",
-        "tip_source_curved": "Sketch: only for straight text on a planar face, for now.",
+                      "already used, not in another Body) made of closed outlines.\nPlanar "
+                      "face: the sketch is attached to the face, then a FreeCAD Pad or Pocket "
+                      "uses it as its profile.\nCurved face: it is wrapped like a text (frozen "
+                      "or attached).\nEdit it afterwards in the Sketcher.",
+        "tip_source_ring": "Sketch: not yet for a text in a ring.",
         "tip_source_edit": "The source of an existing text cannot be changed.",
-        "several_sketches_msg": "Select a single sketch (and the planar face to put it on).",
-        "sketch_need_face_msg": "Also select the planar face to put the sketch on.",
-        "sketch_face_msg": "For now, a sketch can only be put on a planar face.",
+        "several_sketches_msg": "Select a single sketch (and the face to put it on).",
+        "sketch_need_face_msg": "Also select the face to put the sketch on.",
+        "sketch_ring_msg": "A sketch cannot be put in a ring yet: select only the face.",
         "sketch_with_text_msg": "Select either a text to edit or a sketch to place, not both.",
         "sketch_used_msg": "The sketch \"{sketch}\" is already used by: {users}.\n"
                            "Choose a free sketch, or duplicate it.",
@@ -1466,7 +1469,16 @@ def textSignature(ss):
 def flatTextShape(ss):
     """Lettres du ShapeString à plat, dans son propre repère : son accroche et
     son placement sont ignorés pour un texte enroulé (seuls comptent le texte,
-    la police, la taille…). Les réglages de la macro positionnent le texte."""
+    la police, la taille…). Les réglages de la macro positionnent le texte.
+    Une esquisse donne ses contours fermés, centrés comme un texte (centre de
+    son encombrement à l'origine)."""
+    if isSketch(ss):
+        sh, _ = sketchFaces(ss)
+        if sh is None:
+            return Part.Compound([])
+        c = sh.BoundBox.Center
+        sh.translate(FreeCAD.Vector(-c.x, -c.y, 0))
+        return sh
     sh = ss.Shape.copy()
     sh.Placement = FreeCAD.Placement()
     return sh
@@ -1481,7 +1493,10 @@ def frozenShapeString(boolean):
 
 
 def labelShapeString(feature, ss):
-    """Étiquette parlante : <texte>_ShapeString (ex. Pocket_Text_ShapeString)."""
+    """Étiquette parlante : <texte>_ShapeString (ex. Pocket_Text_ShapeString).
+    Une esquisse garde le nom que l'utilisateur lui a donné."""
+    if not isShapeString(ss):
+        return
     try:
         label = feature.Label + "_ShapeString"
         if ss is not None and ss.Label != label:
@@ -1500,11 +1515,12 @@ def migrateTexts(doc):
         if not rec or rec.get("feature") is not obj or rec["kind"] == "legacy":
             continue
         ss = rec["ss"]
-        relabel = ss is not None and ss.Label.startswith("ShapeString")
+        text = isShapeString(ss)  # pas une esquisse de l'utilisateur
+        relabel = text and ss.Label.startswith("ShapeString")
         relink = rec["kind"] == "frozen" and hasattr(obj, "TextObject")
         # Texte enroulé : l'accroche du ShapeString ne sert pas, et une face
         # perdue y provoquerait une erreur. On la retire.
-        detach = rec["kind"] != "flat" and ss is not None and hasattr(ss, "MapMode") and (
+        detach = rec["kind"] != "flat" and text and hasattr(ss, "MapMode") and (
             ss.MapMode != "Deactivated" or bool(ss.AttachmentSupport))
         if relabel or relink or detach:
             todo.append((obj, ss, relabel, relink, detach))
@@ -2597,13 +2613,17 @@ class TextSurfaceApp:
             Depth=d.padSpin.value() if additive else d.cavitySpin.value(),
         ), additive
 
+    def wrapSource(self):
+        """Ce qui est enroulé : l'esquisse choisie, sinon le texte de travail."""
+        return self.sketch if self.sketch is not None else self.nouvelleShapeString
+
     def showWrapPreview(self, color, name):
         self.clearPreview()
         p, additive = self.wrapParams()
         face = self.selObj.Shape.getElement(self.nomFace)
         try:
             tool = wrappedTextSolid(
-                face, flatTextShape(self.nouvelleShapeString), p["AnchorU"], p["AnchorV"],
+                face, flatTextShape(self.wrapSource()), p["AnchorU"], p["AnchorV"],
                 p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
                 p["Mirror"], p["Depth"], additive, self.ringEdgeShape())
         except Exception as e:
@@ -2702,7 +2722,10 @@ class TextSurfaceApp:
             self.applyEditResult()
             return
         if self.sketch is not None:
-            self.applySketchResult()
+            if self.curved:
+                self.applySketchWrapResult()
+            else:
+                self.applySketchResult()
             return
         self.rebuildShapeStringInTransaction()
         ss = self.nouvelleShapeString
@@ -2739,6 +2762,50 @@ class TextSurfaceApp:
 
         self.doc.recompute()
 
+    def startSketchTransaction(self):
+        """Aperçu et texte de travail (non enregistrés pour Annuler) retirés,
+        puis ouverture de la transaction de validation."""
+        self.clearPreview()
+        if self.nouvelleShapeString is not None:
+            self.doc.removeObject(self.nouvelleShapeString.Name)
+            self.nouvelleShapeString = None
+        self.doc.openTransaction(tr("transaction_name"))
+
+    def sketchIntoBody(self):
+        """L'esquisse va dans le Body de la face, s'il le faut. Retourne True si
+        elle a été déplacée."""
+        sk, body = self.sketch, self.bodyOfFace
+        if self.findBodyOf(sk) is body:
+            return False
+        # Sortie de son groupe éventuel (un objet n'a qu'un conteneur)
+        for parent in list(sk.InList):
+            if parent.TypeId in CONTAINER_TYPES and sk in getattr(parent, "Group", []):
+                parent.removeObject(sk)
+        body.addObject(sk)
+        return True
+
+    def applySketchWrapResult(self):
+        """Esquisse enroulée sur une face courbe, en une seule transaction :
+        l'esquisse va dans le Body (cachée), puis le texte enroulé, figé ou
+        attaché, la prend comme source à la place d'un ShapeString."""
+        sk = self.sketch
+        p, additive = self.wrapParams()
+        name = tr("pad_object_name") if additive else tr("cavity_object_name")
+        module = loadWrapModule() if self.dlg.parametricCheck.isChecked() else None
+        self.startSketchTransaction()
+        if self.sketchIntoBody() and sk.MapMode != "Deactivated":
+            # Son ancienne attache visait un objet hors du Body (refusé par
+            # FreeCAD) ; son placement ne compte pas pour un dessin enroulé.
+            sk.MapMode = "Deactivated"
+            sk.AttachmentSupport = None
+        if module is not None:
+            module.makeWrappedText(self.bodyOfFace, name, additive, self.selObj,
+                                   self.nomFace, sk, **p)
+        else:
+            self.makeFrozenText(name, additive, p, src=sk)
+        sk.Visibility = False
+        self.doc.recompute()
+
     def applySketchResult(self):
         """Ce qu'on ferait à la main, en une seule transaction : l'esquisse va
         dans le Body de la face, s'attache à la face (FlatFace) avec le décalage
@@ -2746,18 +2813,8 @@ class TextSurfaceApp:
         sk, body = self.sketch, self.bodyOfFace
         d = self.dlg
         mirror = d.mirrorCheck.isChecked()
-        self.clearPreview()
-        # Le texte de travail (non enregistré pour Annuler) ne sert plus
-        if self.nouvelleShapeString is not None:
-            self.doc.removeObject(self.nouvelleShapeString.Name)
-            self.nouvelleShapeString = None
-        self.doc.openTransaction(tr("transaction_name"))
-        if self.findBodyOf(sk) is not body:
-            # Sortie de son groupe éventuel (un objet n'a qu'un conteneur)
-            for parent in list(sk.InList):
-                if parent.TypeId in CONTAINER_TYPES and sk in getattr(parent, "Group", []):
-                    parent.removeObject(sk)
-            body.addObject(sk)
+        self.startSketchTransaction()
+        self.sketchIntoBody()
         # Attache coupée le temps de changer de support : sinon FreeCAD calcule
         # un instant l'ancien mode (ObjectXY…) sur la face, et le signale
         sk.MapMode = "Deactivated"
@@ -2785,7 +2842,7 @@ class TextSurfaceApp:
         storeProps(feat, SKETCH_PROPS, values)
         self.doc.recompute()
 
-    def makeFrozenText(self, name, additive, p):
+    def makeFrozenText(self, name, additive, p, src=None):
         """Texte figé : volume calculé une fois, ajouté par un Booléen PartDesign.
         Uniquement des objets FreeCAD standard : le fichier fonctionne partout,
         mais le texte ne suit pas une modification de la pièce. Le ShapeString
@@ -2796,7 +2853,7 @@ class TextSurfaceApp:
         boolean = self.bodyOfFace.newObject("PartDesign::Boolean", name)
         boolean.Type = "Fuse" if additive else "Cut"
         boolean.addObjects([shape_obj])
-        ss = self.nouvelleShapeString
+        ss = src if src is not None else self.nouvelleShapeString
         ss.recompute()
         buildFrozen(boolean, self.selObj, self.nomFace, face, ss, p, additive,
                     self.ringEdgeShape(), self.ringEdge or "")
@@ -3078,14 +3135,18 @@ class TextSurfaceApp:
 
         # Réglages actuels du texte
         values = self.readSettings(rec)
-        self.FichierPoliceDeCaracteres = ss.FontFile
-
-        # ShapeString de travail (non enregistré pour Annuler), copie de l'original
-        self.nouvelleShapeString = Draft.makeShapeString(
-            String=ss.String, FontFile=ss.FontFile, Size=ss.Size,
-            Tracking=getattr(ss, "Tracking", 0.0))
-        copyTextStyle(ss, self.nouvelleShapeString)
-        self.bodyOfFace.addObject(self.nouvelleShapeString)
+        if isSketch(ss):
+            # Esquisse enroulée : elle reste la source, rien à copier
+            self.sketch = ss
+            self.sketchShape, _ = sketchFaces(ss)
+        else:
+            self.FichierPoliceDeCaracteres = ss.FontFile
+            # ShapeString de travail (non enregistré pour Annuler), copie de l'original
+            self.nouvelleShapeString = Draft.makeShapeString(
+                String=ss.String, FontFile=ss.FontFile, Size=ss.Size,
+                Tracking=getattr(ss, "Tracking", 0.0))
+            copyTextStyle(ss, self.nouvelleShapeString)
+            self.bodyOfFace.addObject(self.nouvelleShapeString)
 
         if self.curved:
             if same_face:
@@ -3099,7 +3160,8 @@ class TextSurfaceApp:
                 self.anchorU, self.anchorV = defaultAnchor(face, picked_local)
                 self.upAxis = chooseUpAxis(
                     face, self.anchorU, self.anchorV, getViewUp(self.bodyOfFace))
-            self.nouvelleShapeString.Visibility = False
+            if self.nouvelleShapeString is not None:
+                self.nouvelleShapeString.Visibility = False
         else:
             self.setupAttachment(values["BaseOffset"] if same_face else None)
             if not same_face:
@@ -3107,7 +3169,8 @@ class TextSurfaceApp:
                 values.update(OffsetX=0.0, OffsetY=0.0)
             self.setUserOffset(values["OffsetX"], values["OffsetY"], values["Lift"],
                                values["TextAngle"], values["Mirror"], lift=EDIT_LIFT)
-        self.nouvelleShapeString.recompute()
+        if self.nouvelleShapeString is not None:
+            self.nouvelleShapeString.recompute()
 
         global textsurfdialog
         textsurfdialog = TextAdjustDialog(self, FreeCADGui.getMainWindow())
@@ -3158,25 +3221,29 @@ class TextSurfaceApp:
         feat, ss = rec["feature"], rec["ss"]
         tmp = self.nouvelleShapeString
         d = self.dlg
-        text_values = dict(String=tmp.String, FontFile=tmp.FontFile, Size=tmp.Size)
-        layout = lineLayout(tmp) if hasMultiLineProxy(tmp) else None
         self.clearPreview()
-        self.doc.removeObject(tmp.Name)
-        self.nouvelleShapeString = None
+        if tmp is None:
+            # Esquisse enroulée : son dessin se modifie dans le Sketcher
+            self.doc.openTransaction(tr("edit_transaction_name"))
+        else:
+            text_values = dict(String=tmp.String, FontFile=tmp.FontFile, Size=tmp.Size)
+            layout = lineLayout(tmp) if hasMultiLineProxy(tmp) else None
+            self.doc.removeObject(tmp.Name)
+            self.nouvelleShapeString = None
 
-        self.doc.openTransaction(tr("edit_transaction_name"))
-        for prop, value in text_values.items():
-            if isBound(ss, prop):
-                continue
-            current = getattr(ss, prop)
-            current = current.Value if hasattr(current, "Value") else current
-            if current != value:
-                setattr(ss, prop, value)
-        # Une ou plusieurs lignes : le calcul du ShapeString suit
-        syncTextProxy(ss)
-        if layout:
-            setLineLayout(ss, *layout, skip_bound=True)
-        ss.recompute()
+            self.doc.openTransaction(tr("edit_transaction_name"))
+            for prop, value in text_values.items():
+                if isBound(ss, prop):
+                    continue
+                current = getattr(ss, prop)
+                current = current.Value if hasattr(current, "Value") else current
+                if current != value:
+                    setattr(ss, prop, value)
+            # Une ou plusieurs lignes : le calcul du ShapeString suit
+            syncTextProxy(ss)
+            if layout:
+                setLineLayout(ss, *layout, skip_bound=True)
+            ss.recompute()
 
         depth = d.padSpin.value() if rec["additive"] else d.cavitySpin.value()
         if rec["kind"] == "flat":
@@ -3235,6 +3302,8 @@ class TextSurfaceApp:
                 self.warn(tr("several_sketches_msg"))
             elif not faces:
                 self.warn(tr("sketch_need_face_msg"))
+            elif edges:
+                self.warn(tr("sketch_ring_msg"))
             else:
                 self.startWithSketch(faces[0], sketches[0])
             return
@@ -3381,9 +3450,7 @@ class TextSurfaceApp:
             QtGui.QMessageBox.warning(None, tr("invalid_selection_title"),
                                       tr("invalid_selection_msg"))
             return
-        if not isPlanarFace(obj.Shape.getElement(face_sel[1])):
-            self.warn(tr("sketch_face_msg"))
-            return
+        # Une face non prise en charge est signalée par start(), comme pour un texte
         problem = sketchProblem(sketch, body)
         if problem:
             self.warn(problem)
@@ -3393,8 +3460,8 @@ class TextSurfaceApp:
             self.dlg.selectSource(sketch)
 
     def useSketch(self, sketch):
-        """Prend l'esquisse comme source (face plane). Retourne un message si
-        elle ne convient pas. L'esquisse n'est modifiée qu'à la validation."""
+        """Prend l'esquisse comme source. Retourne un message si elle ne
+        convient pas. L'esquisse n'est modifiée qu'à la validation."""
         problem = sketchProblem(sketch, self.bodyOfFace)
         if problem:
             return problem
@@ -3402,6 +3469,9 @@ class TextSurfaceApp:
         shape, _ = sketchFaces(sketch)
         self.sketch = sketch
         self.sketchShape = shape
+        if self.curved:
+            # Enroulée : les réglages de la face courbe servent tels quels
+            return None
         self.sketchCenter = shape.BoundBox.Center
         self.sketchCenter.z = 0.0
         # Repère du texte sur la face (centre de la face, haut selon la vue),
@@ -3446,19 +3516,27 @@ class TextAdjustDialog(QtGui.QDialog):
         self.sourceTip = "tip_source"
         if app.edit is not None:
             self.sourceTip = "tip_source_edit"
-        elif app.curved:
-            self.sourceTip = "tip_source_curved"
+            if app.sketch is not None:
+                # Modification d'une esquisse posée : elle reste la source
+                self.sourceCombo.addItem(tr("sketch_source").format(app.sketch.Label),
+                                         app.sketch.Name)
+                self.sourceCombo.setCurrentIndex(1)
+        elif app.ringEdge:
+            self.sourceTip = "tip_source_ring"
         else:
             for sk in freeSketches(app.doc, app.bodyOfFace):
                 self.sourceCombo.addItem(tr("sketch_source").format(sk.Label), sk.Name)
-        self.sourceCombo.setEnabled(self.sourceCombo.count() > 1)
-        self.sourceIndex = 0
+        self.sourceCombo.setEnabled(app.edit is None and self.sourceCombo.count() > 1)
+        self.sourceIndex = self.sourceCombo.currentIndex()
         self.sourceCombo.currentIndexChanged.connect(self.onSourceChanged)
         layout.addRow(tr("label_source"), self.sourceCombo)
 
         # --- Texte ---
         # Plusieurs lignes possibles : Entrée passe à la ligne
-        self.textEdit = QtGui.QPlainTextEdit(self.shape.String)
+        # (Pas de texte de travail : modification d'une esquisse enroulée)
+        self.textEdit = QtGui.QPlainTextEdit(
+            self.shape.String if self.shape is not None
+            else tr("sketch_source").format(app.sketch.Label))
         self.textEdit.setMinimumWidth(300)
         self.textEdit.setTabChangesFocus(True)
         rows = self.textEdit.fontMetrics().lineSpacing()
@@ -3504,7 +3582,8 @@ class TextAdjustDialog(QtGui.QDialog):
         self.sizeSpin.setRange(0.1, 500)
         self.sizeSpin.setDecimals(3)
         self.sizeSpin.setSingleStep(0.5)
-        self.sizeSpin.setValue(self.shape.Size)
+        if self.shape is not None:
+            self.sizeSpin.setValue(self.shape.Size)
         layout.addRow(tr("label_text_size"), self.sizeSpin)
         self.sizeSpin.valueChanged.connect(self.onUserChangedSomething)
 
@@ -3615,6 +3694,10 @@ class TextAdjustDialog(QtGui.QDialog):
 
         self.setLayout(layout)
         self.setToolTips()
+        if self.shape is None:
+            # Le dessin d'une esquisse se modifie dans le Sketcher
+            for w in (self.textEdit, self.fontEdit, self.fontBtn, self.sizeSpin):
+                w.setEnabled(False)
 
         # Temps réel : recalcul après une pause dans la saisie
         self.liveTimer = QtCore.QTimer(self)
@@ -3875,7 +3958,17 @@ class TextAdjustDialog(QtGui.QDialog):
     def applySketchChanges(self, forcePreview=False):
         """Esquisse : réglages gardés en mémoire, puis aperçu. Sans aperçu du
         volume, le dessin seul est montré à sa place (comme le texte qui suit
-        les réglages)."""
+        les réglages). Face courbe : comme un texte, seul l'aperçu montre le
+        dessin enroulé."""
+        if self.app.curved:
+            if self.livePreviewCheck.isChecked() or forcePreview:
+                if self.padCheck.isChecked():
+                    self.app.showPadPreview()
+                elif self.cavityCheck.isChecked():
+                    self.app.showPocketPreview()
+                else:
+                    self.app.clearPreview()
+            return
         self.app.setUserOffset(self.xSpin.value(), self.ySpin.value(), self.zSpin.value(),
                                self.rotSpin.value(), self.mirrorCheck.isChecked())
         if (self.livePreviewCheck.isChecked() or forcePreview) and self.padCheck.isChecked():
@@ -3922,7 +4015,7 @@ class TextAdjustDialog(QtGui.QDialog):
     def hidePreview(self):
         """Plus d'aperçu du volume : rien (texte, déjà visible) ou le dessin
         seul (esquisse, pas encore posée)."""
-        if self.app.sketch is not None:
+        if self.app.sketch is not None and not self.app.curved:
             self.app.showSketchPreview()
         else:
             self.app.clearPreview()
