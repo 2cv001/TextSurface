@@ -38,7 +38,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 - Copy `TextSurface.FCMacro` into the FreeCAD macro folder (to find this folder: menu *Macro → Macros…*).
 - Optional: download [`TextSurface.svg`](https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg) (the icon above) into the same folder, to give the macro this icon on a toolbar button (*Macro → Macros…*, select the macro, then **Toolbar**; or *Tools → Customize → Macros*, *Pixmap* field).
 - The macro's **Help** button opens this document on GitHub, in the browser.
-- FreeCAD 1.0 or later. Tested with FreeCAD 1.1 and 1.2 (development).
+- FreeCAD 1.0 or later. Tested with FreeCAD 1.1, 1.2 (development) and 26.3.
 
 ## 2. Usage
 
@@ -49,8 +49,8 @@ Select a face, run the macro, adjust the text in the window (live preview availa
    - To put a **sketch** on the face instead of a text, choose it in the **Source** list of the window, or also select it (Ctrl+click): see [A sketch instead of a text](#a-sketch-instead-of-a-text).
 2. Run the macro. The text (or its preview on a curved face) appears, together with the settings window.
 3. Type the text (**Enter** starts a new line), choose the font, the size, Pad (raised) or Pocket (engraved)…
-4. **Apply** updates the preview. You can also tick **Live preview**.
-5. **OK** creates the text in the part.
+4. **Preview** updates the preview, without changing the part. You can also tick **Live preview**: the preview then follows on its own, and the Preview button is hidden. **Show result** shows the part as it will be after OK (text fused or engraved, opaque), still without creating anything: it is slower, so it is computed once, and the first change of a setting goes back to the preview.
+5. **OK** creates the text in the part. To edit it afterwards (rotation, offsets, size…), select it and run the macro again: see [section 8](#8-editing-moving-or-putting-back-a-text).
 
 ## 3. Settings
 
@@ -60,7 +60,7 @@ Every box and button of the window has a tooltip (hover the mouse over it).
 
 | Setting | Purpose |
 |---|---|
-| Source | **Text** (default), or a sketch of the document (not for a text in a ring): see [A sketch instead of a text](#a-sketch-instead-of-a-text). |
+| Source | **Text** (default), or a sketch of the document: see [A sketch instead of a text](#a-sketch-instead-of-a-text). |
 | Text | The text to write. **Enter** starts a new line: see [Text on several lines](#text-on-several-lines). |
 | Font | `.ttf` or `.otf` file. The last choice is remembered. See [Fonts](#fonts). |
 | Text size | Height of capital letters, in mm. |
@@ -159,7 +159,7 @@ The text is a ShapeString attached to the face; the macro then creates a perfect
 
 <img src="images/sketch.png" width="400" alt="A sketch (geometric logo) put on a planar face, with a Pad">
 
-The macro can put a **sketch** in place of the text: a logo, shapes, or a text written with the Sketcher's text tool (FreeCAD 1.2). On a planar face, it does automatically what you would do by hand: attach the sketch to the face, then create a Pad or a Pocket whose profile is the sketch. On a curved face, it wraps the sketch like a text: see [On a curved face](#on-a-curved-face) below.
+The macro can put a **sketch** in place of the text: a logo, shapes, or a text written with the Sketcher's text tool (FreeCAD 1.2). On a planar face, it does automatically what you would do by hand: attach the sketch to the face, then create a Pad or a Pocket whose profile is the sketch. On a curved face, or in a ring, it wraps the sketch like a text: see [On a curved face or in a ring](#on-a-curved-face-or-in-a-ring) below.
 
 Three ways to choose the sketch:
 
@@ -167,7 +167,7 @@ Three ways to choose the sketch:
 - select the face **and** the sketch in the tree (Ctrl+click), then run the macro;
 - select the face **and** click a line of the sketch in the 3D view (the sketch must be visible).
 
-The **Source** list only offers the sketches that can be used: not already used (profile of a Pad, for example), not in another Body, and made only of closed outlines. A sketch that is merely attached to another one (created on it) does not count as a use. The list is greyed out for a text in a ring, and when editing a text.
+The **Source** list only offers the sketches that can be used: not already used (profile of a Pad, for example), not in another Body, and made only of closed outlines. A sketch that is merely attached to another one (created on it) does not count as a use. The list is greyed out when editing a text.
 
 Once the sketch is chosen:
 
@@ -180,9 +180,9 @@ Nothing is changed in the sketch until **OK**. A single Undo (Ctrl+Z) then rever
 
 **On a planar face**, the macro moves the sketch into the Body if needed, attaches it to the face (`FlatFace` mode, position in `AttachmentOffset`), creates the Pad or Pocket, and hides the sketch. The result is a perfectly ordinary PartDesign feature: the file works without the macro. Change the drawing in the Sketcher and the Pad follows it, the Sketcher text included. To move it, edit the attachment of the sketch (*Attachment editor*, or `AttachmentOffset`); the macro does not edit it yet.
 
-#### On a curved face
+#### On a curved face or in a ring
 
-On a cylinder, a cone, a torus, a sphere or a surface of revolution, the sketch is **wrapped** on the face, exactly like a text, with the same settings and the same choice between **frozen** (default) and **attached** text (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). The macro moves the sketch into the Body if needed and hides it; its position does not matter (if it was attached to an object outside the Body, this attachment is removed, as FreeCAD would refuse it).
+On a cylinder, a cone, a torus, a sphere or a surface of revolution, or [in a ring](#text-in-a-ring-along-a-circular-edge) along a circular edge of a planar face, the sketch is **wrapped** on the face, exactly like a text, with the same settings and the same choice between **frozen** (default) and **attached** text (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). The macro moves the sketch into the Body if needed and hides it; its position does not matter (if it was attached to an object outside the Body, this attachment is removed, as FreeCAD would refuse it).
 
 - **Frozen**: change the drawing in the Sketcher, then run the macro again: the text is put back with the new drawing (see [Putting back a frozen text](#putting-back-a-frozen-text)).
 - **Attached**: the wrapped drawing follows the sketch at once.
@@ -363,7 +363,7 @@ Frozen texts created with a version of the macro older than this feature did not
 - Only planar faces, cylinders, cones, tori, spheres and surfaces of revolution are accepted. Free-form surfaces (lofts, fillets, imported B-spline surfaces) are not.
 - A text longer than the circumference of a cylinder, or than the circle of a text in a ring, overlaps itself.
 - The direction of the text is chosen from the view when the macro is run: rotate the view before running it, or use the Rotation setting.
-- A sketch cannot be put in a ring yet. On a planar face, once put, it is not edited by the macro: use the Sketcher and the attachment of the sketch.
+- A sketch put on a planar face (Pad or Pocket) is not edited by the macro: use the Sketcher and the attachment of the sketch.
 
 ---
 
@@ -407,7 +407,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 - Copier `TextSurface.FCMacro` dans le dossier des macros de FreeCAD (pour connaître ce dossier : menu *Macro → Macros…* ).
 - Facultatif : télécharger aussi [`TextSurface.svg`](https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg) (l'icône ci-dessus) dans ce dossier, pour donner cette icône au bouton de la macro dans une barre d'outils (*Macro → Macros…*, choisir la macro, puis **Barre d'outils** ; ou *Outils → Personnaliser → Macros*, champ *Icône*).
 - Le bouton **Aide** de la macro ouvre ce document sur GitHub, dans le navigateur.
-- FreeCAD 1.0 ou plus récent. Testé avec FreeCAD 1.1 et 1.2 (développement).
+- FreeCAD 1.0 ou plus récent. Testé avec FreeCAD 1.1, 1.2 (développement) et 26.3.
 
 ## 2. Utilisation
 
@@ -418,8 +418,8 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
    - Pour poser une **esquisse** sur la face à la place d'un texte, la choisir dans la liste **Source** de la fenêtre, ou la sélectionner aussi (Ctrl+clic) : voir [Une esquisse à la place du texte](#une-esquisse-à-la-place-du-texte).
 2. Lancer la macro. Le texte (ou son aperçu sur une face courbe) apparaît, avec la fenêtre de réglages.
 3. Saisir le texte (**Entrée** passe à la ligne), choisir la police, la taille, Pad (relief) ou Cavité (gravure)…
-4. **Appliquer** met l'aperçu à jour. Vous pouvez aussi cocher **Voir en temps réel**.
-5. **Valider** crée le texte dans la pièce.
+4. **Aperçu** met l'aperçu à jour, sans rien changer dans la pièce. Vous pouvez aussi cocher **Voir en temps réel** : l'aperçu suit alors tout seul, et le bouton Aperçu est caché. **Voir le résultat** montre la pièce telle qu'elle sera après Valider (texte soudé ou gravé, opaque), toujours sans rien créer : plus lent, il est calculé une seule fois, et le premier changement de réglage revient à l'aperçu.
+5. **Valider** crée le texte dans la pièce. Pour le modifier ensuite (rotation, décalages, taille…), le sélectionner et relancer la macro : voir la [section 8](#8-modifier-déplacer-ou-remettre-en-place-un-texte).
 
 ## 3. Les réglages
 
@@ -429,7 +429,7 @@ Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souri
 
 | Réglage | Rôle |
 |---|---|
-| Source | **Texte** (par défaut), ou une esquisse du document (pas pour un texte en anneau) : voir [Une esquisse à la place du texte](#une-esquisse-à-la-place-du-texte). |
+| Source | **Texte** (par défaut), ou une esquisse du document : voir [Une esquisse à la place du texte](#une-esquisse-à-la-place-du-texte). |
 | Texte | Le texte à écrire. **Entrée** passe à la ligne : voir [Texte sur plusieurs lignes](#texte-sur-plusieurs-lignes). |
 | Police | Fichier `.ttf` ou `.otf`. Le dernier choix est mémorisé. Voir [Polices](#polices). |
 | Taille du texte | Hauteur des majuscules, en mm. |
@@ -528,7 +528,7 @@ Le texte est un ShapeString attaché à la face, puis la macro crée un **Pad** 
 
 <img src="images/sketch.png" width="400" alt="Une esquisse (logo géométrique) posée sur une face plane, avec un Pad">
 
-La macro peut poser une **esquisse** à la place du texte : un logo, des formes, ou un texte écrit avec l'outil texte du Sketcher (FreeCAD 1.2). Sur une face plane, elle fait automatiquement ce qu'on ferait à la main : attacher l'esquisse à la face, puis créer un Pad ou une Cavité dont le profil est l'esquisse. Sur une face courbe, elle enroule l'esquisse comme un texte : voir [Sur une face courbe](#sur-une-face-courbe) plus bas.
+La macro peut poser une **esquisse** à la place du texte : un logo, des formes, ou un texte écrit avec l'outil texte du Sketcher (FreeCAD 1.2). Sur une face plane, elle fait automatiquement ce qu'on ferait à la main : attacher l'esquisse à la face, puis créer un Pad ou une Cavité dont le profil est l'esquisse. Sur une face courbe, ou en anneau, elle enroule l'esquisse comme un texte : voir [Sur une face courbe ou en anneau](#sur-une-face-courbe-ou-en-anneau) plus bas.
 
 Trois façons de choisir l'esquisse :
 
@@ -536,7 +536,7 @@ Trois façons de choisir l'esquisse :
 - sélectionner la face **et** l'esquisse dans l'arborescence (Ctrl+clic), puis lancer la macro ;
 - sélectionner la face **et** cliquer sur un trait de l'esquisse dans la vue 3D (l'esquisse doit être visible).
 
-La liste **Source** ne propose que les esquisses utilisables : pas déjà utilisées (profil d'un Pad, par exemple), pas dans un autre Body, et faites uniquement de contours fermés. Une esquisse seulement attachée à une autre (créée dessus) ne compte pas comme une utilisation. La liste est grisée pour un texte en anneau et quand on modifie un texte.
+La liste **Source** ne propose que les esquisses utilisables : pas déjà utilisées (profil d'un Pad, par exemple), pas dans un autre Body, et faites uniquement de contours fermés. Une esquisse seulement attachée à une autre (créée dessus) ne compte pas comme une utilisation. La liste est grisée quand on modifie un texte.
 
 Une fois l'esquisse choisie :
 
@@ -549,9 +549,9 @@ Rien n'est modifié dans l'esquisse avant **Valider**. Un seul Annuler (Ctrl+Z) 
 
 **Sur une face plane**, la macro range l'esquisse dans le Body si besoin, l'attache à la face (mode `FlatFace`, position dans `AttachmentOffset`), crée le Pad ou la Cavité et cache l'esquisse. Le résultat est une fonction PartDesign tout à fait ordinaire : le fichier fonctionne sans la macro. On modifie le dessin dans le Sketcher et le Pad suit, texte du Sketcher compris. Pour le déplacer, modifier l'attache de l'esquisse (*Éditeur d'attachement*, ou `AttachmentOffset`) : la macro ne le modifie pas encore.
 
-#### Sur une face courbe
+#### Sur une face courbe ou en anneau
 
-Sur un cylindre, un cône, un tore, une sphère ou une surface de révolution, l'esquisse est **enroulée** sur la face, exactement comme un texte, avec les mêmes réglages et le même choix entre texte **figé** (par défaut) et texte **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). La macro range l'esquisse dans le Body si besoin et la cache ; sa position ne compte pas (si elle était attachée à un objet hors du Body, cette attache est retirée, car FreeCAD la refuserait).
+Sur un cylindre, un cône, un tore, une sphère ou une surface de révolution, ou [en anneau](#texte-en-anneau-le-long-dune-arête-circulaire) le long d'une arête circulaire d'une face plane, l'esquisse est **enroulée** sur la face, exactement comme un texte, avec les mêmes réglages et le même choix entre texte **figé** (par défaut) et texte **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). La macro range l'esquisse dans le Body si besoin et la cache ; sa position ne compte pas (si elle était attachée à un objet hors du Body, cette attache est retirée, car FreeCAD la refuserait).
 
 - **Figé** : on modifie le dessin dans le Sketcher, puis on relance la macro : le texte est remis en place avec le nouveau dessin (voir [Remettre en place un texte figé](#remettre-en-place-un-texte-figé)).
 - **Attaché** : le dessin enroulé suit tout de suite l'esquisse.
@@ -732,4 +732,4 @@ Les textes figés créés avec une version de la macro antérieure à cette fonc
 - Seules les faces planes, les cylindres, cônes, tores, sphères et surfaces de révolution sont acceptés. Les surfaces libres (lissages, congés, surfaces B-spline importées) ne le sont pas.
 - Un texte plus long que le tour d'un cylindre, ou que le cercle d'un texte en anneau, se chevauche lui-même.
 - Le sens du texte est choisi d'après la vue au lancement de la macro : tourner la vue avant de lancer, ou utiliser le réglage Rotation.
-- Une esquisse ne se pose pas encore en anneau. Sur une face plane, une fois posée, la macro ne la modifie pas : passer par le Sketcher et l'attache de l'esquisse.
+- Une esquisse posée sur une face plane (Pad ou Cavité) n'est pas modifiée par la macro : passer par le Sketcher et l'attache de l'esquisse.
