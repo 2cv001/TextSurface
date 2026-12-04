@@ -78,6 +78,10 @@ TRANSLATIONS = {
         "need_operation_msg": "Sur une face courbe, cochez Pad ou Cavité.",
         "need_operation_sketch_msg": "Cochez Pad ou Cavité.",
         "wrap_error_msg": "Impossible d'enrouler le texte :",
+        "fix_settings_msg": "Rien n'a été créé. Corrigez les réglages, puis validez de nouveau.",
+        "result_error_msg": "Impossible de calculer le résultat :",
+        "need_operation_result_msg": "Cochez Pad ou Cavité pour voir le résultat.",
+        "final_error_msg": "Le texte n'a pas pu être créé ; la pièce n'a pas été modifiée.",
 
         # Esquisse posée sur une face (plane : Pad / Cavité ; courbe : enroulée)
         "sketch_source": "Esquisse : {}",
@@ -87,15 +91,12 @@ TRANSLATIONS = {
                       "document (logo, formes, texte du Sketcher…).\nSont proposées les esquisses "
                       "libres (pas déjà utilisées, pas dans un autre Body) et faites de contours "
                       "fermés.\nFace plane : l'esquisse est attachée à la face, puis un Pad ou "
-                      "une Cavité FreeCAD la prend comme profil.\nFace courbe : elle est "
-                      "enroulée comme un texte (figée ou attachée).\nOn la modifie ensuite "
-                      "dans le Sketcher.",
-        "tip_source_ring": "Esquisse : pas encore pour un texte en anneau.",
+                      "une Cavité FreeCAD la prend comme profil.\nFace courbe, ou anneau : "
+                      "elle est enroulée comme un texte (figée ou attachée).\nOn la modifie "
+                      "ensuite dans le Sketcher.",
         "tip_source_edit": "La source d'un texte existant ne se change pas.",
         "several_sketches_msg": "Sélectionnez une seule esquisse (et la face où la poser).",
         "sketch_need_face_msg": "Sélectionnez aussi la face où poser l'esquisse.",
-        "sketch_ring_msg": "Une esquisse ne se pose pas encore en anneau : sélectionnez "
-                           "seulement la face.",
         "sketch_with_text_msg": "Sélectionnez soit un texte à modifier, soit une esquisse à poser, "
                                 "pas les deux.",
         "sketch_used_msg": "L'esquisse « {sketch} » est déjà utilisée par : {users}.\n"
@@ -168,7 +169,8 @@ TRANSLATIONS = {
                         "de nouveau recalculés, sur cet ordinateur et aux prochaines ouvertures.",
 
         # Boutons
-        "btn_apply": "Appliquer",
+        "btn_apply": "Aperçu",
+        "btn_result": "Voir le résultat",
         "btn_validate": "Valider",
         "btn_cancel": "Abandon",
         "btn_browse": "Choisir…",
@@ -216,11 +218,25 @@ TRANSLATIONS = {
         "tip_pad": "Texte en relief : ajoute de la matière.",
         "tip_cavity_depth": "Profondeur de la gravure, en mm.",
         "tip_cavity": "Texte gravé : retire de la matière.",
-        "tip_live": "Met l'aperçu à jour dès qu'on s'arrête de taper ou de changer un réglage.",
+        "tip_live": "Met l'aperçu (transparent) à jour dès qu'on s'arrête de taper ou de "
+                    "changer un réglage ; le bouton Aperçu est alors caché.\n"
+                    "Pour voir la pièce telle qu'elle sera : Voir le résultat.",
         "tip_help": "Ouvre l'aide de la macro sur GitHub, dans le navigateur.",
-        "tip_apply": "Met à jour l'aperçu avec les réglages actuels.",
+        "tip_apply": "Met à jour l'aperçu (transparent) avec les réglages actuels, sans rien "
+                     "changer dans la pièce : c'est Valider qui crée le texte.\n"
+                     "Pour voir la pièce telle qu'elle sera : Voir le résultat.",
+        "tip_result": "Montre la pièce telle qu'elle sera après Valider : texte soudé ou "
+                      "gravé, opaque, de la couleur de la pièce. Rien n'est créé.\n"
+                      "Plus lent que l'aperçu (quelques secondes sur une face courbe) ; "
+                      "le premier changement de réglage revient à l'aperçu.",
         "tip_validate": "Crée le texte dans la pièce et ferme la fenêtre.\n"
-                        "Un seul Annuler (Ctrl+Z) défait toute l'opération.",
+                        "Un seul Annuler (Ctrl+Z) défait toute l'opération.\n"
+                        "Pour le modifier ensuite (rotation, décalages, taille…) : "
+                        "sélectionnez-le, puis relancez la macro.",
+        "tip_validate_sketch": "Crée le Pad ou la Cavité et ferme la fenêtre.\n"
+                               "Un seul Annuler (Ctrl+Z) défait toute l'opération.\n"
+                               "Pour le modifier ensuite : le dessin dans le Sketcher, la "
+                               "position par l'attache de l'esquisse.",
         "tip_cancel": "Ferme la fenêtre sans rien modifier.",
 
         # Modification d'un texte existant
@@ -311,6 +327,10 @@ TRANSLATIONS = {
         "need_operation_msg": "On a curved face, check Pad or Pocket.",
         "need_operation_sketch_msg": "Check Pad or Pocket.",
         "wrap_error_msg": "Unable to wrap the text:",
+        "fix_settings_msg": "Nothing was created. Change the settings, then click OK again.",
+        "result_error_msg": "Unable to compute the result:",
+        "need_operation_result_msg": "Tick Pad or Pocket to see the result.",
+        "final_error_msg": "The text could not be created; the part was not changed.",
 
         # Sketch placed on a planar face
         "sketch_source": "Sketch: {}",
@@ -320,13 +340,11 @@ TRANSLATIONS = {
                       "(logo, shapes, Sketcher text…).\nOffered sketches are free ones (not "
                       "already used, not in another Body) made of closed outlines.\nPlanar "
                       "face: the sketch is attached to the face, then a FreeCAD Pad or Pocket "
-                      "uses it as its profile.\nCurved face: it is wrapped like a text (frozen "
-                      "or attached).\nEdit it afterwards in the Sketcher.",
-        "tip_source_ring": "Sketch: not yet for a text in a ring.",
+                      "uses it as its profile.\nCurved face, or ring: it is wrapped like a text "
+                      "(frozen or attached).\nEdit it afterwards in the Sketcher.",
         "tip_source_edit": "The source of an existing text cannot be changed.",
         "several_sketches_msg": "Select a single sketch (and the face to put it on).",
         "sketch_need_face_msg": "Also select the face to put the sketch on.",
-        "sketch_ring_msg": "A sketch cannot be put in a ring yet: select only the face.",
         "sketch_with_text_msg": "Select either a text to edit or a sketch to place, not both.",
         "sketch_used_msg": "The sketch \"{sketch}\" is already used by: {users}.\n"
                            "Choose a free sketch, or duplicate it.",
@@ -395,7 +413,8 @@ TRANSLATIONS = {
                         "recomputed again, on this computer and the next time the file is opened.",
 
         # Buttons
-        "btn_apply": "Apply",
+        "btn_apply": "Preview",
+        "btn_result": "Show result",
         "btn_validate": "OK",
         "btn_cancel": "Cancel",
         "btn_browse": "Browse…",
@@ -443,11 +462,25 @@ TRANSLATIONS = {
         "tip_pad": "Raised text: adds material.",
         "tip_cavity_depth": "Engraving depth, in mm.",
         "tip_cavity": "Engraved text: removes material.",
-        "tip_live": "Updates the preview as soon as you stop typing or changing a setting.",
+        "tip_live": "Updates the (transparent) preview as soon as you stop typing or "
+                    "changing a setting; the Preview button is then hidden.\n"
+                    "To see the part as it will be: Show result.",
         "tip_help": "Opens the macro help on GitHub, in the browser.",
-        "tip_apply": "Updates the preview with the current settings.",
+        "tip_apply": "Updates the (transparent) preview with the current settings, without "
+                     "changing the part: OK creates the text.\n"
+                     "To see the part as it will be: Show result.",
+        "tip_result": "Shows the part as it will be after OK: text fused or engraved, "
+                      "opaque, in the colour of the part. Nothing is created.\n"
+                      "Slower than the preview (a few seconds on a curved face); "
+                      "the first change of a setting goes back to the preview.",
         "tip_validate": "Creates the text in the part and closes the window.\n"
-                        "A single Undo (Ctrl+Z) reverts the whole operation.",
+                        "A single Undo (Ctrl+Z) reverts the whole operation.\n"
+                        "To edit it afterwards (rotation, offsets, size…): select it, "
+                        "then run the macro again.",
+        "tip_validate_sketch": "Creates the Pad or Pocket and closes the window.\n"
+                               "A single Undo (Ctrl+Z) reverts the whole operation.\n"
+                               "To edit it afterwards: the drawing in the Sketcher, the "
+                               "position through the attachment of the sketch.",
         "tip_cancel": "Closes the window without changing anything.",
 
         # Editing an existing text
@@ -664,12 +697,48 @@ def computeTextPlacement(face, view_up=None):
     return FreeCAD.Placement(center, rot)
 
 
+def globalPlacement(obj):
+    """Placement de obj dans le repère du document (groupes, Part et Body
+    compris). Passe par getGlobalPlacementOf quand il existe :
+    getGlobalPlacement est obsolète depuis FreeCAD 26.3."""
+    getOf = getattr(FreeCAD.GeoFeature, "getGlobalPlacementOf", None)
+    if getOf is None:
+        return obj.getGlobalPlacement()
+    path = [obj]
+    while True:
+        parent = None
+        for getter in ("getParentGroup", "getParentGeoFeatureGroup"):
+            try:
+                parent = getattr(path[0], getter)()
+            except Exception:
+                parent = None
+            if parent is not None:
+                break
+        if parent is None or parent in path:
+            break
+        path.insert(0, parent)
+    try:
+        return getOf(obj, path[0], "".join(o.Name + "." for o in path[1:]))
+    except Exception:
+        return obj.getGlobalPlacement()
+
+
+def newShapeString(String, FontFile, Size, Tracking=0.0):
+    """Crée un ShapeString Draft : make_shape_string remplace makeShapeString,
+    obsolète depuis FreeCAD 26.3."""
+    make = getattr(Draft, "make_shape_string", None)
+    if make is not None:
+        return make(String, FontFile, Size, Tracking)
+    return Draft.makeShapeString(String=String, FontFile=FontFile, Size=Size,
+                                 Tracking=Tracking)
+
+
 def getViewUp(body):
     """Haut de l'écran exprimé dans le repère du Body (ou None sans vue 3D)."""
     try:
         view = FreeCADGui.ActiveDocument.ActiveView
         up = view.getCameraOrientation().multVec(FreeCAD.Vector(0, 1, 0))
-        return body.getGlobalPlacement().Rotation.inverted().multVec(up)
+        return globalPlacement(body).Rotation.inverted().multVec(up)
     except Exception:
         return None
 
@@ -1121,7 +1190,7 @@ def ringFrame(face, edge):
     if circ is None or not isPlanarFace(face):
         return None
     center, n = faceCenterAndNormal(face)
-    if abs(circ.Axis.dot(n)) < 0.9999 or abs((circ.Center - center).dot(n)) > 1e-4:
+    if abs(circ.Axis.dot(n)) < 0.9999 or abs((circ.Location - center).dot(n)) > 1e-4:
         return None
     for ref in (V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)):
         e1 = ref - n * ref.dot(n)
@@ -1129,7 +1198,7 @@ def ringFrame(face, edge):
             break
     e1.normalize()
     e2 = n.cross(e1)
-    return circ.Center, n, circ.Radius, e1, e2
+    return circ.Location, n, circ.Radius, e1, e2
 
 
 def ringSide(face, edge):
@@ -1155,7 +1224,7 @@ def ringDefaultOffset(face, edge, side, size):
     widths = []
     for e in face.Edges:
         c = circleOfEdge(e)
-        if c is None or (c.Center - C).Length > 1e-4 or abs(c.Radius - R) < 1e-6:
+        if c is None or (c.Location - C).Length > 1e-4 or abs(c.Radius - R) < 1e-6:
             continue
         w = R - c.Radius if side == "+R" else c.Radius - R
         if w > 0:
@@ -1294,7 +1363,7 @@ def locateCircleEdge(src, name, center=None, radius=None):
         c = circleOfEdge(e)
         if c is None:
             continue
-        d = (c.Center - center).Length + abs(c.Radius - (radius or 0.0))
+        d = (c.Location - center).Length + abs(c.Radius - (radius or 0.0))
         if best is None or d < best[0]:
             best = (d, i, e)
     if best is None:
@@ -1314,7 +1383,8 @@ def cleanTool(tool):
     if len(solids) < 2:
         return tool
     try:
-        merged = solids[0].multiFuse(solids[1:])
+        # fuse avec une liste : multiFuse est obsolète depuis FreeCAD 26.3
+        merged = solids[0].fuse(solids[1:])
         if not merged.isNull() and merged.isValid():
             return merged.removeSplitter()
     except Exception:
@@ -1670,8 +1740,8 @@ def shapeToBody(obj, body):
     Ces points tiennent déjà compte du placement de obj lui-même (une fonction
     PartDesign tournée, ou le Body s'il est sélectionné) : seul compte le
     repère de son conteneur."""
-    container = obj.getGlobalPlacement().multiply(obj.Placement.inverse())
-    return body.getGlobalPlacement().inverse().multiply(container)
+    container = globalPlacement(obj).multiply(obj.Placement.inverse())
+    return globalPlacement(body).inverse().multiply(container)
 
 
 def textToolShape(rec):
@@ -1766,6 +1836,14 @@ def staleFrozenTexts(docs):
             ss = frozenShapeString(obj)
             if ss is None:
                 continue
+            # Propriété changée dans l'arbre sans recalcul du document (flèche
+            # bleue) : sa forme est encore l'ancienne. On recalcule ce seul
+            # texte avant de comparer, sinon le changement passerait inaperçu.
+            try:
+                if "Touched" in ss.State:
+                    ss.recompute()
+            except Exception:
+                pass
             if textSignature(ss) != obj.TextSignature:
                 out.append((obj, "text"))
                 continue
@@ -1780,7 +1858,7 @@ def staleFrozenTexts(docs):
                 if isFrozenRing(obj):
                     edge, _, moved = frozenEdge(obj, src)
                     circ = circleOfEdge(edge)
-                    if moved or (circ.Center - obj.RingCenter).Length > 1e-4 \
+                    if moved or (circ.Location - obj.RingCenter).Length > 1e-4 \
                             or abs(circ.Radius - obj.RingRadius) > 1e-4:
                         out.append((obj, "face"))
             except Exception:
@@ -2317,7 +2395,7 @@ def planarFaceOfEdge(obj, edge_name, pt=None):
 
 def _circleKey(edge):
     c = circleOfEdge(edge)
-    return (round(c.Center.x, 4), round(c.Center.y, 4), round(c.Center.z, 4),
+    return (round(c.Location.x, 4), round(c.Location.y, 4), round(c.Location.z, 4),
             round(c.Radius, 4))
 
 
@@ -2492,6 +2570,10 @@ class TextSurfaceApp:
         # touchée pendant les réglages : seulement à la validation.
         self.sketch = None
         self.sketchShape = None
+        self.pendingSketch = None  # esquisse sélectionnée avec la face
+        # « Voir le résultat » : demandé pour le prochain aperçu / affiché
+        self.wantResult = False
+        self.resultShown = False
         self.sketchCenter = FreeCAD.Vector()
         self.sketchBase = FreeCAD.Placement()  # repère du texte sur la face
         self.userPl = FreeCAD.Placement()
@@ -2560,6 +2642,7 @@ class TextSurfaceApp:
     # Effacer le preview
     # ------------------------------------------------
     def clearPreview(self):
+        self.endResultView()
         self.seeThrough(False)
         if self.previewObj:
             try:
@@ -2620,19 +2703,42 @@ class TextSurfaceApp:
         """Ce qui est enroulé : l'esquisse choisie, sinon le texte de travail."""
         return self.sketch if self.sketch is not None else self.nouvelleShapeString
 
-    def showWrapPreview(self, color, name):
-        self.clearPreview()
+    def wrapTool(self):
+        """Volume du texte (ou du dessin) enroulé, avec les réglages de la
+        fenêtre, dans le repère du Body. Lève une exception s'il est impossible."""
         p, additive = self.wrapParams()
         face = self.selObj.Shape.getElement(self.nomFace)
+        return wrappedTextSolid(
+            face, flatTextShape(self.wrapSource()), p["AnchorU"], p["AnchorV"],
+            p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
+            p["Mirror"], p["Depth"], additive, self.ringEdgeShape())
+
+    def wrapError(self):
+        """Message si l'enroulement est impossible avec les réglages actuels
+        (texte qui dépasse le centre de l'anneau…), sinon None."""
         try:
-            tool = wrappedTextSolid(
-                face, flatTextShape(self.wrapSource()), p["AnchorU"], p["AnchorV"],
-                p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
-                p["Mirror"], p["Depth"], additive, self.ringEdgeShape())
+            self.wrapTool()
         except Exception as e:
-            FreeCAD.Console.PrintError("{} {}\n".format(tr("wrap_error_msg"), e))
+            return "{} {}".format(tr("wrap_error_msg"), e)
+        return None
+
+    def reportPreviewError(self, msg):
+        """Affiche (ou efface) dans la fenêtre la raison d'un aperçu impossible."""
+        dlg = getattr(self, "dlg", None)
+        if dlg is not None and hasattr(dlg, "setPreviewError"):
+            dlg.setPreviewError(msg)
+
+    def showWrapPreview(self, color, name):
+        self.clearPreview()
+        try:
+            tool = self.wrapTool()
+        except Exception as e:
+            msg = "{} {}".format(tr("wrap_error_msg"), e)
+            FreeCAD.Console.PrintError(msg + "\n")
+            self.reportPreviewError(msg)
             return
-        tool.Placement = self.bodyOfFace.getGlobalPlacement().multiply(tool.Placement)
+        self.reportPreviewError(None)
+        tool.Placement = globalPlacement(self.bodyOfFace).multiply(tool.Placement)
         obj = self.doc.addObject("Part::Feature", name)
         obj.Shape = tool
         obj.ViewObject.Transparency = 50
@@ -2640,6 +2746,12 @@ class TextSurfaceApp:
         self.previewObj = obj
 
     def showPreview(self, depth, color, name):
+        self.reportPreviewError(None)
+        if self.wantResult:
+            # Bouton « Voir le résultat » : un seul calcul, pas de temps réel
+            self.wantResult = False
+            self.showResult(depth)
+            return
         if self.curved:
             self.showWrapPreview(color, name)
             return
@@ -2647,25 +2759,24 @@ class TextSurfaceApp:
             self.showSketchPreview(depth, color, name)
             return
         self.clearPreview()
-
-        pl_body_global = self.bodyOfFace.getGlobalPlacement()
-        shape_copy = self.nouvelleShapeString.Shape.copy()
-        shape_copy.Placement = pl_body_global.multiply(self.nouvelleShapeString.Placement)
-
-        normal_global = pl_body_global.Rotation.multVec(self.normalLocal)
-        extruded = shape_copy.extrude(normal_global * depth)
-
         obj = self.doc.addObject("Part::Feature", name)
-        obj.Shape = extruded
+        obj.Shape = self.flatTextTool(depth)
         obj.ViewObject.Transparency = 70
         obj.ViewObject.ShapeColor = color
         self.previewObj = obj
 
-    def showSketchPreview(self, depth=0.0, color=(0.3, 0.8, 1.0), name="PreviewSketch"):
-        """Aperçu de l'esquisse posée sur la face, sans toucher à l'esquisse :
-        ses faces seules (depth = 0), ou extrudées comme le Pad / la Cavité."""
-        self.clearPreview()
-        pl_body_global = self.bodyOfFace.getGlobalPlacement()
+    def flatTextTool(self, depth):
+        """Texte plat extrudé (comme le Pad / la Cavité), repère du document."""
+        pl_body_global = globalPlacement(self.bodyOfFace)
+        shape_copy = self.nouvelleShapeString.Shape.copy()
+        shape_copy.Placement = pl_body_global.multiply(self.nouvelleShapeString.Placement)
+        normal_global = pl_body_global.Rotation.multVec(self.normalLocal)
+        return shape_copy.extrude(normal_global * depth)
+
+    def sketchTool(self, depth):
+        """Esquisse posée sur la face, repère du document : ses faces seules
+        (depth = 0), ou extrudées comme le Pad / la Cavité."""
+        pl_body_global = globalPlacement(self.bodyOfFace)
         shape = self.sketchShape.copy()
         # Dessin seul, ou cavité : posé à peine au-dessus de la face, sinon il
         # se confond avec elle (la cavité, elle, est cachée dans la matière)
@@ -2676,6 +2787,76 @@ class TextSurfaceApp:
             normal = pl_body_global.Rotation.multVec(self.sketchBase.Rotation.multVec(
                 FreeCAD.Vector(0, 0, 1)))
             shape = shape.extrude(normal * (depth - lift))
+        return shape
+
+    def resultBase(self):
+        """Ce que le texte modifiera : la pièce avant ce texte (en modification)
+        ou le Tip du Body."""
+        base = None
+        if self.edit is not None:
+            base = getattr(self.edit["feature"], "BaseFeature", None)
+        return base or self.bodyOfFace.Tip
+
+    def showResult(self, depth):
+        """La pièce telle qu'elle sera après Valider : texte soudé (relief) ou
+        gravé, opaque, de la couleur de la pièce. Rien n'est créé dans l'arbre :
+        un objet d'aperçu remplace l'affichage du Body le temps de le voir."""
+        self.clearPreview()
+        body = self.bodyOfFace
+        pl_body_global = globalPlacement(body)
+        try:
+            if self.curved:
+                tool = self.wrapTool()
+                tool.Placement = pl_body_global.multiply(tool.Placement)
+            elif self.sketch is not None:
+                tool = self.sketchTool(depth)
+            else:
+                tool = self.flatTextTool(depth)
+            base_obj = self.resultBase()
+            base = base_obj.Shape.copy()
+            base.Placement = pl_body_global.multiply(
+                shapeToBody(base_obj, body)).multiply(base.Placement)
+            result = combineWithBase(base, tool, depth > 0)
+        except Exception as e:
+            msg = "{} {}".format(tr("result_error_msg"), e)
+            FreeCAD.Console.PrintError(msg + "\n")
+            self.reportPreviewError(msg)
+            return
+        obj = self.doc.addObject("Part::Feature", "PreviewResult")
+        obj.Shape = result
+        try:
+            obj.ViewObject.ShapeColor = body.Tip.ViewObject.ShapeColor
+        except Exception:
+            pass
+        self.previewObj = obj
+        # Le Body (et le texte ou l'esquisse de travail) cachés le temps de voir
+        self._hiddenForResult = []
+        for o in (body, self.nouvelleShapeString, self.sketch):
+            try:
+                if o is not None and o.Visibility:
+                    o.Visibility = False
+                    self._hiddenForResult.append(o.Name)
+            except Exception:
+                pass
+        self.resultShown = True
+
+    def endResultView(self):
+        """Fin de « Voir le résultat » : la pièce réapparaît telle qu'elle était."""
+        for name in getattr(self, "_hiddenForResult", None) or []:
+            obj = self.doc.getObject(name) if self.doc else None
+            if obj is not None:
+                try:
+                    obj.Visibility = True
+                except Exception:
+                    pass
+        self._hiddenForResult = []
+        self.resultShown = False
+
+    def showSketchPreview(self, depth=0.0, color=(0.3, 0.8, 1.0), name="PreviewSketch"):
+        """Aperçu de l'esquisse posée sur la face, sans toucher à l'esquisse :
+        ses faces seules (depth = 0), ou extrudées comme le Pad / la Cavité."""
+        self.clearPreview()
+        shape = self.sketchTool(depth)
         obj = self.doc.addObject("Part::Feature", name)
         obj.Shape = shape
         obj.ViewObject.Transparency = 70 if depth > 0 else (40 if depth < 0 else 0)
@@ -2687,7 +2868,8 @@ class TextSurfaceApp:
 
     def showPocketPreview(self):
         self.showPreview(-self.dlg.cavitySpin.value(), (1.0, 0.4, 0.4), "PreviewPocket")
-        self.seeThrough(True)
+        if not self.resultShown:
+            self.seeThrough(True)
 
     # ------------------------------------------------
     # Résultat final
@@ -2708,7 +2890,7 @@ class TextSurfaceApp:
         self.doc.removeObject(old.Name)
 
         self.doc.openTransaction(tr("transaction_name"))
-        ss = Draft.makeShapeString(**params)
+        ss = newShapeString(**params)
         ss.Justification = justification
         if layout and syncTextProxy(ss):
             setLineLayout(ss, *layout)
@@ -2803,7 +2985,7 @@ class TextSurfaceApp:
             sk.AttachmentSupport = None
         if module is not None:
             module.makeWrappedText(self.bodyOfFace, name, additive, self.selObj,
-                                   self.nomFace, sk, **p)
+                                   self.nomFace, sk, edge_name=self.ringEdge, **p)
         else:
             self.makeFrozenText(name, additive, p, src=sk)
         sk.Visibility = False
@@ -2869,6 +3051,7 @@ class TextSurfaceApp:
             self.clearPreview()
             self.doc.commitTransaction()
             return
+        self.endResultView()
         self.seeThrough(False)
         # Les objets de travail ne sont pas enregistrés pour Annuler :
         # on les retire simplement, sans toucher à l'historique.
@@ -2911,9 +3094,9 @@ class TextSurfaceApp:
                 if circ is None or body is None or self.findBodyOf(obj) is not body:
                     return None
                 move = shapeToBody(src, body).inverse().multiply(shapeToBody(obj, body))
-                edge, sub, _ = locateCircleEdge(src, "", move.multVec(circ.Center), circ.Radius)
+                edge, sub, _ = locateCircleEdge(src, "", move.multVec(circ.Location), circ.Radius)
                 c = circleOfEdge(edge)
-                if (c.Center - move.multVec(circ.Center)).Length > 1e-3 \
+                if (c.Location - move.multVec(circ.Location)).Length > 1e-3 \
                         or abs(c.Radius - circ.Radius) > 1e-3:
                     return None
             if ringFrame(face, edge) is None:
@@ -2932,8 +3115,18 @@ class TextSurfaceApp:
         self.anchorU = ringAnchor(face, edge, band, picked_local, view_up)
         self.anchorV = 0.0
         self.upAxis = ringUpFromView(face, edge, self.anchorU, band, view_up)
-        size = self.nouvelleShapeString.Size
-        offset = ringDefaultOffset(face, edge, band, getattr(size, "Value", size))
+        return self.ringOffset(face)
+
+    def ringOffset(self, face=None, height=None):
+        """Offset Y qui centre le dessin dans l'anneau (dépend de sa hauteur
+        quand la face n'a pas de cercle voisin). height : hauteur à prendre
+        à la place de celle du dessin actuel (taille en cours de saisie)."""
+        if face is None:
+            face = self.selObj.Shape.getElement(self.nomFace)
+        edge = self.ringEdgeShape()
+        band = ringSide(face, edge)
+        offset = ringDefaultOffset(face, edge, band,
+                                   self.sourceHeight() if height is None else height)
         # Offset Y est compté vers le haut des lettres : il change de signe
         # quand le haut des lettres ne regarde pas l'arête
         return offset if self.upAxis == band else -offset
@@ -2993,7 +3186,7 @@ class TextSurfaceApp:
             outline = []
         local = None
         if pt is not None:
-            local = Part.Vertex(body.getGlobalPlacement().inverse().multVec(pt))
+            local = Part.Vertex(globalPlacement(body).inverse().multVec(pt))
         for feat in body.Group:
             rec = findTextRecord(feat) if not isShapeString(feat) else None
             if not rec or rec["feature"] is not feat or rec["kind"] == "legacy":
@@ -3042,7 +3235,7 @@ class TextSurfaceApp:
         # Point exactement sur la face cliquée : le point de la vue 3D est
         # calculé sur un maillage approché, à quelques centièmes de mm.
         try:
-            near = Part.Vertex(body.getGlobalPlacement().inverse().multVec(pt)) \
+            near = Part.Vertex(globalPlacement(body).inverse().multVec(pt)) \
                 if pt is not None else Part.Vertex(picked.CenterOfMass)
             probe = Part.Vertex(picked.distToShape(near)[1][0][0])
         except Exception:
@@ -3088,7 +3281,7 @@ class TextSurfaceApp:
                     raise ValueError(tr("family_flat_msg"))
                 self.selObj, self.nomFace = obj, sub
                 if pt is not None:
-                    picked_local = self.bodyOfFace.getGlobalPlacement().inverse().multVec(pt)
+                    picked_local = globalPlacement(self.bodyOfFace).inverse().multVec(pt)
             elif rec["kind"] == "flat":
                 sup = ss.AttachmentSupport
                 self.selObj, self.nomFace = sup[0][0], sup[0][1][0]
@@ -3127,7 +3320,7 @@ class TextSurfaceApp:
                 return
             same_face = same_face and self.ringEdge == stored_edge
             if picked_local is None and edge_sel is not None and edge_sel[2] is not None:
-                picked_local = self.bodyOfFace.getGlobalPlacement().inverse().multVec(edge_sel[2])
+                picked_local = globalPlacement(self.bodyOfFace).inverse().multVec(edge_sel[2])
 
         if self.curved and not ring and not same_face:
             u, v = defaultAnchor(face, picked_local)
@@ -3145,7 +3338,7 @@ class TextSurfaceApp:
         else:
             self.FichierPoliceDeCaracteres = ss.FontFile
             # ShapeString de travail (non enregistré pour Annuler), copie de l'original
-            self.nouvelleShapeString = Draft.makeShapeString(
+            self.nouvelleShapeString = newShapeString(
                 String=ss.String, FontFile=ss.FontFile, Size=ss.Size,
                 Tracking=getattr(ss, "Tracking", 0.0))
             copyTextStyle(ss, self.nouvelleShapeString)
@@ -3301,15 +3494,16 @@ class TextSurfaceApp:
         if sketches:
             if texts:
                 self.warn(tr("sketch_with_text_msg"))
-            elif len(sketches) > 1:
+                return
+            if len(sketches) > 1:
                 self.warn(tr("several_sketches_msg"))
-            elif not faces:
+                return
+            if not faces and not edges:
                 self.warn(tr("sketch_need_face_msg"))
-            elif edges:
-                self.warn(tr("sketch_ring_msg"))
-            else:
-                self.startWithSketch(faces[0], sketches[0])
-            return
+                return
+            # Même parcours qu'un texte (face, arête d'un anneau, question
+            # pour une face ronde) ; l'esquisse est choisie dans la fenêtre
+            self.pendingSketch = sketches[0]
         if texts:
             self.runEdit(texts[0], faces[0] if faces else None, edges[0] if edges else None)
             return
@@ -3336,6 +3530,11 @@ class TextSurfaceApp:
                 tr("invalid_selection_msg")
             )
             return
+        if self.pendingSketch is not None:
+            problem = sketchProblem(self.pendingSketch, self.bodyOfFace)
+            if problem:
+                self.warn(problem)
+                return
 
         face = self.selObj.Shape.getElement(self.nomFace)
         if not edges and isRoundFace(face):
@@ -3393,7 +3592,7 @@ class TextSurfaceApp:
         self.doc = self.selObj.Document
         picked = None
         if picked_global is not None:
-            picked = self.bodyOfFace.getGlobalPlacement().inverse().multVec(picked_global)
+            picked = globalPlacement(self.bodyOfFace).inverse().multVec(picked_global)
         if self.curved and not self.ringEdge:
             self.anchorU, self.anchorV = defaultAnchor(face, picked)
             if onSurfaceAxis(face.Surface, self.anchorU, self.anchorV):
@@ -3405,7 +3604,7 @@ class TextSurfaceApp:
         # (texte, aperçu) ne sont donc pas enregistrés pour Annuler (Ctrl+Z) ;
         # le résultat est reconstruit dans une seule transaction à la validation.
 
-        self.nouvelleShapeString = Draft.makeShapeString(
+        self.nouvelleShapeString = newShapeString(
             String=tr("default_text"),
             FontFile=self.FichierPoliceDeCaracteres,
             Size=4,
@@ -3435,6 +3634,7 @@ class TextSurfaceApp:
         self.dlg = textsurfdialog
         if self.curved and ring_offset is not None:
             textsurfdialog.ySpin.setValue(ring_offset)
+            textsurfdialog.ringY = ring_offset
         textsurfdialog.show()
 
         # Pad (relief) proposé par défaut
@@ -3442,25 +3642,16 @@ class TextSurfaceApp:
         if self.curved:
             # Sur une face courbe, le texte n'est visible que par l'aperçu
             textsurfdialog.updatePreview()
+        if self.pendingSketch is not None:
+            # Esquisse sélectionnée avec la face : choisie d'office
+            textsurfdialog.selectSource(self.pendingSketch)
 
-
-    def startWithSketch(self, face_sel, sketch):
-        """Face et esquisse sélectionnées ensemble : vérifications, puis la
-        fenêtre habituelle, ouverte avec l'esquisse choisie comme source."""
-        obj = face_sel[0]
-        body = self.findBodyOf(obj)
-        if body is None:
-            QtGui.QMessageBox.warning(None, tr("invalid_selection_title"),
-                                      tr("invalid_selection_msg"))
-            return
-        # Une face non prise en charge est signalée par start(), comme pour un texte
-        problem = sketchProblem(sketch, body)
-        if problem:
-            self.warn(problem)
-            return
-        self.start(face_sel)
-        if self.dlg is not None:
-            self.dlg.selectSource(sketch)
+    def sourceHeight(self):
+        """Hauteur du dessin : taille du texte, ou hauteur de l'esquisse."""
+        if self.sketch is not None and self.sketchShape is not None:
+            return self.sketchShape.BoundBox.YLength
+        size = self.nouvelleShapeString.Size
+        return getattr(size, "Value", size)
 
     def useSketch(self, sketch):
         """Prend l'esquisse comme source. Retourne un message si elle ne
@@ -3524,13 +3715,12 @@ class TextAdjustDialog(QtGui.QDialog):
                 self.sourceCombo.addItem(tr("sketch_source").format(app.sketch.Label),
                                          app.sketch.Name)
                 self.sourceCombo.setCurrentIndex(1)
-        elif app.ringEdge:
-            self.sourceTip = "tip_source_ring"
         else:
             for sk in freeSketches(app.doc, app.bodyOfFace):
                 self.sourceCombo.addItem(tr("sketch_source").format(sk.Label), sk.Name)
         self.sourceCombo.setEnabled(app.edit is None and self.sourceCombo.count() > 1)
         self.sourceIndex = self.sourceCombo.currentIndex()
+        self.ringY = float("nan")  # Offset Y par défaut d'un anneau (voir start)
         self.sourceCombo.currentIndexChanged.connect(self.onSourceChanged)
         layout.addRow(tr("label_source"), self.sourceCombo)
 
@@ -3588,13 +3778,23 @@ class TextAdjustDialog(QtGui.QDialog):
         if self.shape is not None:
             self.sizeSpin.setValue(self.shape.Size)
         layout.addRow(tr("label_text_size"), self.sizeSpin)
-        self.sizeSpin.valueChanged.connect(self.onUserChangedSomething)
+        self.sizeSpin.valueChanged.connect(self.onSizeChanged)
 
-        # --- Miroir ---
+        # --- Miroir, et à sa droite (texte en anneau) le sens du haut des lettres ---
         self.mirrorCheck = QtGui.QCheckBox(tr("mirror_checkbox"))
         self.mirrorCheck.setChecked(False)
-        layout.addRow(self.mirrorCheck)
         self.mirrorCheck.toggled.connect(self.onUserChangedSomething)
+        self.inwardCheck = QtGui.QCheckBox(tr("ring_inward_checkbox"))
+        self.inwardCheck.setChecked(app.upAxis == "-R")
+        self.inwardCheck.toggled.connect(self.onInwardToggled)
+        mirrorLayout = QtGui.QHBoxLayout()
+        mirrorLayout.addWidget(self.mirrorCheck)
+        mirrorLayout.addSpacing(24)
+        mirrorLayout.addWidget(self.inwardCheck)
+        mirrorLayout.addStretch()
+        layout.addRow(mirrorLayout)
+        # Après la mise en page : la case a sa fenêtre (sinon elle s'ouvrirait seule)
+        self.inwardCheck.setVisible(bool(app.ringEdge))
 
         # --- Offsets (dans le repère du texte) ---
         self.xSpin = QtGui.QDoubleSpinBox()
@@ -3621,13 +3821,6 @@ class TextAdjustDialog(QtGui.QDialog):
         self.rotSpin.valueChanged.connect(self.onUserChangedSomething)
         if app.ringEdge:
             layout.labelForField(self.rotSpin).setText(tr("label_rotation_ring"))
-
-        # --- Texte en anneau : sens du haut des lettres ---
-        self.inwardCheck = QtGui.QCheckBox(tr("ring_inward_checkbox"))
-        self.inwardCheck.setChecked(app.upAxis == "-R")
-        self.inwardCheck.toggled.connect(self.onInwardToggled)
-        layout.addRow(self.inwardCheck)
-        self.inwardCheck.setVisible(bool(app.ringEdge))
 
         # --- Pad / Cavité ---
         self.padSpin = QtGui.QDoubleSpinBox()
@@ -3667,11 +3860,12 @@ class TextAdjustDialog(QtGui.QDialog):
         # Sur une face plane, le Pad PartDesign est toujours paramétrique
         self.parametricCheck.setVisible(app.curved)
 
-        # --- Voir en temps réel ---
-        self.livePreviewCheck = QtGui.QCheckBox(tr("live_preview"))
-        self.livePreviewCheck.setChecked(False)
-        self.livePreviewCheck.toggled.connect(self.onLivePreviewToggled)
-        layout.addRow(self.livePreviewCheck)
+        # --- Raison d'un aperçu impossible (cachée tant que tout va bien) ---
+        self.errorLabel = QtGui.QLabel()
+        self.errorLabel.setWordWrap(True)
+        self.errorLabel.setStyleSheet("color: #c62828;")
+        self.errorLabel.setVisible(False)
+        layout.addRow(self.errorLabel)
 
         # --- Boutons ---
         btnLayout = QtGui.QHBoxLayout()
@@ -3679,11 +3873,22 @@ class TextAdjustDialog(QtGui.QDialog):
         self.helpBtn = QtGui.QPushButton(tr("btn_help"))
         self.helpBtn.clicked.connect(showHelp)
         btnLayout.addWidget(self.helpBtn)
+
+        # --- Voir en temps réel : entre Aide et Aperçu, qu'il remplace ---
+        self.livePreviewCheck = QtGui.QCheckBox(tr("live_preview"))
+        self.livePreviewCheck.setChecked(False)
+        self.livePreviewCheck.toggled.connect(self.onLivePreviewToggled)
+        btnLayout.addSpacing(8)
+        btnLayout.addWidget(self.livePreviewCheck)
         btnLayout.addStretch()
 
         self.applyBtn = QtGui.QPushButton(tr("btn_apply"))
         self.applyBtn.clicked.connect(self.updatePreview)
         btnLayout.addWidget(self.applyBtn)
+
+        self.resultBtn = QtGui.QPushButton(tr("btn_result"))
+        self.resultBtn.clicked.connect(self.showResult)
+        btnLayout.addWidget(self.resultBtn)
 
         self.validateBtn = QtGui.QPushButton(tr("btn_validate"))
         self.validateBtn.clicked.connect(self.onAccept)
@@ -3786,6 +3991,7 @@ class TextAdjustDialog(QtGui.QDialog):
             self.livePreviewCheck: "tip_live",
             self.helpBtn: "tip_help",
             self.applyBtn: "tip_apply",
+            self.resultBtn: "tip_result",
             self.validateBtn: "tip_validate",
             self.cancelBtn: "tip_cancel",
         }
@@ -3835,9 +4041,18 @@ class TextAdjustDialog(QtGui.QDialog):
                 "need_operation_sketch_msg" if sketch else "need_operation_msg"))
             return
         if not self.finished_:
-            self.finished_ = True
             # Valeurs définitives, sans le décollement d'édition
             self.applyChanges(lift=0.0)
+            problem = self.app.wrapError() if self.app.curved else None
+            if problem:
+                # Impossible avec ces réglages : la fenêtre reste ouverte,
+                # réglages intacts, pour corriger et valider de nouveau
+                self.applyChanges()
+                self.setPreviewError(problem)
+                QtGui.QMessageBox.warning(self, tr("window_title"),
+                                          problem + "\n\n" + tr("fix_settings_msg"))
+                return
+            self.finished_ = True
             try:
                 self.app.applyFinalResult()
             except Exception as e:
@@ -3845,10 +4060,20 @@ class TextAdjustDialog(QtGui.QDialog):
                 FreeCAD.Console.PrintError("TextSurface : {}\n".format(e))
                 self.app.doc.abortTransaction()
                 self.app.finish(accepted=False)
+                QtGui.QMessageBox.warning(self, tr("window_title"),
+                                          "{}\n{}".format(tr("final_error_msg"), e))
             else:
                 self.app.finish(accepted=True)
         self.close()
         self.deleteLater()
+
+    def setPreviewError(self, msg):
+        """Message en rouge au-dessus des boutons ; None l'efface."""
+        label = getattr(self, "errorLabel", None)
+        if label is None:
+            return
+        label.setText(msg or "")
+        label.setVisible(bool(msg))
 
     def closeEvent(self, event):
         # Fermeture par la croix (ou Échap) = abandon
@@ -3898,6 +4123,8 @@ class TextAdjustDialog(QtGui.QDialog):
             self.updatePreview()
 
     def onLivePreviewToggled(self, checked):
+        # En temps réel, l'aperçu suit tout seul : le bouton Aperçu ne sert plus
+        self.applyBtn.setVisible(not checked)
         if checked:
             self.applyChanges(forcePreview=True)
 
@@ -3981,6 +4208,23 @@ class TextAdjustDialog(QtGui.QDialog):
         else:
             self.app.showSketchPreview()
 
+    def recenterRing(self, height=None):
+        """Texte en anneau, Offset Y encore au réglage par défaut : recentré
+        pour la hauteur du dessin (s'il n'y a pas de cercle voisin), sinon un
+        texte agrandi déborderait de la pièce. Un Offset Y réglé à la main
+        n'est jamais changé."""
+        if not self.app.ringEdge or abs(self.ySpin.value() - self.ringY) >= 1e-9:
+            return
+        self.ringY = self.app.ringOffset(height=height)
+        self.ySpin.blockSignals(True)
+        self.ySpin.setValue(self.ringY)
+        self.ySpin.blockSignals(False)
+
+    def onSizeChanged(self, *args):
+        if self.app.sketch is None:
+            self.recenterRing(self.sizeSpin.value())
+        self.onUserChangedSomething()
+
     def selectSource(self, sketch):
         """Choisit l'esquisse dans la liste Source (sélection face + esquisse)."""
         i = self.sourceCombo.findData(sketch.Name)
@@ -4002,22 +4246,31 @@ class TextAdjustDialog(QtGui.QDialog):
         else:
             self.app.useText()
         self.sourceIndex = index
+        # Hauteur du nouveau dessin ; pour le texte, la taille de la fenêtre
+        self.recenterRing(None if sketch is not None else self.sizeSpin.value())
+        # Esquisse sur face plane : Pad / Cavité natifs, modifiés hors de la macro
+        self.validateBtn.setToolTip(tr("tip_validate_sketch" if sketch is not None
+                                       and not self.app.curved else "tip_validate"))
         # Le dessin d'une esquisse se modifie dans le Sketcher, pas ici
         text_mode = sketch is None
         for w in (self.textEdit, self.fontEdit, self.fontBtn, self.sizeSpin):
             if not getattr(w, "boundByExpression", False):
                 w.setEnabled(text_mode)
         self.updateLineWidgets()
+        # Face courbe ou anneau : le dessin n'est visible que par l'aperçu, qui
+        # suit donc toujours la source (sinon l'ancien dessin resterait affiché)
+        force = self.app.curved
         if text_mode:
-            self.applyChanges()
+            self.applyChanges(forcePreview=force)
             if self.livePreviewCheck.isChecked():
                 self.updatePreview()
         else:
-            self.applySketchChanges()
+            self.applySketchChanges(forcePreview=force)
 
     def hidePreview(self):
         """Plus d'aperçu du volume : rien (texte, déjà visible) ou le dessin
         seul (esquisse, pas encore posée)."""
+        self.setPreviewError(None)
         if self.app.sketch is not None and not self.app.curved:
             self.app.showSketchPreview()
         else:
@@ -4026,30 +4279,39 @@ class TextAdjustDialog(QtGui.QDialog):
     # ------------------------------------------------
     # Toggle Pad
     # ------------------------------------------------
-    def onPadToggled(self, checked):
-        if checked:
-            self.cavityCheck.setChecked(False)
-            self.applyChanges()
-            if self.livePreviewCheck.isChecked():
-                self.app.showPadPreview()
-            else:
-                self.hidePreview()
-        else:
+    def volumePreviewShown(self):
+        """Un aperçu du volume (Pad, Cavité ou résultat) est-il affiché ?"""
+        pv = self.app.previewObj
+        try:
+            return pv is not None and pv.Name.startswith(
+                ("PreviewPad", "PreviewPocket", "PreviewResult"))
+        except Exception:
+            return False
+
+    def onOperationToggled(self, checked, other):
+        """Pad ou Cavité coché : l'autre se décoche. Un aperçu affiché (ou le
+        temps réel) est aussitôt recalculé pour la nouvelle opération, en un
+        seul calcul ; sinon rien n'est montré jusqu'à Aperçu."""
+        if not checked:
             self.hidePreview()
+            return
+        # Avant de décocher l'autre case, qui retire l'aperçu affiché
+        keep = self.livePreviewCheck.isChecked() or self.volumePreviewShown()
+        other.setChecked(False)
+        if keep:
+            self.applyChanges(forcePreview=True)
+        else:
+            self.applyChanges()
+            self.hidePreview()
+
+    def onPadToggled(self, checked):
+        self.onOperationToggled(checked, self.cavityCheck)
 
     # ------------------------------------------------
     # Toggle Cavité
     # ------------------------------------------------
     def onCavityToggled(self, checked):
-        if checked:
-            self.padCheck.setChecked(False)
-            self.applyChanges()
-            if self.livePreviewCheck.isChecked():
-                self.app.showPocketPreview()
-            else:
-                self.hidePreview()
-        else:
-            self.hidePreview()
+        self.onOperationToggled(checked, self.padCheck)
 
     # ------------------------------------------------
     # Preview profondeur
@@ -4062,6 +4324,22 @@ class TextAdjustDialog(QtGui.QDialog):
     # ------------------------------------------------
     def updatePreview(self):
         self.applyChanges(forcePreview=True)
+
+    def showResult(self):
+        """La pièce telle qu'elle sera après Valider (calcul unique, plus lent
+        que l'aperçu) ; le premier changement de réglage revient à l'aperçu."""
+        if not (self.padCheck.isChecked() or self.cavityCheck.isChecked()):
+            QtGui.QMessageBox.information(self, tr("window_title"), tr("need_operation_result_msg"))
+            return
+        self.liveTimer.stop()
+        self.app.wantResult = True
+        QtGui.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+        try:
+            # Valeurs définitives : texte plat posé sur la face, sans décollement
+            self.applyChanges(forcePreview=True, lift=0.0)
+        finally:
+            self.app.wantResult = False
+            QtGui.QApplication.restoreOverrideCursor()
 
     # ------------------------------------------------
     # Changement utilisateur
@@ -4076,13 +4354,22 @@ class TextAdjustDialog(QtGui.QDialog):
         self.scheduleLive(LIVE_DELAY_TEXT)
 
     def scheduleLive(self, delay_ms):
+        if self.app.resultShown and not self.finished_:
+            # Un réglage change : le résultat affiché n'est plus juste, retour
+            # à l'aperçu transparent (même sans temps réel)
+            self.app.clearPreview()
+            self.refreshAfterResult = True
+            self.liveTimer.start(delay_ms)
+            return
         if self.livePreviewCheck.isChecked() and not self.finished_:
             self.liveTimer.start(delay_ms)  # relancé à chaque changement
 
     def flushLive(self):
         self.liveTimer.stop()
-        if self.livePreviewCheck.isChecked() and not self.finished_:
-            self.applyChanges()
+        refresh = getattr(self, "refreshAfterResult", False)
+        self.refreshAfterResult = False
+        if (self.livePreviewCheck.isChecked() or refresh) and not self.finished_:
+            self.applyChanges(forcePreview=refresh)
 
     def eventFilter(self, obj, event):
         if (obj is self.textEdit and event.type() == QtCore.QEvent.FocusOut
