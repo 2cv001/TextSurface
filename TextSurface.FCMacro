@@ -51,7 +51,7 @@ TRANSLATIONS = {
         "invalid_selection_title": "Sélection invalide",
         "invalid_selection_msg": "Sélectionnez une FACE appartenant à un Body PartDesign "
                                  "(et, pour écrire en anneau sur une face plane, une de ses "
-                                 "arêtes circulaires).",
+                                 "arêtes circulaires ; pour y poser un dessin, une esquisse).",
         "ring_edge_msg": "Texte en anneau : l'arête choisie doit être un cercle (ou un arc) "
                          "posé sur la face plane sélectionnée.",
         "ring_center_msg": "Texte en anneau : le texte dépasse le centre du cercle. Réduisez la "
@@ -76,7 +76,35 @@ TRANSLATIONS = {
         "wrap_axis_msg": "le point choisi est sur l'axe de la surface (pôle d'une sphère…) : "
                          "cliquez ailleurs sur la face.",
         "need_operation_msg": "Sur une face courbe, cochez Pad ou Cavité.",
+        "need_operation_sketch_msg": "Cochez Pad ou Cavité.",
         "wrap_error_msg": "Impossible d'enrouler le texte :",
+
+        # Esquisse posée sur une face plane
+        "sketch_source": "Esquisse : {}",
+        "label_source": "Source :",
+        "source_text": "Texte",
+        "tip_source": "Ce qui est posé sur la face : le texte ci-dessous, ou une esquisse du "
+                      "document (logo, formes, texte du Sketcher…).\nSont proposées les esquisses "
+                      "libres (pas déjà utilisées, pas dans un autre Body) et faites de contours "
+                      "fermés.\nL'esquisse est attachée à la face, puis un Pad ou une Cavité "
+                      "FreeCAD la prend comme profil : on la modifie ensuite dans le Sketcher.",
+        "tip_source_curved": "Esquisse : seulement pour un texte droit sur une face plane, "
+                             "pour l'instant.",
+        "tip_source_edit": "La source d'un texte existant ne se change pas.",
+        "several_sketches_msg": "Sélectionnez une seule esquisse (et la face plane où la poser).",
+        "sketch_need_face_msg": "Sélectionnez aussi la face plane où poser l'esquisse.",
+        "sketch_face_msg": "Pour l'instant, une esquisse ne peut être posée que sur une face plane.",
+        "sketch_with_text_msg": "Sélectionnez soit un texte à modifier, soit une esquisse à poser, "
+                                "pas les deux.",
+        "sketch_used_msg": "L'esquisse « {sketch} » est déjà utilisée par : {users}.\n"
+                           "Choisissez une esquisse libre, ou dupliquez-la.",
+        "sketch_other_body_msg": "L'esquisse « {sketch} » appartient à un autre Body que la face "
+                                 "choisie. Choisissez une esquisse libre, ou dupliquez-la.",
+        "sketch_no_closed_msg": "L'esquisse « {sketch} » n'a aucun contour fermé : il n'y a "
+                                "rien à mettre en relief ou en creux.",
+        "sketch_open_msg": "L'esquisse « {sketch} » a {n} contour(s) ouvert(s) : FreeCAD ne peut "
+                           "pas en faire un Pad ou une Cavité.\nFermez-les, ou passez-les en "
+                           "géométrie de construction.",
 
         # Fenêtre principale
         "window_title": "Réglages du texte",
@@ -252,7 +280,8 @@ TRANSLATIONS = {
         # Selection messages
         "invalid_selection_title": "Invalid selection",
         "invalid_selection_msg": "Select a FACE belonging to a PartDesign Body (and, to write "
-                                 "in a ring on a planar face, one of its circular edges).",
+                                 "in a ring on a planar face, one of its circular edges; to put "
+                                 "a drawing on it, a sketch).",
         "ring_edge_msg": "Ring text: the chosen edge must be a circle (or an arc) lying on the "
                          "selected planar face.",
         "ring_center_msg": "Ring text: the text goes past the centre of the circle. Reduce the "
@@ -276,7 +305,32 @@ TRANSLATIONS = {
         "wrap_axis_msg": "the chosen point is on the axis of the surface (pole of a sphere…): "
                          "click elsewhere on the face.",
         "need_operation_msg": "On a curved face, check Pad or Pocket.",
+        "need_operation_sketch_msg": "Check Pad or Pocket.",
         "wrap_error_msg": "Unable to wrap the text:",
+
+        # Sketch placed on a planar face
+        "sketch_source": "Sketch: {}",
+        "label_source": "Source:",
+        "source_text": "Text",
+        "tip_source": "What is put on the face: the text below, or a sketch of the document "
+                      "(logo, shapes, Sketcher text…).\nOffered sketches are free ones (not "
+                      "already used, not in another Body) made of closed outlines.\nThe sketch "
+                      "is attached to the face, then a FreeCAD Pad or Pocket uses it as its "
+                      "profile: edit it afterwards in the Sketcher.",
+        "tip_source_curved": "Sketch: only for straight text on a planar face, for now.",
+        "tip_source_edit": "The source of an existing text cannot be changed.",
+        "several_sketches_msg": "Select a single sketch (and the planar face to put it on).",
+        "sketch_need_face_msg": "Also select the planar face to put the sketch on.",
+        "sketch_face_msg": "For now, a sketch can only be put on a planar face.",
+        "sketch_with_text_msg": "Select either a text to edit or a sketch to place, not both.",
+        "sketch_used_msg": "The sketch \"{sketch}\" is already used by: {users}.\n"
+                           "Choose a free sketch, or duplicate it.",
+        "sketch_other_body_msg": "The sketch \"{sketch}\" belongs to another Body than the chosen "
+                                 "face. Choose a free sketch, or duplicate it.",
+        "sketch_no_closed_msg": "The sketch \"{sketch}\" has no closed outline: there is nothing "
+                                "to pad or pocket.",
+        "sketch_open_msg": "The sketch \"{sketch}\" has {n} open outline(s): FreeCAD cannot pad "
+                           "or pocket it.\nClose them, or turn them into construction geometry.",
 
         # Main window
         "window_title": "Text settings",
@@ -1352,6 +1406,12 @@ FLAT_PROPS = [
     ("App::PropertyBool", "Mirror"),
 ]
 
+# Esquisse posée sur une face plane : mêmes réglages, plus le centre du dessin
+# (dans le repère de l'esquisse), placé au point voulu de la face.
+SKETCH_PROPS = FLAT_PROPS + [
+    ("App::PropertyVector", "SketchCenter"),
+]
+
 FROZEN_PROPS = [
     ("App::PropertyString", "TSKind"),
     ("App::PropertyLink", "ShapeString"),
@@ -2108,6 +2168,114 @@ def userPlacement(x, y, z, angle, mirror, lift=0.0):
     return user
 
 
+# -----------------------------------------------------------------------------
+# Esquisse posée sur une face plane
+# -----------------------------------------------------------------------------
+#
+# La macro fait ce qu'on ferait à la main : l'esquisse est attachée à la face
+# (FlatFace), puis un Pad ou un Pocket PartDesign la prend comme profil. Le
+# résultat ne contient que des objets FreeCAD ordinaires.
+
+CONTAINER_TYPES = ("PartDesign::Body", "App::Part", "App::DocumentObjectGroup")
+
+
+def isSketch(obj):
+    try:
+        return obj is not None and obj.isDerivedFrom("Sketcher::SketchObject")
+    except Exception:
+        return False
+
+
+def sketchFaces(sketch):
+    """Faces des contours fermés de l'esquisse, dans son propre repère (son
+    placement est ignoré : la macro la pose elle-même), trous compris.
+    Retourne (forme ou None, nombre de contours ouverts)."""
+    sh = sketch.Shape.copy()
+    sh.Placement = FreeCAD.Placement()
+    closed = [w for w in sh.Wires if w.isClosed()]
+    n_open = len(sh.Wires) - len(closed)
+    if not closed:
+        return None, n_open
+    return Part.makeFace(closed, "Part::FaceMakerBullseye"), n_open
+
+
+def _refersTo(value, target):
+    if value is target:
+        return True
+    if isinstance(value, (list, tuple)):
+        return any(_refersTo(v, target) for v in value)
+    return False
+
+
+def sketchUsers(sketch, _seen=None):
+    """Objets qui utilisent déjà l'esquisse par un lien (profil d'un Pad…).
+    Ne comptent pas : les conteneurs (Body, Part, groupe), les expressions
+    (une cellule qui lit une cote), ni un objet seulement attaché à
+    l'esquisse (une autre esquisse créée dessus) s'il ne sert lui-même à rien :
+    poser l'esquisse ne fait que le déplacer avec elle."""
+    seen = _seen if _seen is not None else {sketch.Name}
+    users = []
+    for o in sketch.InList:
+        # FreeCAD peut citer deux fois le même objet (deux liens)
+        if o.TypeId in CONTAINER_TYPES or o.Label in users:
+            continue
+        for p in o.PropertiesList:
+            if p == "ExpressionEngine" or "Link" not in o.getTypeIdOfProperty(p):
+                continue
+            try:
+                if not _refersTo(getattr(o, p), sketch):
+                    continue
+            except Exception:
+                continue
+            if p in ("AttachmentSupport", "Support"):  # Support : avant FreeCAD 1.0
+                if o.Name in seen:
+                    continue
+                seen.add(o.Name)
+                if not sketchUsers(o, seen):
+                    continue
+            users.append(o.Label)
+            break
+    return users
+
+
+def sketchProblem(sketch, body):
+    """Raison pour laquelle l'esquisse ne peut pas être posée sur une face du
+    Body (message), ou None si elle convient."""
+    label = sketch.Label
+    try:
+        sk_body = sketch.getParentGeoFeatureGroup()
+        while sk_body is not None and sk_body.TypeId != "PartDesign::Body":
+            sk_body = sk_body.getParentGeoFeatureGroup()
+    except Exception:
+        sk_body = None
+    if sk_body is not None and sk_body is not body:
+        return tr("sketch_other_body_msg").format(sketch=label)
+    users = sketchUsers(sketch)
+    if users:
+        return tr("sketch_used_msg").format(sketch=label, users=", ".join(users))
+    shape, n_open = sketchFaces(sketch)
+    if n_open:
+        # Le Pad / la Cavité de FreeCAD refuseraient l'esquisse
+        return tr("sketch_open_msg").format(sketch=label, n=n_open)
+    if shape is None:
+        return tr("sketch_no_closed_msg").format(sketch=label)
+    return None
+
+
+def freeSketches(doc, body):
+    """Esquisses du document qu'on peut poser sur une face du Body : libres
+    (pas déjà utilisées, pas dans un autre Body) et faites de contours fermés."""
+    found = []
+    for o in doc.Objects:
+        if isSketch(o):
+            try:
+                if sketchProblem(o, body) is None:
+                    found.append(o)
+            except Exception:
+                pass
+    return found
+
+
 def planarFaceOfEdge(obj, edge_name, pt=None):
     """Face plane bordée par une arête circulaire sélectionnée seule :
     (objet, nom de la face, None), ou None si l'arête n'est pas un cercle,
@@ -2301,6 +2469,13 @@ class TextSurfaceApp:
         self.ringEdge = None
         # Texte existant en cours de modification (None : nouveau texte)
         self.edit = None
+        # Esquisse à poser sur une face plane (None : texte). Elle n'est pas
+        # touchée pendant les réglages : seulement à la validation.
+        self.sketch = None
+        self.sketchShape = None
+        self.sketchCenter = FreeCAD.Vector()
+        self.sketchBase = FreeCAD.Placement()  # repère du texte sur la face
+        self.userPl = FreeCAD.Placement()
 
     # ------------------------------------------------
     # Trouver le Body parent
@@ -2337,8 +2512,24 @@ class TextSurfaceApp:
             self.baseOffset = ss.Placement.inverse().multiply(desired)
 
     def setUserOffset(self, x, y, z, angle, mirror, lift=0.0):
+        if self.sketch is not None:
+            # L'esquisse n'est posée qu'à la validation : on garde le réglage
+            self.userPl = userPlacement(x, y, z, angle, mirror)
+            return
         self.nouvelleShapeString.AttachmentOffset = self.baseOffset.multiply(
             userPlacement(x, y, z, angle, mirror, lift))
+
+    def sketchOffset(self):
+        """Décalage (repère du texte) qui met le centre du dessin à l'origine."""
+        return FreeCAD.Placement(self.sketchCenter * -1, FreeCAD.Rotation())
+
+    def sketchPlacement(self, lift=0.0):
+        """Placement de l'esquisse dans le Body : face, réglages, centrage."""
+        desired = self.sketchBase
+        if lift:
+            desired = desired.multiply(FreeCAD.Placement(
+                FreeCAD.Vector(0, 0, lift), FreeCAD.Rotation()))
+        return desired.multiply(self.userPl).multiply(self.sketchOffset())
 
     def flatParams(self):
         d = self.dlg
@@ -2350,12 +2541,42 @@ class TextSurfaceApp:
     # Effacer le preview
     # ------------------------------------------------
     def clearPreview(self):
+        self.seeThrough(False)
         if self.previewObj:
             try:
                 self.doc.removeObject(self.previewObj.Name)
             except Exception:
                 pass
             self.previewObj = None
+
+    def seeThrough(self, on):
+        """Aperçu d'une cavité : la pièce passe à 1 % de transparence. Son
+        aspect ne change pas, mais FreeCAD la dessine alors avec les objets
+        transparents, et la cavité (dans la matière) devient visible.
+        off : chaque objet retrouve sa transparence d'origine."""
+        saved = getattr(self, "_savedTransparency", None) or {}
+        if not on:
+            for name, value in saved.items():
+                obj = self.doc.getObject(name) if self.doc else None
+                try:
+                    if obj is not None and obj.ViewObject.Transparency == 1 != value:
+                        obj.ViewObject.Transparency = value
+                except Exception:
+                    pass
+            self._savedTransparency = {}
+            return
+        if saved or self.bodyOfFace is None or not FreeCAD.GuiUp:
+            return
+        for obj in self.bodyOfFace.Group:
+            try:
+                vo = obj.ViewObject
+                if obj.Visibility and hasattr(vo, "Transparency") and vo.Transparency == 0 \
+                        and obj.Shape.Solids:
+                    saved[obj.Name] = vo.Transparency
+                    vo.Transparency = 1
+            except Exception:
+                pass
+        self._savedTransparency = saved
 
     # ------------------------------------------------
     # Preview PAD / CAVITÉ (même direction que le résultat final)
@@ -2399,6 +2620,9 @@ class TextSurfaceApp:
         if self.curved:
             self.showWrapPreview(color, name)
             return
+        if self.sketch is not None:
+            self.showSketchPreview(depth, color, name)
+            return
         self.clearPreview()
 
         pl_body_global = self.bodyOfFace.getGlobalPlacement()
@@ -2414,11 +2638,33 @@ class TextSurfaceApp:
         obj.ViewObject.ShapeColor = color
         self.previewObj = obj
 
+    def showSketchPreview(self, depth=0.0, color=(0.3, 0.8, 1.0), name="PreviewSketch"):
+        """Aperçu de l'esquisse posée sur la face, sans toucher à l'esquisse :
+        ses faces seules (depth = 0), ou extrudées comme le Pad / la Cavité."""
+        self.clearPreview()
+        pl_body_global = self.bodyOfFace.getGlobalPlacement()
+        shape = self.sketchShape.copy()
+        # Dessin seul, ou cavité : posé à peine au-dessus de la face, sinon il
+        # se confond avec elle (la cavité, elle, est cachée dans la matière)
+        lift = EDIT_LIFT if depth <= 0 else 0.0
+        shape.Placement = pl_body_global.multiply(self.sketchPlacement(lift=lift))
+        if depth:
+            # Toujours du côté de la normale sortante (le miroir n'y change rien)
+            normal = pl_body_global.Rotation.multVec(self.sketchBase.Rotation.multVec(
+                FreeCAD.Vector(0, 0, 1)))
+            shape = shape.extrude(normal * (depth - lift))
+        obj = self.doc.addObject("Part::Feature", name)
+        obj.Shape = shape
+        obj.ViewObject.Transparency = 70 if depth > 0 else (40 if depth < 0 else 0)
+        obj.ViewObject.ShapeColor = color
+        self.previewObj = obj
+
     def showPadPreview(self):
         self.showPreview(self.dlg.padSpin.value(), (0.3, 0.8, 1.0), "PreviewPad")
 
     def showPocketPreview(self):
         self.showPreview(-self.dlg.cavitySpin.value(), (1.0, 0.4, 0.4), "PreviewPocket")
+        self.seeThrough(True)
 
     # ------------------------------------------------
     # Résultat final
@@ -2455,6 +2701,9 @@ class TextSurfaceApp:
         if self.edit is not None:
             self.applyEditResult()
             return
+        if self.sketch is not None:
+            self.applySketchResult()
+            return
         self.rebuildShapeStringInTransaction()
         ss = self.nouvelleShapeString
         mirror = self.dlg.mirrorCheck.isChecked()
@@ -2490,6 +2739,52 @@ class TextSurfaceApp:
 
         self.doc.recompute()
 
+    def applySketchResult(self):
+        """Ce qu'on ferait à la main, en une seule transaction : l'esquisse va
+        dans le Body de la face, s'attache à la face (FlatFace) avec le décalage
+        réglé, puis un Pad ou un Pocket PartDesign la prend comme profil."""
+        sk, body = self.sketch, self.bodyOfFace
+        d = self.dlg
+        mirror = d.mirrorCheck.isChecked()
+        self.clearPreview()
+        # Le texte de travail (non enregistré pour Annuler) ne sert plus
+        if self.nouvelleShapeString is not None:
+            self.doc.removeObject(self.nouvelleShapeString.Name)
+            self.nouvelleShapeString = None
+        self.doc.openTransaction(tr("transaction_name"))
+        if self.findBodyOf(sk) is not body:
+            # Sortie de son groupe éventuel (un objet n'a qu'un conteneur)
+            for parent in list(sk.InList):
+                if parent.TypeId in CONTAINER_TYPES and sk in getattr(parent, "Group", []):
+                    parent.removeObject(sk)
+            body.addObject(sk)
+        # Attache coupée le temps de changer de support : sinon FreeCAD calcule
+        # un instant l'ancien mode (ObjectXY…) sur la face, et le signale
+        sk.MapMode = "Deactivated"
+        sk.MapReversed = False
+        sk.AttachmentOffset = FreeCAD.Placement()
+        sk.AttachmentSupport = [(self.selObj, self.nomFace)]
+        sk.MapMode = "FlatFace"
+        sk.recompute()
+        # Placement d'attache (sans décalage) * décalage = placement voulu
+        base = sk.Placement.inverse().multiply(self.sketchBase)
+        sk.AttachmentOffset = base.multiply(self.userPl).multiply(self.sketchOffset())
+        sk.recompute()
+        if d.padCheck.isChecked():
+            feat = body.newObject("PartDesign::Pad", tr("pad_object_name"))
+            feat.Length = d.padSpin.value()
+        else:
+            feat = body.newObject("PartDesign::Pocket", tr("cavity_object_name"))
+            feat.Length = d.cavitySpin.value()
+        feat.Profile = sk
+        feat.Reversed = mirror
+        sk.Visibility = False
+        # Réglages mémorisés (propriétés ordinaires), pour une modification future
+        values = self.flatParams()
+        values.update(TSKind="sketch", BaseOffset=base, SketchCenter=self.sketchCenter)
+        storeProps(feat, SKETCH_PROPS, values)
+        self.doc.recompute()
+
     def makeFrozenText(self, name, additive, p):
         """Texte figé : volume calculé une fois, ajouté par un Booléen PartDesign.
         Uniquement des objets FreeCAD standard : le fichier fonctionne partout,
@@ -2514,6 +2809,7 @@ class TextSurfaceApp:
             self.clearPreview()
             self.doc.commitTransaction()
             return
+        self.seeThrough(False)
         # Les objets de travail ne sont pas enregistrés pour Annuler :
         # on les retire simplement, sans toucher à l'historique.
         leftovers = []
@@ -2585,8 +2881,9 @@ class TextSurfaceApp:
     def analyseSelection(self):
         """Textes existants sélectionnés (dans l'arbre, ou par un clic sur leurs
         lettres), faces et arêtes sélectionnées : [(objet, élément, point
-        cliqué global)]."""
-        texts, faces, edges = [], [], []
+        cliqué global)], et esquisses (dans l'arbre ou par un clic sur un de
+        leurs traits)."""
+        texts, faces, edges, sketches = [], [], [], []
 
         def addText(rec):
             if all(r["feature"] is not rec["feature"] for r in texts):
@@ -2595,6 +2892,10 @@ class TextSurfaceApp:
         for sel in FreeCADGui.Selection.getSelectionEx():
             obj = sel.Object
             subs = list(sel.SubElementNames)
+            if isSketch(obj):
+                if obj not in sketches:
+                    sketches.append(obj)
+                continue
             if not subs:
                 rec = findTextRecord(obj)
                 if rec:
@@ -2613,7 +2914,7 @@ class TextSurfaceApp:
                     addText(rec)
                 else:
                     faces.append((obj, sub, pt))
-        return texts, faces, edges
+        return texts, faces, edges, sketches
 
     def textAtPoint(self, obj, sub, pt):
         """Texte de la macro dont une lettre a été cliquée. La face cliquée est
@@ -2923,9 +3224,19 @@ class TextSurfaceApp:
         self.FichierPoliceDeCaracteres = loadFontFromIni(DefaultFont)
 
         # --- Analyse de la sélection : faces, et texte existant éventuel ---
-        texts, faces, edges = self.analyseSelection()
+        texts, faces, edges, sketches = self.analyseSelection()
         if len(texts) > 1:
             self.warn(tr("several_texts_msg"))
+            return
+        if sketches:
+            if texts:
+                self.warn(tr("sketch_with_text_msg"))
+            elif len(sketches) > 1:
+                self.warn(tr("several_sketches_msg"))
+            elif not faces:
+                self.warn(tr("sketch_need_face_msg"))
+            else:
+                self.startWithSketch(faces[0], sketches[0])
             return
         if texts:
             self.runEdit(texts[0], faces[0] if faces else None, edges[0] if edges else None)
@@ -3061,6 +3372,54 @@ class TextSurfaceApp:
             textsurfdialog.updatePreview()
 
 
+    def startWithSketch(self, face_sel, sketch):
+        """Face et esquisse sélectionnées ensemble : vérifications, puis la
+        fenêtre habituelle, ouverte avec l'esquisse choisie comme source."""
+        obj = face_sel[0]
+        body = self.findBodyOf(obj)
+        if body is None:
+            QtGui.QMessageBox.warning(None, tr("invalid_selection_title"),
+                                      tr("invalid_selection_msg"))
+            return
+        if not isPlanarFace(obj.Shape.getElement(face_sel[1])):
+            self.warn(tr("sketch_face_msg"))
+            return
+        problem = sketchProblem(sketch, body)
+        if problem:
+            self.warn(problem)
+            return
+        self.start(face_sel)
+        if self.dlg is not None:
+            self.dlg.selectSource(sketch)
+
+    def useSketch(self, sketch):
+        """Prend l'esquisse comme source (face plane). Retourne un message si
+        elle ne convient pas. L'esquisse n'est modifiée qu'à la validation."""
+        problem = sketchProblem(sketch, self.bodyOfFace)
+        if problem:
+            return problem
+        face = self.selObj.Shape.getElement(self.nomFace)
+        shape, _ = sketchFaces(sketch)
+        self.sketch = sketch
+        self.sketchShape = shape
+        self.sketchCenter = shape.BoundBox.Center
+        self.sketchCenter.z = 0.0
+        # Repère du texte sur la face (centre de la face, haut selon la vue),
+        # comme pour un texte ; les réglages de la fenêtre s'y ajoutent.
+        self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace))
+        _, self.normalLocal = faceCenterAndNormal(face)
+        if self.nouvelleShapeString is not None:
+            self.nouvelleShapeString.Visibility = False
+        return None
+
+    def useText(self):
+        """Revient au texte comme source : le texte de travail réapparaît."""
+        self.sketch = None
+        self.clearPreview()
+        if self.nouvelleShapeString is not None and not self.curved:
+            self.nouvelleShapeString.Visibility = True
+
+
 class TextAdjustDialog(QtGui.QDialog):
     def __init__(self, app, parent=None):
         super(TextAdjustDialog, self).__init__(parent)
@@ -3080,6 +3439,22 @@ class TextAdjustDialog(QtGui.QDialog):
         self.setWindowTitle(tr("window_title"))
 
         layout = QtGui.QFormLayout()
+
+        # --- Source : texte, ou esquisse libre du document (face plane) ---
+        self.sourceCombo = QtGui.QComboBox()
+        self.sourceCombo.addItem(tr("source_text"), "")
+        self.sourceTip = "tip_source"
+        if app.edit is not None:
+            self.sourceTip = "tip_source_edit"
+        elif app.curved:
+            self.sourceTip = "tip_source_curved"
+        else:
+            for sk in freeSketches(app.doc, app.bodyOfFace):
+                self.sourceCombo.addItem(tr("sketch_source").format(sk.Label), sk.Name)
+        self.sourceCombo.setEnabled(self.sourceCombo.count() > 1)
+        self.sourceIndex = 0
+        self.sourceCombo.currentIndexChanged.connect(self.onSourceChanged)
+        layout.addRow(tr("label_source"), self.sourceCombo)
 
         # --- Texte ---
         # Plusieurs lignes possibles : Entrée passe à la ligne
@@ -3304,6 +3679,7 @@ class TextAdjustDialog(QtGui.QDialog):
     # ------------------------------------------------
     def setToolTips(self):
         tips = {
+            self.sourceCombo: self.sourceTip,
             self.textEdit: "tip_text",
             self.alignCombo: "tip_align",
             self.spacingSpin: "tip_spacing",
@@ -3366,8 +3742,11 @@ class TextAdjustDialog(QtGui.QDialog):
             self.parametricCheck.blockSignals(False)
 
     def onAccept(self):
-        if self.app.curved and not (self.padCheck.isChecked() or self.cavityCheck.isChecked()):
-            QtGui.QMessageBox.information(self, tr("window_title"), tr("need_operation_msg"))
+        sketch = self.app.sketch is not None
+        if (self.app.curved or sketch) and not (self.padCheck.isChecked()
+                                               or self.cavityCheck.isChecked()):
+            QtGui.QMessageBox.information(self, tr("window_title"), tr(
+                "need_operation_sketch_msg" if sketch else "need_operation_msg"))
             return
         if not self.finished_:
             self.finished_ = True
@@ -3437,6 +3816,9 @@ class TextAdjustDialog(QtGui.QDialog):
             self.applyChanges(forcePreview=True)
 
     def applyChanges(self, forcePreview=False, lift=EDIT_LIFT):
+        if self.app.sketch is not None:
+            self.applySketchChanges(forcePreview)
+            return
 
         lines = textLines(self.textEdit.toPlainText())
         if lines:
@@ -3490,6 +3872,61 @@ class TextAdjustDialog(QtGui.QDialog):
         else:
             self.app.clearPreview()
 
+    def applySketchChanges(self, forcePreview=False):
+        """Esquisse : réglages gardés en mémoire, puis aperçu. Sans aperçu du
+        volume, le dessin seul est montré à sa place (comme le texte qui suit
+        les réglages)."""
+        self.app.setUserOffset(self.xSpin.value(), self.ySpin.value(), self.zSpin.value(),
+                               self.rotSpin.value(), self.mirrorCheck.isChecked())
+        if (self.livePreviewCheck.isChecked() or forcePreview) and self.padCheck.isChecked():
+            self.app.showPadPreview()
+        elif (self.livePreviewCheck.isChecked() or forcePreview) and self.cavityCheck.isChecked():
+            self.app.showPocketPreview()
+        else:
+            self.app.showSketchPreview()
+
+    def selectSource(self, sketch):
+        """Choisit l'esquisse dans la liste Source (sélection face + esquisse)."""
+        i = self.sourceCombo.findData(sketch.Name)
+        if i > 0:
+            self.sourceCombo.setCurrentIndex(i)
+
+    def onSourceChanged(self, index):
+        name = self.sourceCombo.itemData(index)
+        sketch = self.app.doc.getObject(name) if name else None
+        if sketch is not None:
+            problem = self.app.useSketch(sketch)
+            if problem:
+                # Esquisse devenue inutilisable depuis l'ouverture de la fenêtre
+                QtGui.QMessageBox.warning(self, tr("window_title"), problem)
+                self.sourceCombo.blockSignals(True)
+                self.sourceCombo.setCurrentIndex(self.sourceIndex)
+                self.sourceCombo.blockSignals(False)
+                return
+        else:
+            self.app.useText()
+        self.sourceIndex = index
+        # Le dessin d'une esquisse se modifie dans le Sketcher, pas ici
+        text_mode = sketch is None
+        for w in (self.textEdit, self.fontEdit, self.fontBtn, self.sizeSpin):
+            if not getattr(w, "boundByExpression", False):
+                w.setEnabled(text_mode)
+        self.updateLineWidgets()
+        if text_mode:
+            self.applyChanges()
+            if self.livePreviewCheck.isChecked():
+                self.updatePreview()
+        else:
+            self.applySketchChanges()
+
+    def hidePreview(self):
+        """Plus d'aperçu du volume : rien (texte, déjà visible) ou le dessin
+        seul (esquisse, pas encore posée)."""
+        if self.app.sketch is not None:
+            self.app.showSketchPreview()
+        else:
+            self.app.clearPreview()
+
     # ------------------------------------------------
     # Toggle Pad
     # ------------------------------------------------
@@ -3500,9 +3937,9 @@ class TextAdjustDialog(QtGui.QDialog):
             if self.livePreviewCheck.isChecked():
                 self.app.showPadPreview()
             else:
-                self.app.clearPreview()
+                self.hidePreview()
         else:
-            self.app.clearPreview()
+            self.hidePreview()
 
     # ------------------------------------------------
     # Toggle Cavité
@@ -3514,9 +3951,9 @@ class TextAdjustDialog(QtGui.QDialog):
             if self.livePreviewCheck.isChecked():
                 self.app.showPocketPreview()
             else:
-                self.app.clearPreview()
+                self.hidePreview()
         else:
-            self.app.clearPreview()
+            self.hidePreview()
 
     # ------------------------------------------------
     # Preview profondeur
@@ -3559,7 +3996,7 @@ class TextAdjustDialog(QtGui.QDialog):
 
     def updateLineWidgets(self):
         """Alignement et interligne ne servent qu'à partir de deux lignes."""
-        multi = len(textLines(self.textEdit.toPlainText())) > 1
+        multi = len(textLines(self.textEdit.toPlainText())) > 1 and self.app.sketch is None
         for w in (self.alignCombo, self.spacingSpin, self.spacingLabel):
             if not getattr(w, "boundByExpression", False):
                 w.setEnabled(multi)
