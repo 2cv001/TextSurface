@@ -79,6 +79,8 @@ TRANSLATIONS = {
         "need_operation_sketch_msg": "Cochez Pad ou Cavité.",
         "wrap_error_msg": "Impossible d'enrouler le texte :",
         "fix_settings_msg": "Rien n'a été créé. Corrigez les réglages, puis validez de nouveau.",
+        "result_error_msg": "Impossible de calculer le résultat :",
+        "need_operation_result_msg": "Cochez Pad ou Cavité pour voir le résultat.",
         "final_error_msg": "Le texte n'a pas pu être créé ; la pièce n'a pas été modifiée.",
 
         # Esquisse posée sur une face (plane : Pad / Cavité ; courbe : enroulée)
@@ -168,6 +170,7 @@ TRANSLATIONS = {
 
         # Boutons
         "btn_apply": "Aperçu",
+        "btn_result": "Voir le résultat",
         "btn_validate": "Valider",
         "btn_cancel": "Abandon",
         "btn_browse": "Choisir…",
@@ -215,10 +218,16 @@ TRANSLATIONS = {
         "tip_pad": "Texte en relief : ajoute de la matière.",
         "tip_cavity_depth": "Profondeur de la gravure, en mm.",
         "tip_cavity": "Texte gravé : retire de la matière.",
-        "tip_live": "Met l'aperçu à jour dès qu'on s'arrête de taper ou de changer un réglage.",
+        "tip_live": "Met l'aperçu (transparent) à jour dès qu'on s'arrête de taper ou de "
+                    "changer un réglage ; le bouton Aperçu est alors caché.\n"
+                    "Pour voir la pièce telle qu'elle sera : Voir le résultat.",
         "tip_help": "Ouvre l'aide de la macro sur GitHub, dans le navigateur.",
         "tip_apply": "Met à jour l'aperçu avec les réglages actuels, sans rien changer "
                      "dans la pièce : c'est Valider qui crée le texte.",
+        "tip_result": "Montre la pièce telle qu'elle sera après Valider : texte soudé ou "
+                      "gravé, opaque, de la couleur de la pièce. Rien n'est créé.\n"
+                      "Plus lent que l'aperçu (quelques secondes sur une face courbe) ; "
+                      "le premier changement de réglage revient à l'aperçu.",
         "tip_validate": "Crée le texte dans la pièce et ferme la fenêtre.\n"
                         "Un seul Annuler (Ctrl+Z) défait toute l'opération.\n"
                         "Pour le modifier ensuite (rotation, décalages, taille…) : "
@@ -318,6 +327,8 @@ TRANSLATIONS = {
         "need_operation_sketch_msg": "Check Pad or Pocket.",
         "wrap_error_msg": "Unable to wrap the text:",
         "fix_settings_msg": "Nothing was created. Change the settings, then click OK again.",
+        "result_error_msg": "Unable to compute the result:",
+        "need_operation_result_msg": "Tick Pad or Pocket to see the result.",
         "final_error_msg": "The text could not be created; the part was not changed.",
 
         # Sketch placed on a planar face
@@ -402,6 +413,7 @@ TRANSLATIONS = {
 
         # Buttons
         "btn_apply": "Preview",
+        "btn_result": "Show result",
         "btn_validate": "OK",
         "btn_cancel": "Cancel",
         "btn_browse": "Browse…",
@@ -449,10 +461,16 @@ TRANSLATIONS = {
         "tip_pad": "Raised text: adds material.",
         "tip_cavity_depth": "Engraving depth, in mm.",
         "tip_cavity": "Engraved text: removes material.",
-        "tip_live": "Updates the preview as soon as you stop typing or changing a setting.",
+        "tip_live": "Updates the (transparent) preview as soon as you stop typing or "
+                    "changing a setting; the Preview button is then hidden.\n"
+                    "To see the part as it will be: Show result.",
         "tip_help": "Opens the macro help on GitHub, in the browser.",
         "tip_apply": "Updates the preview with the current settings, without changing the "
                      "part: OK creates the text.",
+        "tip_result": "Shows the part as it will be after OK: text fused or engraved, "
+                      "opaque, in the colour of the part. Nothing is created.\n"
+                      "Slower than the preview (a few seconds on a curved face); "
+                      "the first change of a setting goes back to the preview.",
         "tip_validate": "Creates the text in the part and closes the window.\n"
                         "A single Undo (Ctrl+Z) reverts the whole operation.\n"
                         "To edit it afterwards (rotation, offsets, size…): select it, "
@@ -2543,6 +2561,9 @@ class TextSurfaceApp:
         self.sketch = None
         self.sketchShape = None
         self.pendingSketch = None  # esquisse sélectionnée avec la face
+        # « Voir le résultat » : demandé pour le prochain aperçu / affiché
+        self.wantResult = False
+        self.resultShown = False
         self.sketchCenter = FreeCAD.Vector()
         self.sketchBase = FreeCAD.Placement()  # repère du texte sur la face
         self.userPl = FreeCAD.Placement()
@@ -2611,6 +2632,7 @@ class TextSurfaceApp:
     # Effacer le preview
     # ------------------------------------------------
     def clearPreview(self):
+        self.endResultView()
         self.seeThrough(False)
         if self.previewObj:
             try:
@@ -2715,6 +2737,11 @@ class TextSurfaceApp:
 
     def showPreview(self, depth, color, name):
         self.reportPreviewError(None)
+        if self.wantResult:
+            # Bouton « Voir le résultat » : un seul calcul, pas de temps réel
+            self.wantResult = False
+            self.showResult(depth)
+            return
         if self.curved:
             self.showWrapPreview(color, name)
             return
@@ -2722,24 +2749,23 @@ class TextSurfaceApp:
             self.showSketchPreview(depth, color, name)
             return
         self.clearPreview()
-
-        pl_body_global = globalPlacement(self.bodyOfFace)
-        shape_copy = self.nouvelleShapeString.Shape.copy()
-        shape_copy.Placement = pl_body_global.multiply(self.nouvelleShapeString.Placement)
-
-        normal_global = pl_body_global.Rotation.multVec(self.normalLocal)
-        extruded = shape_copy.extrude(normal_global * depth)
-
         obj = self.doc.addObject("Part::Feature", name)
-        obj.Shape = extruded
+        obj.Shape = self.flatTextTool(depth)
         obj.ViewObject.Transparency = 70
         obj.ViewObject.ShapeColor = color
         self.previewObj = obj
 
-    def showSketchPreview(self, depth=0.0, color=(0.3, 0.8, 1.0), name="PreviewSketch"):
-        """Aperçu de l'esquisse posée sur la face, sans toucher à l'esquisse :
-        ses faces seules (depth = 0), ou extrudées comme le Pad / la Cavité."""
-        self.clearPreview()
+    def flatTextTool(self, depth):
+        """Texte plat extrudé (comme le Pad / la Cavité), repère du document."""
+        pl_body_global = globalPlacement(self.bodyOfFace)
+        shape_copy = self.nouvelleShapeString.Shape.copy()
+        shape_copy.Placement = pl_body_global.multiply(self.nouvelleShapeString.Placement)
+        normal_global = pl_body_global.Rotation.multVec(self.normalLocal)
+        return shape_copy.extrude(normal_global * depth)
+
+    def sketchTool(self, depth):
+        """Esquisse posée sur la face, repère du document : ses faces seules
+        (depth = 0), ou extrudées comme le Pad / la Cavité."""
         pl_body_global = globalPlacement(self.bodyOfFace)
         shape = self.sketchShape.copy()
         # Dessin seul, ou cavité : posé à peine au-dessus de la face, sinon il
@@ -2751,6 +2777,76 @@ class TextSurfaceApp:
             normal = pl_body_global.Rotation.multVec(self.sketchBase.Rotation.multVec(
                 FreeCAD.Vector(0, 0, 1)))
             shape = shape.extrude(normal * (depth - lift))
+        return shape
+
+    def resultBase(self):
+        """Ce que le texte modifiera : la pièce avant ce texte (en modification)
+        ou le Tip du Body."""
+        base = None
+        if self.edit is not None:
+            base = getattr(self.edit["feature"], "BaseFeature", None)
+        return base or self.bodyOfFace.Tip
+
+    def showResult(self, depth):
+        """La pièce telle qu'elle sera après Valider : texte soudé (relief) ou
+        gravé, opaque, de la couleur de la pièce. Rien n'est créé dans l'arbre :
+        un objet d'aperçu remplace l'affichage du Body le temps de le voir."""
+        self.clearPreview()
+        body = self.bodyOfFace
+        pl_body_global = globalPlacement(body)
+        try:
+            if self.curved:
+                tool = self.wrapTool()
+                tool.Placement = pl_body_global.multiply(tool.Placement)
+            elif self.sketch is not None:
+                tool = self.sketchTool(depth)
+            else:
+                tool = self.flatTextTool(depth)
+            base_obj = self.resultBase()
+            base = base_obj.Shape.copy()
+            base.Placement = pl_body_global.multiply(
+                shapeToBody(base_obj, body)).multiply(base.Placement)
+            result = combineWithBase(base, tool, depth > 0)
+        except Exception as e:
+            msg = "{} {}".format(tr("result_error_msg"), e)
+            FreeCAD.Console.PrintError(msg + "\n")
+            self.reportPreviewError(msg)
+            return
+        obj = self.doc.addObject("Part::Feature", "PreviewResult")
+        obj.Shape = result
+        try:
+            obj.ViewObject.ShapeColor = body.Tip.ViewObject.ShapeColor
+        except Exception:
+            pass
+        self.previewObj = obj
+        # Le Body (et le texte ou l'esquisse de travail) cachés le temps de voir
+        self._hiddenForResult = []
+        for o in (body, self.nouvelleShapeString, self.sketch):
+            try:
+                if o is not None and o.Visibility:
+                    o.Visibility = False
+                    self._hiddenForResult.append(o.Name)
+            except Exception:
+                pass
+        self.resultShown = True
+
+    def endResultView(self):
+        """Fin de « Voir le résultat » : la pièce réapparaît telle qu'elle était."""
+        for name in getattr(self, "_hiddenForResult", None) or []:
+            obj = self.doc.getObject(name) if self.doc else None
+            if obj is not None:
+                try:
+                    obj.Visibility = True
+                except Exception:
+                    pass
+        self._hiddenForResult = []
+        self.resultShown = False
+
+    def showSketchPreview(self, depth=0.0, color=(0.3, 0.8, 1.0), name="PreviewSketch"):
+        """Aperçu de l'esquisse posée sur la face, sans toucher à l'esquisse :
+        ses faces seules (depth = 0), ou extrudées comme le Pad / la Cavité."""
+        self.clearPreview()
+        shape = self.sketchTool(depth)
         obj = self.doc.addObject("Part::Feature", name)
         obj.Shape = shape
         obj.ViewObject.Transparency = 70 if depth > 0 else (40 if depth < 0 else 0)
@@ -2762,7 +2858,8 @@ class TextSurfaceApp:
 
     def showPocketPreview(self):
         self.showPreview(-self.dlg.cavitySpin.value(), (1.0, 0.4, 0.4), "PreviewPocket")
-        self.seeThrough(True)
+        if not self.resultShown:
+            self.seeThrough(True)
 
     # ------------------------------------------------
     # Résultat final
@@ -2944,6 +3041,7 @@ class TextSurfaceApp:
             self.clearPreview()
             self.doc.commitTransaction()
             return
+        self.endResultView()
         self.seeThrough(False)
         # Les objets de travail ne sont pas enregistrés pour Annuler :
         # on les retire simplement, sans toucher à l'historique.
@@ -3772,6 +3870,10 @@ class TextAdjustDialog(QtGui.QDialog):
         self.applyBtn.clicked.connect(self.updatePreview)
         btnLayout.addWidget(self.applyBtn)
 
+        self.resultBtn = QtGui.QPushButton(tr("btn_result"))
+        self.resultBtn.clicked.connect(self.showResult)
+        btnLayout.addWidget(self.resultBtn)
+
         self.validateBtn = QtGui.QPushButton(tr("btn_validate"))
         self.validateBtn.clicked.connect(self.onAccept)
         btnLayout.addWidget(self.validateBtn)
@@ -3873,6 +3975,7 @@ class TextAdjustDialog(QtGui.QDialog):
             self.livePreviewCheck: "tip_live",
             self.helpBtn: "tip_help",
             self.applyBtn: "tip_apply",
+            self.resultBtn: "tip_result",
             self.validateBtn: "tip_validate",
             self.cancelBtn: "tip_cancel",
         }
@@ -4004,6 +4107,8 @@ class TextAdjustDialog(QtGui.QDialog):
             self.updatePreview()
 
     def onLivePreviewToggled(self, checked):
+        # En temps réel, l'aperçu suit tout seul : le bouton Aperçu ne sert plus
+        self.applyBtn.setVisible(not checked)
         if checked:
             self.applyChanges(forcePreview=True)
 
@@ -4183,6 +4288,22 @@ class TextAdjustDialog(QtGui.QDialog):
     def updatePreview(self):
         self.applyChanges(forcePreview=True)
 
+    def showResult(self):
+        """La pièce telle qu'elle sera après Valider (calcul unique, plus lent
+        que l'aperçu) ; le premier changement de réglage revient à l'aperçu."""
+        if not (self.padCheck.isChecked() or self.cavityCheck.isChecked()):
+            QtGui.QMessageBox.information(self, tr("window_title"), tr("need_operation_result_msg"))
+            return
+        self.liveTimer.stop()
+        self.app.wantResult = True
+        QtGui.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+        try:
+            # Valeurs définitives : texte plat posé sur la face, sans décollement
+            self.applyChanges(forcePreview=True, lift=0.0)
+        finally:
+            self.app.wantResult = False
+            QtGui.QApplication.restoreOverrideCursor()
+
     # ------------------------------------------------
     # Changement utilisateur
     # ------------------------------------------------
@@ -4196,13 +4317,22 @@ class TextAdjustDialog(QtGui.QDialog):
         self.scheduleLive(LIVE_DELAY_TEXT)
 
     def scheduleLive(self, delay_ms):
+        if self.app.resultShown and not self.finished_:
+            # Un réglage change : le résultat affiché n'est plus juste, retour
+            # à l'aperçu transparent (même sans temps réel)
+            self.app.clearPreview()
+            self.refreshAfterResult = True
+            self.liveTimer.start(delay_ms)
+            return
         if self.livePreviewCheck.isChecked() and not self.finished_:
             self.liveTimer.start(delay_ms)  # relancé à chaque changement
 
     def flushLive(self):
         self.liveTimer.stop()
-        if self.livePreviewCheck.isChecked() and not self.finished_:
-            self.applyChanges()
+        refresh = getattr(self, "refreshAfterResult", False)
+        self.refreshAfterResult = False
+        if (self.livePreviewCheck.isChecked() or refresh) and not self.finished_:
+            self.applyChanges(forcePreview=refresh)
 
     def eventFilter(self, obj, event):
         if (obj is self.textEdit and event.type() == QtCore.QEvent.FocusOut
