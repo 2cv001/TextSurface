@@ -1190,7 +1190,7 @@ def ringFrame(face, edge):
     if circ is None or not isPlanarFace(face):
         return None
     center, n = faceCenterAndNormal(face)
-    if abs(circ.Axis.dot(n)) < 0.9999 or abs((circ.Center - center).dot(n)) > 1e-4:
+    if abs(circ.Axis.dot(n)) < 0.9999 or abs((circ.Location - center).dot(n)) > 1e-4:
         return None
     for ref in (V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)):
         e1 = ref - n * ref.dot(n)
@@ -1198,7 +1198,7 @@ def ringFrame(face, edge):
             break
     e1.normalize()
     e2 = n.cross(e1)
-    return circ.Center, n, circ.Radius, e1, e2
+    return circ.Location, n, circ.Radius, e1, e2
 
 
 def ringSide(face, edge):
@@ -1224,7 +1224,7 @@ def ringDefaultOffset(face, edge, side, size):
     widths = []
     for e in face.Edges:
         c = circleOfEdge(e)
-        if c is None or (c.Center - C).Length > 1e-4 or abs(c.Radius - R) < 1e-6:
+        if c is None or (c.Location - C).Length > 1e-4 or abs(c.Radius - R) < 1e-6:
             continue
         w = R - c.Radius if side == "+R" else c.Radius - R
         if w > 0:
@@ -1363,7 +1363,7 @@ def locateCircleEdge(src, name, center=None, radius=None):
         c = circleOfEdge(e)
         if c is None:
             continue
-        d = (c.Center - center).Length + abs(c.Radius - (radius or 0.0))
+        d = (c.Location - center).Length + abs(c.Radius - (radius or 0.0))
         if best is None or d < best[0]:
             best = (d, i, e)
     if best is None:
@@ -1836,6 +1836,14 @@ def staleFrozenTexts(docs):
             ss = frozenShapeString(obj)
             if ss is None:
                 continue
+            # Propriété changée dans l'arbre sans recalcul du document (flèche
+            # bleue) : sa forme est encore l'ancienne. On recalcule ce seul
+            # texte avant de comparer, sinon le changement passerait inaperçu.
+            try:
+                if "Touched" in ss.State:
+                    ss.recompute()
+            except Exception:
+                pass
             if textSignature(ss) != obj.TextSignature:
                 out.append((obj, "text"))
                 continue
@@ -1850,7 +1858,7 @@ def staleFrozenTexts(docs):
                 if isFrozenRing(obj):
                     edge, _, moved = frozenEdge(obj, src)
                     circ = circleOfEdge(edge)
-                    if moved or (circ.Center - obj.RingCenter).Length > 1e-4 \
+                    if moved or (circ.Location - obj.RingCenter).Length > 1e-4 \
                             or abs(circ.Radius - obj.RingRadius) > 1e-4:
                         out.append((obj, "face"))
             except Exception:
@@ -2387,7 +2395,7 @@ def planarFaceOfEdge(obj, edge_name, pt=None):
 
 def _circleKey(edge):
     c = circleOfEdge(edge)
-    return (round(c.Center.x, 4), round(c.Center.y, 4), round(c.Center.z, 4),
+    return (round(c.Location.x, 4), round(c.Location.y, 4), round(c.Location.z, 4),
             round(c.Radius, 4))
 
 
@@ -3086,9 +3094,9 @@ class TextSurfaceApp:
                 if circ is None or body is None or self.findBodyOf(obj) is not body:
                     return None
                 move = shapeToBody(src, body).inverse().multiply(shapeToBody(obj, body))
-                edge, sub, _ = locateCircleEdge(src, "", move.multVec(circ.Center), circ.Radius)
+                edge, sub, _ = locateCircleEdge(src, "", move.multVec(circ.Location), circ.Radius)
                 c = circleOfEdge(edge)
-                if (c.Center - move.multVec(circ.Center)).Length > 1e-3 \
+                if (c.Location - move.multVec(circ.Location)).Length > 1e-3 \
                         or abs(c.Radius - circ.Radius) > 1e-3:
                     return None
             if ringFrame(face, edge) is None:
@@ -3109,14 +3117,16 @@ class TextSurfaceApp:
         self.upAxis = ringUpFromView(face, edge, self.anchorU, band, view_up)
         return self.ringOffset(face)
 
-    def ringOffset(self, face=None):
+    def ringOffset(self, face=None, height=None):
         """Offset Y qui centre le dessin dans l'anneau (dépend de sa hauteur
-        quand la face n'a pas de cercle voisin)."""
+        quand la face n'a pas de cercle voisin). height : hauteur à prendre
+        à la place de celle du dessin actuel (taille en cours de saisie)."""
         if face is None:
             face = self.selObj.Shape.getElement(self.nomFace)
         edge = self.ringEdgeShape()
         band = ringSide(face, edge)
-        offset = ringDefaultOffset(face, edge, band, self.sourceHeight())
+        offset = ringDefaultOffset(face, edge, band,
+                                   self.sourceHeight() if height is None else height)
         # Offset Y est compté vers le haut des lettres : il change de signe
         # quand le haut des lettres ne regarde pas l'arête
         return offset if self.upAxis == band else -offset
@@ -3768,13 +3778,23 @@ class TextAdjustDialog(QtGui.QDialog):
         if self.shape is not None:
             self.sizeSpin.setValue(self.shape.Size)
         layout.addRow(tr("label_text_size"), self.sizeSpin)
-        self.sizeSpin.valueChanged.connect(self.onUserChangedSomething)
+        self.sizeSpin.valueChanged.connect(self.onSizeChanged)
 
-        # --- Miroir ---
+        # --- Miroir, et à sa droite (texte en anneau) le sens du haut des lettres ---
         self.mirrorCheck = QtGui.QCheckBox(tr("mirror_checkbox"))
         self.mirrorCheck.setChecked(False)
-        layout.addRow(self.mirrorCheck)
         self.mirrorCheck.toggled.connect(self.onUserChangedSomething)
+        self.inwardCheck = QtGui.QCheckBox(tr("ring_inward_checkbox"))
+        self.inwardCheck.setChecked(app.upAxis == "-R")
+        self.inwardCheck.toggled.connect(self.onInwardToggled)
+        mirrorLayout = QtGui.QHBoxLayout()
+        mirrorLayout.addWidget(self.mirrorCheck)
+        mirrorLayout.addSpacing(24)
+        mirrorLayout.addWidget(self.inwardCheck)
+        mirrorLayout.addStretch()
+        layout.addRow(mirrorLayout)
+        # Après la mise en page : la case a sa fenêtre (sinon elle s'ouvrirait seule)
+        self.inwardCheck.setVisible(bool(app.ringEdge))
 
         # --- Offsets (dans le repère du texte) ---
         self.xSpin = QtGui.QDoubleSpinBox()
@@ -3801,13 +3821,6 @@ class TextAdjustDialog(QtGui.QDialog):
         self.rotSpin.valueChanged.connect(self.onUserChangedSomething)
         if app.ringEdge:
             layout.labelForField(self.rotSpin).setText(tr("label_rotation_ring"))
-
-        # --- Texte en anneau : sens du haut des lettres ---
-        self.inwardCheck = QtGui.QCheckBox(tr("ring_inward_checkbox"))
-        self.inwardCheck.setChecked(app.upAxis == "-R")
-        self.inwardCheck.toggled.connect(self.onInwardToggled)
-        layout.addRow(self.inwardCheck)
-        self.inwardCheck.setVisible(bool(app.ringEdge))
 
         # --- Pad / Cavité ---
         self.padSpin = QtGui.QDoubleSpinBox()
@@ -3847,12 +3860,6 @@ class TextAdjustDialog(QtGui.QDialog):
         # Sur une face plane, le Pad PartDesign est toujours paramétrique
         self.parametricCheck.setVisible(app.curved)
 
-        # --- Voir en temps réel ---
-        self.livePreviewCheck = QtGui.QCheckBox(tr("live_preview"))
-        self.livePreviewCheck.setChecked(False)
-        self.livePreviewCheck.toggled.connect(self.onLivePreviewToggled)
-        layout.addRow(self.livePreviewCheck)
-
         # --- Raison d'un aperçu impossible (cachée tant que tout va bien) ---
         self.errorLabel = QtGui.QLabel()
         self.errorLabel.setWordWrap(True)
@@ -3866,6 +3873,13 @@ class TextAdjustDialog(QtGui.QDialog):
         self.helpBtn = QtGui.QPushButton(tr("btn_help"))
         self.helpBtn.clicked.connect(showHelp)
         btnLayout.addWidget(self.helpBtn)
+
+        # --- Voir en temps réel : entre Aide et Aperçu, qu'il remplace ---
+        self.livePreviewCheck = QtGui.QCheckBox(tr("live_preview"))
+        self.livePreviewCheck.setChecked(False)
+        self.livePreviewCheck.toggled.connect(self.onLivePreviewToggled)
+        btnLayout.addSpacing(8)
+        btnLayout.addWidget(self.livePreviewCheck)
         btnLayout.addStretch()
 
         self.applyBtn = QtGui.QPushButton(tr("btn_apply"))
@@ -4194,6 +4208,23 @@ class TextAdjustDialog(QtGui.QDialog):
         else:
             self.app.showSketchPreview()
 
+    def recenterRing(self, height=None):
+        """Texte en anneau, Offset Y encore au réglage par défaut : recentré
+        pour la hauteur du dessin (s'il n'y a pas de cercle voisin), sinon un
+        texte agrandi déborderait de la pièce. Un Offset Y réglé à la main
+        n'est jamais changé."""
+        if not self.app.ringEdge or abs(self.ySpin.value() - self.ringY) >= 1e-9:
+            return
+        self.ringY = self.app.ringOffset(height=height)
+        self.ySpin.blockSignals(True)
+        self.ySpin.setValue(self.ringY)
+        self.ySpin.blockSignals(False)
+
+    def onSizeChanged(self, *args):
+        if self.app.sketch is None:
+            self.recenterRing(self.sizeSpin.value())
+        self.onUserChangedSomething()
+
     def selectSource(self, sketch):
         """Choisit l'esquisse dans la liste Source (sélection face + esquisse)."""
         i = self.sourceCombo.findData(sketch.Name)
@@ -4215,13 +4246,8 @@ class TextAdjustDialog(QtGui.QDialog):
         else:
             self.app.useText()
         self.sourceIndex = index
-        if self.app.ringEdge and abs(self.ySpin.value() - self.ringY) < 1e-9:
-            # Offset Y encore au réglage par défaut : recentré pour la hauteur
-            # du nouveau dessin (s'il n'y a pas de cercle voisin)
-            self.ringY = self.app.ringOffset()
-            self.ySpin.blockSignals(True)
-            self.ySpin.setValue(self.ringY)
-            self.ySpin.blockSignals(False)
+        # Hauteur du nouveau dessin ; pour le texte, la taille de la fenêtre
+        self.recenterRing(None if sketch is not None else self.sizeSpin.value())
         # Esquisse sur face plane : Pad / Cavité natifs, modifiés hors de la macro
         self.validateBtn.setToolTip(tr("tip_validate_sketch" if sketch is not None
                                        and not self.app.curved else "tip_validate"))
