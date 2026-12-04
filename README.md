@@ -157,6 +157,8 @@ The text is a ShapeString attached to the face; the macro then creates a perfect
 
 ### A sketch instead of a text
 
+<img src="images/sketch.png" width="400" alt="A sketch (geometric logo) put on a planar face, with a Pad">
+
 On a planar face, the macro can put a **sketch** in place of the text: a logo, shapes, or a text written with the Sketcher's text tool (FreeCAD 1.2). It does automatically what you would do by hand: attach the sketch to the face, then create a Pad or a Pocket whose profile is the sketch.
 
 Three ways to choose the sketch:
@@ -514,6 +516,8 @@ Le texte est un ShapeString attaché à la face, puis la macro crée un **Pad** 
 - Ces objets sont standard : le fichier fonctionne sur n'importe quel ordinateur, sans la macro. Exception : un [texte sur plusieurs lignes](#texte-sur-plusieurs-lignes), dont le ShapeString est calculé par la macro (voir la [section 9](#9-envoyer-un-fichier-à-quelquun)).
 
 ### Une esquisse à la place du texte
+
+<img src="images/sketch.png" width="400" alt="Une esquisse (logo géométrique) posée sur une face plane, avec un Pad">
 
 Sur une face plane, la macro peut poser une **esquisse** à la place du texte : un logo, des formes, ou un texte écrit avec l'outil texte du Sketcher (FreeCAD 1.2). Elle fait automatiquement ce qu'on ferait à la main : attacher l'esquisse à la face, puis créer un Pad ou une Cavité dont le profil est l'esquisse.
 
