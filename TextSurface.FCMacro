@@ -93,7 +93,9 @@ TRANSLATIONS = {
                       "fermés.\nFace plane : l'esquisse est attachée à la face, puis un Pad ou "
                       "une Cavité FreeCAD la prend comme profil.\nFace courbe, ou anneau : "
                       "elle est enroulée comme un texte (figée ou attachée).\nOn la modifie "
-                      "ensuite dans le Sketcher.",
+                      "ensuite dans le Sketcher ; sur face courbe, le résultat ne suit que si "
+                      "« Texte attaché à la face » est coché. Sinon, il suffit de relancer "
+                      "la macro pour que la nouvelle esquisse soit replacée.",
         "tip_source_edit": "La source d'un texte existant ne se change pas.",
         "several_sketches_msg": "Sélectionnez une seule esquisse (et la face où la poser).",
         "sketch_need_face_msg": "Sélectionnez aussi la face où poser l'esquisse.",
@@ -341,7 +343,9 @@ TRANSLATIONS = {
                       "already used, not in another Body) made of closed outlines.\nPlanar "
                       "face: the sketch is attached to the face, then a FreeCAD Pad or Pocket "
                       "uses it as its profile.\nCurved face, or ring: it is wrapped like a text "
-                      "(frozen or attached).\nEdit it afterwards in the Sketcher.",
+                      "(frozen or attached).\nEdit it afterwards in the Sketcher; on a curved "
+                      "face, the result follows only if \"Text attached to the face\" is checked. "
+                      "Otherwise, just run the macro again to put the new sketch back in place.",
         "tip_source_edit": "The source of an existing text cannot be changed.",
         "several_sketches_msg": "Select a single sketch (and the face to put it on).",
         "sketch_need_face_msg": "Also select the face to put the sketch on.",
