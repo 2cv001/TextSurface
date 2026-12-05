@@ -122,6 +122,7 @@ TRANSLATIONS = {
         "label_sketch_height": "Hauteur du dessin :",
         "tip_sketch_height": "Hauteur du dessin enroulé (ses contours fermés), en mm. L'esquisse "
                              "n'est pas modifiée : le dessin est mis à l'échelle.",
+        "sketch_natural_size": "Taille dans l'esquisse : {:.3f} mm.",
         "tip_sketch_height_flat": "Sur une face plane, le Pad lit l'esquisse telle quelle : "
                                   "pour changer la taille du dessin, modifiez l'esquisse.",
         "mirror_checkbox": "Miroir",
@@ -384,6 +385,7 @@ TRANSLATIONS = {
         "label_sketch_height": "Drawing height:",
         "tip_sketch_height": "Height of the wrapped drawing (its closed outlines), in mm. The "
                              "sketch is not changed: the drawing is scaled.",
+        "sketch_natural_size": "Size in the sketch: {:.3f} mm.",
         "tip_sketch_height_flat": "On a planar face, the Pad reads the sketch as it is: to "
                                   "change the size of the drawing, edit the sketch.",
         "mirror_checkbox": "Mirror",
@@ -1264,6 +1266,43 @@ def ringDefaultOffset(face, edge, side, size):
     if widths:
         return -min(widths) / 2.0
     return -(0.5 * size + 1.0)
+
+
+def ringFitHeight(face, edge, side):
+    """Plus grande hauteur de dessin qui tient dans l'anneau, placé par défaut
+    (voir ringDefaultOffset), avec une petite marge : entre l'arête et le cercle
+    concentrique voisin de la face ; sinon, vers le centre, sans l'atteindre ;
+    vers l'extérieur, sans dépasser le bord de la face. None : pas de limite."""
+    C, n, R, e1, e2 = ringFrame(face, edge)
+    widths = []
+    for e in face.Edges:
+        c = circleOfEdge(e)
+        if c is None or (c.Location - C).Length > 1e-4 or abs(c.Radius - R) < 1e-6:
+            continue
+        w = R - c.Radius if side == "+R" else c.Radius - R
+        if w > 0:
+            widths.append(w)
+    if widths:
+        return 0.9 * min(widths)  # centré dans la bande : 5 % de marge de chaque côté
+    if side == "+R":
+        room = R
+    else:
+        # Autour d'un trou : jusqu'au bord le plus proche de la face (écart
+        # mesuré entre arêtes, dans le même repère)
+        room = None
+        for e in face.Edges:
+            if e.isSame(edge):
+                continue
+            try:
+                d = e.distToShape(edge)[0]
+            except Exception:
+                continue
+            if d > 0 and (room is None or d < room):
+                room = d
+        if room is None:
+            return None
+    # Par défaut, le dessin commence à 1 mm de l'arête (voir ringDefaultOffset)
+    return 0.95 * (room - 1.0) if room > 2.0 else 0.5 * room
 
 
 def ringAngleOf(face, edge, point):
@@ -4077,6 +4116,15 @@ class TextSurfaceApp:
         self.sketch = sketch
         self.sketchShape = shape
         self.sketchHeight = 0.0  # nouvelle esquisse : sa taille
+        if self.ringEdge:
+            # Anneau : dessin trop grand réduit d'office pour qu'il tienne tout
+            # juste (jamais agrandi) ; la hauteur reste réglable dans la fenêtre
+            try:
+                fit = ringFitHeight(face, self.ringEdgeShape(), ringSide(face, self.ringEdgeShape()))
+            except Exception:
+                fit = None
+            if fit is not None and fit > 1e-6 and shape.BoundBox.YLength > fit:
+                self.sketchHeight = fit
         if self.curved:
             # Enroulée : les réglages de la face courbe servent tels quels
             return None
@@ -4699,6 +4747,7 @@ class TextAdjustDialog(QtGui.QDialog):
             value = self.sizeSpin.value()
             natural = app.sketchShape.BoundBox.YLength
             app.sketchHeight = 0.0 if abs(value - natural) < 1e-6 else value
+            self.updateSizeTip()
             self.recenterRing(app.sourceHeight())
         self.onUserChangedSomething()
 
@@ -4718,16 +4767,27 @@ class TextAdjustDialog(QtGui.QDialog):
             if getattr(self, "textSize", None) is not None:
                 self.sizeSpin.setValue(self.textSize)
             self.sizeSpin.setEnabled(self.shape is not None and not bound)
-            tip = "tip_size"
         else:
             self.sizeLabel.setText(tr("label_sketch_height"))
             if app.sketchShape is not None:
                 self.sizeSpin.setValue(app.sourceHeight())
             self.sizeSpin.setEnabled(app.curved and not bound)
-            tip = "tip_sketch_height" if app.curved else "tip_sketch_height_flat"
         self.sizeSpin.blockSignals(False)
-        if not bound:
-            self.sizeSpin.setToolTip(tr(tip))
+        self.updateSizeTip()
+
+    def updateSizeTip(self):
+        """Bulle de la taille ; dessin mis à l'échelle (par exemple réduit pour
+        tenir dans l'anneau) : sa taille dans l'esquisse."""
+        app = self.app
+        if getattr(self.sizeSpin, "boundByExpression", False):
+            return
+        if app.sketch is None:
+            self.sizeSpin.setToolTip(tr("tip_size"))
+            return
+        text = tr("tip_sketch_height" if app.curved else "tip_sketch_height_flat")
+        if app.sketchHeight and app.sketchShape is not None:
+            text += "\n" + tr("sketch_natural_size").format(app.sketchShape.BoundBox.YLength)
+        self.sizeSpin.setToolTip(text)
 
     def addSketchSource(self, sketch):
         """Ajoute l'esquisse à la liste Source. Enroulée, ses contours ouverts
