@@ -119,6 +119,11 @@ TRANSLATIONS = {
         "label_text": "Texte :",
         "label_font": "Police :",
         "label_text_size": "Taille du texte :",
+        "label_sketch_height": "Hauteur du dessin :",
+        "tip_sketch_height": "Hauteur du dessin enroulé (ses contours fermés), en mm. L'esquisse "
+                             "n'est pas modifiée : le dessin est mis à l'échelle.",
+        "tip_sketch_height_flat": "Sur une face plane, le Pad lit l'esquisse telle quelle : "
+                                  "pour changer la taille du dessin, modifiez l'esquisse.",
         "mirror_checkbox": "Miroir",
         "label_offset_x": "Offset X :",
         "label_offset_y": "Offset Y :",
@@ -376,6 +381,11 @@ TRANSLATIONS = {
         "label_text": "Text:",
         "label_font": "Font:",
         "label_text_size": "Text size:",
+        "label_sketch_height": "Drawing height:",
+        "tip_sketch_height": "Height of the wrapped drawing (its closed outlines), in mm. The "
+                             "sketch is not changed: the drawing is scaled.",
+        "tip_sketch_height_flat": "On a planar face, the Pad reads the sketch as it is: to "
+                                  "change the size of the drawing, edit the sketch.",
         "mirror_checkbox": "Mirror",
         "label_offset_x": "Offset X:",
         "label_offset_y": "Offset Y:",
@@ -1551,6 +1561,8 @@ FROZEN_PROPS = [
     # Placement donné au volume figé pour que le Booléen le lise au bon endroit
     # (voir frozenToolOffset)
     ("App::PropertyPlacement", "ToolOffset"),
+    # Esquisse : hauteur du dessin (0 : sa taille dans l'esquisse)
+    ("App::PropertyFloat", "SketchHeight"),
 ]
 
 
@@ -1581,13 +1593,14 @@ def textSignature(ss):
         return ""
 
 
-def flatTextShape(ss):
+def flatTextShape(ss, height=0.0):
     """Lettres du ShapeString à plat, dans son propre repère : son accroche et
     son placement sont ignorés pour un texte enroulé (seuls comptent le texte,
     la police, la taille…). Les réglages de la macro positionnent le texte.
     Une esquisse donne ses contours fermés, centrés comme un texte (centre de
     son encombrement à l'origine), lue directement même à travers une copie
-    liée (la position de la copie ne compte pas)."""
+    liée (la position de la copie ne compte pas). height : hauteur voulue du
+    dessin d'une esquisse, en mm (0 : sa taille dans l'esquisse)."""
     sketch = sourceSketch(ss)
     if sketch is not None:
         sh, _ = sketchFaces(sketch)
@@ -1595,6 +1608,9 @@ def flatTextShape(ss):
             return Part.Compound([])
         c = sh.BoundBox.Center
         sh.translate(FreeCAD.Vector(-c.x, -c.y, 0))
+        natural = sh.BoundBox.YLength
+        if height > 1e-9 and natural > 1e-9 and abs(height - natural) > 1e-9:
+            sh.scale(height / natural, FreeCAD.Vector())
         return sh
     sh = ss.Shape.copy()
     sh.Placement = FreeCAD.Placement()
@@ -1933,7 +1949,8 @@ def frozenEdge(boolean, src):
 def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_name=""):
     """(Re)calcule la forme d'un texte figé et mémorise ses réglages."""
     tool = wrappedTextSolid(
-        face, flatTextShape(ss), p["AnchorU"], p["AnchorV"], p["UpAxis"], p["OffsetX"],
+        face, flatTextShape(ss, p.get("SketchHeight", 0.0)), p["AnchorU"], p["AnchorV"],
+        p["UpAxis"], p["OffsetX"],
         p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"], p["Depth"], additive, edge)
     offset = setFrozenTool(boolean, cleanTool(tool))
     values = dict(p)
@@ -1954,7 +1971,8 @@ def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_
 def frozenParams(boolean):
     return dict(AnchorU=boolean.AnchorU, AnchorV=boolean.AnchorV, UpAxis=boolean.UpAxis,
                 OffsetX=boolean.OffsetX, OffsetY=boolean.OffsetY, Lift=boolean.Lift,
-                TextAngle=boolean.TextAngle, Mirror=boolean.Mirror, Depth=boolean.Depth)
+                TextAngle=boolean.TextAngle, Mirror=boolean.Mirror, Depth=boolean.Depth,
+                SketchHeight=getattr(boolean, "SketchHeight", 0.0))
 
 
 def surfaceDistance(surface, point):
@@ -2035,6 +2053,8 @@ class WrappedText:
             ("App::PropertyLinkSub", "Edge", "Circular edge followed by a ring text (planar face)"),
             ("App::PropertyVector", "RingCenter", "Circle centre (last recompute)"),
             ("App::PropertyFloat", "RingRadius", "Circle radius (last recompute)"),
+            # Esquisse enroulée : hauteur du dessin (0 : sa taille dans l'esquisse)
+            ("App::PropertyLength", "SketchHeight", "Height of a wrapped sketch drawing (0: its size in the sketch)"),
         ]
         for typ, name, doc in props:
             if not hasattr(obj, name):
@@ -2102,7 +2122,7 @@ class WrappedText:
             pass
         additive = "Additive" in obj.TypeId
         tool = wrappedTextSolid(
-            face, flatTextShape(obj.Text), obj.AnchorU, obj.AnchorV, obj.UpAxis,
+            face, flatTextShape(obj.Text, obj.SketchHeight.Value), obj.AnchorU, obj.AnchorV, obj.UpAxis,
             obj.OffsetX.Value, obj.OffsetY.Value, obj.Lift.Value,
             obj.TextAngle.Value, obj.Mirror, obj.Depth.Value, additive, edge)
         obj.AddSubShape = tool
@@ -2920,6 +2940,7 @@ class TextSurfaceApp:
         # touchée pendant les réglages : seulement à la validation.
         self.sketch = None
         self.sketchShape = None
+        self.sketchHeight = 0.0  # hauteur voulue du dessin (0 : celle de l'esquisse)
         self.pendingSketch = None  # esquisse sélectionnée avec la face
         # « Voir le résultat » : demandé pour le prochain aperçu / affiché
         self.wantResult = False
@@ -3047,6 +3068,7 @@ class TextSurfaceApp:
             TextAngle=d.rotSpin.value(),
             Mirror=d.mirrorCheck.isChecked(),
             Depth=d.padSpin.value() if additive else d.cavitySpin.value(),
+            SketchHeight=self.sketchHeight if self.sketch is not None else 0.0,
         ), additive
 
     def wrapSource(self):
@@ -3059,7 +3081,7 @@ class TextSurfaceApp:
         p, additive = self.wrapParams()
         face = self.selObj.Shape.getElement(self.nomFace)
         return wrappedTextSolid(
-            face, flatTextShape(self.wrapSource()), p["AnchorU"], p["AnchorV"],
+            face, flatTextShape(self.wrapSource(), p["SketchHeight"]), p["AnchorU"], p["AnchorV"],
             p["UpAxis"], p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"],
             p["Mirror"], p["Depth"], additive, self.ringEdgeShape())
 
@@ -3753,8 +3775,8 @@ class TextSurfaceApp:
         textsurfdialog = TextAdjustDialog(self, FreeCADGui.getMainWindow())
         self.dlg = textsurfdialog
         textsurfdialog.loadEdit(rec, values)
-        textsurfdialog.show()
         textsurfdialog.updatePreview()
+        textsurfdialog.show()  # après l'aperçu : voir l'ouverture d'un nouveau texte
 
     def currentSupport(self, rec):
         feat, ss = rec["feature"], rec["ss"]
@@ -3788,7 +3810,8 @@ class TextSurfaceApp:
             return dict(AnchorU=feat.AnchorU, AnchorV=feat.AnchorV, UpAxis=feat.UpAxis,
                         OffsetX=feat.OffsetX.Value, OffsetY=feat.OffsetY.Value,
                         Lift=feat.Lift.Value, TextAngle=feat.TextAngle.Value,
-                        Mirror=feat.Mirror, Depth=feat.Depth.Value)
+                        Mirror=feat.Mirror, Depth=feat.Depth.Value,
+                        SketchHeight=feat.SketchHeight.Value)
         return frozenParams(feat)
 
     def applyEditResult(self):
@@ -4022,7 +4045,6 @@ class TextSurfaceApp:
         if self.curved and ring_offset is not None:
             textsurfdialog.ySpin.setValue(ring_offset)
             textsurfdialog.ringY = ring_offset
-        textsurfdialog.show()
 
         # Pad (relief) proposé par défaut
         textsurfdialog.padCheck.setChecked(True)
@@ -4032,11 +4054,15 @@ class TextSurfaceApp:
         if self.pendingSketch is not None:
             # Esquisse sélectionnée avec la face : choisie d'office
             textsurfdialog.selectSource(self.pendingSketch)
+        # Affichée après le premier aperçu : un message rouge éventuel est déjà
+        # dans la fenêtre, qui s'ouvre à la bonne hauteur
+        textsurfdialog.show()
 
     def sourceHeight(self):
-        """Hauteur du dessin : taille du texte, ou hauteur de l'esquisse."""
+        """Hauteur du dessin : taille du texte, ou hauteur de l'esquisse
+        (celle réglée dans la fenêtre, sinon celle de l'esquisse)."""
         if self.sketch is not None and self.sketchShape is not None:
-            return self.sketchShape.BoundBox.YLength
+            return self.sketchHeight or self.sketchShape.BoundBox.YLength
         size = self.nouvelleShapeString.Size
         return getattr(size, "Value", size)
 
@@ -4050,6 +4076,7 @@ class TextSurfaceApp:
         shape, _ = sketchFaces(sketch)
         self.sketch = sketch
         self.sketchShape = shape
+        self.sketchHeight = 0.0  # nouvelle esquisse : sa taille
         if self.curved:
             # Enroulée : les réglages de la face courbe servent tels quels
             return None
@@ -4163,7 +4190,8 @@ class TextAdjustDialog(QtGui.QDialog):
         self.sizeSpin.setSingleStep(0.5)
         if self.shape is not None:
             self.sizeSpin.setValue(self.shape.Size)
-        layout.addRow(tr("label_text_size"), self.sizeSpin)
+        self.sizeLabel = QtGui.QLabel(tr("label_text_size"))
+        layout.addRow(self.sizeLabel, self.sizeSpin)
         self.sizeSpin.valueChanged.connect(self.onSizeChanged)
 
         # --- Miroir, et à sa droite (texte en anneau) le sens du haut des lettres ---
@@ -4290,8 +4318,9 @@ class TextAdjustDialog(QtGui.QDialog):
         self.setToolTips()
         if self.shape is None:
             # Le dessin d'une esquisse se modifie dans le Sketcher
-            for w in (self.textEdit, self.fontEdit, self.fontBtn, self.sizeSpin):
+            for w in (self.textEdit, self.fontEdit, self.fontBtn):
                 w.setEnabled(False)
+            self.updateSizeWidget()
 
         # Temps réel : recalcul après une pause dans la saisie
         self.liveTimer = QtCore.QTimer(self)
@@ -4321,6 +4350,8 @@ class TextAdjustDialog(QtGui.QDialog):
         self.parametricCheck.setChecked(rec["kind"] == "attached")
         for w in widgets:
             w.blockSignals(False)
+        if self.app.sketch is not None:
+            self.app.sketchHeight = values.get("SketchHeight", 0.0) or 0.0
         # Le type de texte ne change pas en modification
         for w in (self.padCheck, self.cavityCheck, self.parametricCheck):
             w.setEnabled(False)
@@ -4334,6 +4365,11 @@ class TextAdjustDialog(QtGui.QDialog):
                  (ss, "LineAlignment", (self.alignCombo,)),
                  (ss, "LineSpacing", (self.spacingSpin,)),
                  (feat, depth_prop, (self.padSpin if additive else self.cavitySpin,))]
+        if self.app.sketch is not None:
+            # Esquisse enroulée : la hauteur du dessin remplace la taille du texte
+            bound = [b for b in bound if b[1] != "Size"]
+            if rec["kind"] == "attached":
+                bound.append((feat, "SketchHeight", (self.sizeSpin,)))
         if rec["kind"] == "attached":
             bound += [(feat, "OffsetX", (self.xSpin,)), (feat, "OffsetY", (self.ySpin,)),
                       (feat, "Lift", (self.zSpin,)), (feat, "TextAngle", (self.rotSpin,)),
@@ -4346,6 +4382,8 @@ class TextAdjustDialog(QtGui.QDialog):
                     w.setEnabled(False)
                     w.boundByExpression = True
                     w.setToolTip(tr("bound_tip").format(expr))
+        if self.app.sketch is not None:
+            self.updateSizeWidget()
         # Retourner le texte change le signe des deux décalages : impossible
         # si l'un d'eux est piloté par une expression
         if any(getattr(w, "boundByExpression", False) for w in (self.xSpin, self.ySpin)):
@@ -4459,7 +4497,52 @@ class TextAdjustDialog(QtGui.QDialog):
         if label is None:
             return
         label.setText(msg or "")
+        if msg and not label.isVisible() and self.isVisible():
+            # Place faite avant l'apparition du message : sinon Qt agrandit la
+            # fenêtre d'une hauteur approchée, puis la corrige et le signale
+            layout = self.layout()
+            m = layout.contentsMargins()
+            width = self.width() - m.left() - m.right()
+            self.fitHeight(extra=label.heightForWidth(width) + max(layout.verticalSpacing(), 0))
         label.setVisible(bool(msg))
+        self.fitHeight()
+
+    def fitHeight(self, extra=0):
+        """Fenêtre agrandie tout de suite à la hauteur de son contenu (message
+        rouge de plusieurs lignes) : sinon le message est coupé, ou Qt agrandit
+        la fenêtre lui-même et le signale (setGeometry) dans la console."""
+        layout = self.layout()
+        if layout is None:
+            return
+        # Agrandie avant que la mise en page n'impose sa nouvelle hauteur
+        # minimale (pas de layout.activate() ici) ; pas encore affichée : à sa
+        # largeur d'ouverture
+        width = self.width() if self.isVisible() else self.sizeHint().width()
+        layout.invalidate()  # hauteurs en cache périmées (message changé)
+        if layout.hasHeightForWidth():
+            need = layout.totalHeightForWidth(width)
+        else:
+            need = layout.totalMinimumSize().height()
+        need += extra
+        if need > self.height():
+            self.resize(width, need)
+            self.fittedHeight = need
+        elif self.height() == getattr(self, "fittedHeight", None):
+            # Message raccourci ou effacé : ramenée à son contenu, puisque c'est
+            # la macro qui l'avait agrandie (pas l'utilisateur) ; une fois la mise
+            # en page à jour
+            QtCore.QTimer.singleShot(0, self.shrinkHeight)
+
+    def shrinkHeight(self):
+        layout = self.layout()
+        if layout is None or self.height() != getattr(self, "fittedHeight", None):
+            return
+        layout.activate()
+        need = (layout.totalHeightForWidth(self.width()) if layout.hasHeightForWidth()
+                else layout.totalMinimumSize().height())
+        if need < self.height():
+            self.resize(self.width(), need)
+            self.fittedHeight = need
 
     def closeEvent(self, event):
         # Fermeture par la croix (ou Échap) = abandon
@@ -4607,9 +4690,44 @@ class TextAdjustDialog(QtGui.QDialog):
         self.ySpin.blockSignals(False)
 
     def onSizeChanged(self, *args):
-        if self.app.sketch is None:
+        app = self.app
+        if app.sketch is None:
             self.recenterRing(self.sizeSpin.value())
+        elif app.sketchShape is not None:
+            # Esquisse : hauteur du dessin (0 si c'est celle de l'esquisse,
+            # qui suit alors l'esquisse)
+            value = self.sizeSpin.value()
+            natural = app.sketchShape.BoundBox.YLength
+            app.sketchHeight = 0.0 if abs(value - natural) < 1e-6 else value
+            self.recenterRing(app.sourceHeight())
         self.onUserChangedSomething()
+
+    def updateSizeWidget(self):
+        """Taille du texte, ou hauteur du dessin d'une esquisse : réglable sur
+        face courbe et en anneau (le dessin est mis à l'échelle) ; sur face
+        plane, le Pad lit l'esquisse telle quelle."""
+        app = self.app
+        bound = getattr(self.sizeSpin, "boundByExpression", False)
+        if getattr(self, "sizeIsText", True) and app.sketch is not None:
+            # Taille du texte gardée (peut-être pas encore appliquée) pour le retour au texte
+            self.textSize = self.sizeSpin.value()
+        self.sizeIsText = app.sketch is None
+        self.sizeSpin.blockSignals(True)
+        if app.sketch is None:
+            self.sizeLabel.setText(tr("label_text_size"))
+            if getattr(self, "textSize", None) is not None:
+                self.sizeSpin.setValue(self.textSize)
+            self.sizeSpin.setEnabled(self.shape is not None and not bound)
+            tip = "tip_size"
+        else:
+            self.sizeLabel.setText(tr("label_sketch_height"))
+            if app.sketchShape is not None:
+                self.sizeSpin.setValue(app.sourceHeight())
+            self.sizeSpin.setEnabled(app.curved and not bound)
+            tip = "tip_sketch_height" if app.curved else "tip_sketch_height_flat"
+        self.sizeSpin.blockSignals(False)
+        if not bound:
+            self.sizeSpin.setToolTip(tr(tip))
 
     def addSketchSource(self, sketch):
         """Ajoute l'esquisse à la liste Source. Enroulée, ses contours ouverts
@@ -4657,9 +4775,10 @@ class TextAdjustDialog(QtGui.QDialog):
                                        and not self.app.curved else "tip_validate"))
         # Le dessin d'une esquisse se modifie dans le Sketcher, pas ici
         text_mode = sketch is None
-        for w in (self.textEdit, self.fontEdit, self.fontBtn, self.sizeSpin):
+        for w in (self.textEdit, self.fontEdit, self.fontBtn):
             if not getattr(w, "boundByExpression", False):
                 w.setEnabled(text_mode)
+        self.updateSizeWidget()
         self.updateLineWidgets()
         # Face courbe ou anneau : le dessin n'est visible que par l'aperçu, qui
         # suit donc toujours la source (sinon l'ancien dessin resterait affiché)
