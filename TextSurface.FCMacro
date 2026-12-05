@@ -4444,6 +4444,58 @@ class TextSurfaceApp:
             return None
         return fit
 
+    def freeFormLimit(self, good, wanted):
+        """Face de forme libre : valeurs (taille, Offset Y, Offset X) entre
+        celles du dernier aperçu réussi (good) et celles demandées (wanted), au
+        plus près de wanted, où le texte (ou le dessin) tient encore sur la
+        face. None si wanted tient déjà (l'échec vient d'ailleurs : retour à
+        good) ou si rien de mieux que good n'est trouvé."""
+        try:
+            face = self.selObj.Shape.getElement(self.nomFace)
+            if not isFreeForm(face.Surface):
+                return None
+            p, _ = self.wrapParams()
+            shape = flatTextShape(self.wrapSource(), p["SketchHeight"])
+            h = self.sourceHeight()  # celle de shape : la taille demandée
+            if shape.isNull() or not shape.Faces or h <= 1e-9:
+                return None
+
+            def at(t):
+                return tuple(g + t * (w - g) for g, w in zip(good, wanted))
+
+            def fits(t):
+                size, y, x = at(t)
+                sh = shape.copy()
+                sh.scale(size / h, FreeCAD.Vector())
+                return freeFormFits(face, sh, p["AnchorU"], p["AnchorV"], p["UpAxis"],
+                                    x, y, p["TextAngle"], p["Mirror"])
+            if fits(1.0):
+                return None
+            lo, hi = 0.0, 1.0
+            for _ in range(12):
+                mid = 0.5 * (lo + hi)
+                if fits(mid):
+                    lo = mid
+                else:
+                    hi = mid
+            lo *= 0.98  # un peu de marge
+            if lo <= 1e-3:
+                return None
+            out = []
+            for g, v in zip(good, at(lo)):
+                # arrondi au centième, du côté de la dernière valeur réussie
+                if abs(v - g) < 1e-9:
+                    r = g
+                elif v > g:
+                    r = max(g, math.floor(v * 100.0) / 100.0)
+                else:
+                    r = min(g, math.ceil(v * 100.0) / 100.0)
+                out.append(r)
+            out = tuple(out)
+            return None if out == tuple(good) else out
+        except Exception:
+            return None
+
     def sourceHeight(self):
         """Hauteur du dessin : taille du texte, ou hauteur de l'esquisse
         (celle réglée dans la fenêtre, sinon celle de l'esquisse)."""
@@ -4942,19 +4994,26 @@ class TextAdjustDialog(QtGui.QDialog):
             # Texte, police, rotation… changés depuis : rien ne dit que l'ancienne
             # taille convient encore, l'aperçu impossible est seulement signalé
             return False
-        current =(self.sizeSpin.value(), self.ySpin.value(), self.xSpin.value())
+        current = (self.sizeSpin.value(), self.ySpin.value(), self.xSpin.value())
         if current == (good[0], good[1], good[3]):
             return False
+        target = (good[0], good[1], good[3])
         self.ringY = good[2]  # Offset Y par défaut : il suit de nouveau la taille
-        for spin, value in ((self.sizeSpin, good[0]), (self.ySpin, good[1]),
-                            (self.xSpin, good[3])):  # sans réagir
+        if not self.app.ringEdge:
+            # Face de forme libre : au plus près de la valeur demandée, à la
+            # limite de la face (vérification rapide, sans construire)
+            limit = self.app.freeFormLimit(target, current)
+            if limit is not None:
+                target = limit
+        for spin, value in ((self.sizeSpin, target[0]), (self.ySpin, target[1]),
+                            (self.xSpin, target[2])):  # sans réagir
             spin.blockSignals(True)
             spin.setValue(value)
             spin.blockSignals(False)
         app = self.app
         if app.sketch is not None and app.sketchShape is not None:
             natural = app.sketchShape.BoundBox.YLength
-            app.sketchHeight = 0.0 if abs(good[0] - natural) < 1e-6 else good[0]
+            app.sketchHeight = 0.0 if abs(target[0] - natural) < 1e-6 else target[0]
             self.updateSizeTip()
         self.guardMsg = tr("limit_reached_msg").format(reason)
         self.guardJustSet = True
