@@ -71,10 +71,10 @@ TRANSLATIONS = {
         "ring_ask_ring_sketch": "Dessin en anneau",
         "pick_edge_title": "Texte en anneau",
         "pick_edge_title_sketch": "Dessin en anneau",
-        "pick_edge_msg_sketch": "Cliquez, dans la vue 3D, sur le cercle que le dessin doit suivre :\n"
+        "pick_edge_msg_sketch": "Cliquez, dans la vue 3D, sur le bord extérieur ou intérieur de l'anneau que le dessin doit suivre :\n"
                                 "• bord extérieur : haut du dessin vers l'extérieur ;\n"
                                 "• bord intérieur : haut du dessin vers le centre.",
-        "pick_edge_msg": "Cliquez, dans la vue 3D, sur le cercle que le texte doit suivre :\n"
+        "pick_edge_msg": "Cliquez, dans la vue 3D, sur le bord extérieur ou intérieur de l'anneau que le texte doit suivre :\n"
                          "• bord extérieur : haut des lettres vers l'extérieur ;\n"
                          "• bord intérieur : haut des lettres vers le centre.",
         "pick_edge_wrong": "Ce n'est pas un des cercles de la face : cliquez sur un de ses "
@@ -350,10 +350,10 @@ TRANSLATIONS = {
         "ring_ask_ring_sketch": "Drawing in a ring",
         "pick_edge_title": "Text in a ring",
         "pick_edge_title_sketch": "Drawing in a ring",
-        "pick_edge_msg_sketch": "In the 3D view, click the circle the drawing must follow:\n"
+        "pick_edge_msg_sketch": "In the 3D view, click the outer or inner edge of the ring the drawing must follow:\n"
                                 "• outer edge: top of the drawing towards the outside;\n"
                                 "• inner edge: top of the drawing towards the centre.",
-        "pick_edge_msg": "In the 3D view, click the circle the text must follow:\n"
+        "pick_edge_msg": "In the 3D view, click the outer or inner edge of the ring the text must follow:\n"
                          "• outer edge: top of the letters towards the outside;\n"
                          "• inner edge: top of the letters towards the centre.",
         "pick_edge_wrong": "This is not one of the circles of the face: click one of its "
@@ -2932,13 +2932,12 @@ class EdgePicker(QtGui.QDialog):
         self.wrong.setStyleSheet("color: #c00000;")
         self.wrong.setWordWrap(True)
         layout.addWidget(self.wrong)
-        buttons = QtGui.QHBoxLayout()
-        buttons.addStretch()
-        cancel = QtGui.QPushButton(tr("btn_cancel"))
-        cancel.clicked.connect(self.close)
-        buttons.addWidget(cancel)
-        layout.addLayout(buttons)
+        # Pas de bouton Abandon : on le prenait pour la seule suite possible.
+        # On abandonne par la croix (ou Échap).
         FreeCADGui.Selection.addObserver(self)
+
+    def reject(self):
+        self.close()  # Échap : comme la croix (l'observateur est retiré)
 
     # Observateur de sélection FreeCAD : on traite le clic hors du rappel
     def addSelection(self, doc, obj, sub, pnt):
@@ -3460,7 +3459,7 @@ class TextSurfaceApp:
 
     def applySketchWrapResult(self):
         """Esquisse enroulée sur une face courbe, en une seule transaction :
-        l'esquisse va dans le Body (cachée), puis le texte enroulé, figé ou
+        l'esquisse va dans le Body (sans être cachée), puis le texte enroulé, figé ou
         attaché, la prend comme source à la place d'un ShapeString. Une
         esquisse d'un autre Body, ou déjà utilisée hors d'un Body, reste où
         elle est : le texte enroulé lit un clone."""
@@ -3484,7 +3483,8 @@ class TextSurfaceApp:
             feat.Label = labels["wrap"]
         else:
             self.makeFrozenText(labels, additive, p, src=src)
-        sk.Visibility = False
+        # L'esquisse reste comme elle était (visible ou non) : à plat, elle ne
+        # se confond pas avec le dessin enroulé, et l'utilisateur la retrouve
         self.doc.recompute()
 
     def applySketchResult(self):
@@ -3528,7 +3528,8 @@ class TextSurfaceApp:
         feat.Label = labels["flat"]
         feat.Profile = profile
         feat.Reversed = mirror
-        sk.Visibility = False
+        if not copy:
+            sk.Visibility = False  # profil du Pad : caché, comme le fait FreeCAD
         # Réglages mémorisés (propriétés ordinaires), pour une modification future
         values = self.flatParams()
         values.update(TSKind="sketch", BaseOffset=base, SketchCenter=self.sketchCenter)
@@ -3554,7 +3555,8 @@ class TextSurfaceApp:
                     self.ringEdgeShape(), self.ringEdge or "")
         if isShapeString(ss):
             ss.Label = labels["text"]
-        ss.Visibility = False
+        if ss is not self.sketch:
+            ss.Visibility = False  # ShapeString ou clone : cachés ; l'esquisse, non
         return boolean
 
     def finish(self, accepted):
