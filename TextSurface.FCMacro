@@ -88,10 +88,12 @@ TRANSLATIONS = {
         "label_source": "Source :",
         "source_text": "Texte",
         "tip_source": "Ce qui est posé sur la face : le texte ci-dessous, ou une esquisse du "
-                      "document (logo, formes, texte du Sketcher…).\nSont proposées les esquisses "
-                      "libres (pas déjà utilisées, pas dans un autre Body) et faites de contours "
-                      "fermés.\nFace plane : l'esquisse est attachée à la face, puis un Pad ou "
-                      "une Cavité FreeCAD la prend comme profil.\nFace courbe, ou anneau : "
+                      "document (logo, formes, texte du Sketcher…) faite de contours fermés "
+                      "(sur face courbe, les contours ouverts sont ignorés).\n"
+                      "Une même esquisse peut servir plusieurs fois, sur plusieurs faces.\n"
+                      "Face plane : l'esquisse (ou une copie liée, si elle sert déjà ou vient "
+                      "d'un autre Body) est attachée à la face, puis un Pad ou une Cavité "
+                      "FreeCAD la prend comme profil.\nFace courbe, ou anneau : "
                       "elle est enroulée comme un texte (figée ou attachée).\nOn la modifie "
                       "ensuite dans le Sketcher ; sur face courbe, le résultat ne suit que si "
                       "« Texte attaché à la face » est coché. Sinon, il suffit de relancer "
@@ -101,10 +103,9 @@ TRANSLATIONS = {
         "sketch_need_face_msg": "Sélectionnez aussi la face où poser l'esquisse.",
         "sketch_with_text_msg": "Sélectionnez soit un texte à modifier, soit une esquisse à poser, "
                                 "pas les deux.",
-        "sketch_used_msg": "L'esquisse « {sketch} » est déjà utilisée par : {users}.\n"
-                           "Choisissez une esquisse libre, ou dupliquez-la.",
-        "sketch_other_body_msg": "L'esquisse « {sketch} » appartient à un autre Body que la face "
-                                 "choisie. Choisissez une esquisse libre, ou dupliquez-la.",
+        "sketch_open_ignored": "({n} contour(s) ouvert(s) ignoré(s))",
+        "sketch_open_ignored_tip": "Seuls les contours fermés de l'esquisse sont enroulés ; "
+                                   "ses contours ouverts sont ignorés.",
         "sketch_no_closed_msg": "L'esquisse « {sketch} » n'a aucun contour fermé : il n'y a "
                                 "rien à mettre en relief ou en creux.",
         "sketch_open_msg": "L'esquisse « {sketch} » a {n} contour(s) ouvert(s) : FreeCAD ne peut "
@@ -238,7 +239,8 @@ TRANSLATIONS = {
         "tip_validate_sketch": "Crée le Pad ou la Cavité et ferme la fenêtre.\n"
                                "Un seul Annuler (Ctrl+Z) défait toute l'opération.\n"
                                "Pour le modifier ensuite : le dessin dans le Sketcher, la "
-                               "position par l'attache de l'esquisse.",
+                               "position par l'attache de l'esquisse (ou de son plan, pour "
+                               "une copie liée).",
         "tip_cancel": "Ferme la fenêtre sans rien modifier.",
 
         # Modification d'un texte existant
@@ -273,6 +275,15 @@ TRANSLATIONS = {
         "fixed_title": "Textes remis en place",
         "fixed_msg": "{} texte(s) remis en place :",
         "fixed_reason_flat": "face support retrouvée ({face})",
+        "fixed_reason_copy": "copie d'esquisse replacée (Body ou Part déplacé)",
+        "fixed_reason_copy_support": "copie d'esquisse réparée : elle ne lit de nouveau que "
+                                     "l'esquisse « {sketch} » (un autre objet avait été "
+                                     "ajouté à ses sources, par exemple en le glissant "
+                                     "sur elle dans l'arbre)",
+        "copy_sync_transaction": "Mise à jour des copies d'esquisse",
+        "fixed_reason_tool": "texte figé replacé (fichier d'une autre version de FreeCAD, "
+                             "ou Body déplacé)",
+        "tool_sync_transaction": "Mise à jour des textes figés",
         "stale_failed": "Ces textes figés ne sont plus à jour, mais n'ont pas pu être "
                         "recalculés. Sélectionnez le texte et sa face, puis relancez la macro :",
 
@@ -291,8 +302,6 @@ TRANSLATIONS = {
         "default_text": "Text",
 
         # Noms d’objets dans l’arborescence
-        "pad_object_name": "Pad_Texte",
-        "cavity_object_name": "Cavite_Texte",
 
         # Transaction (Annuler/Rétablir)
         "transaction_name": "Texte sur surface",
@@ -339,10 +348,12 @@ TRANSLATIONS = {
         "label_source": "Source:",
         "source_text": "Text",
         "tip_source": "What is put on the face: the text below, or a sketch of the document "
-                      "(logo, shapes, Sketcher text…).\nOffered sketches are free ones (not "
-                      "already used, not in another Body) made of closed outlines.\nPlanar "
-                      "face: the sketch is attached to the face, then a FreeCAD Pad or Pocket "
-                      "uses it as its profile.\nCurved face, or ring: it is wrapped like a text "
+                      "(logo, shapes, Sketcher text…) made of closed outlines (on a curved "
+                      "face, open outlines are ignored).\nThe same sketch "
+                      "can be used several times, on several faces.\nPlanar face: the sketch "
+                      "(or a linked copy, if it is already used or in another Body) is attached "
+                      "to the face, then a FreeCAD Pad or Pocket uses it as its profile.\n"
+                      "Curved face, or ring: it is wrapped like a text "
                       "(frozen or attached).\nEdit it afterwards in the Sketcher; on a curved "
                       "face, the result follows only if \"Text attached to the face\" is checked. "
                       "Otherwise, just run the macro again to put the new sketch back in place.",
@@ -350,10 +361,9 @@ TRANSLATIONS = {
         "several_sketches_msg": "Select a single sketch (and the face to put it on).",
         "sketch_need_face_msg": "Also select the face to put the sketch on.",
         "sketch_with_text_msg": "Select either a text to edit or a sketch to place, not both.",
-        "sketch_used_msg": "The sketch \"{sketch}\" is already used by: {users}.\n"
-                           "Choose a free sketch, or duplicate it.",
-        "sketch_other_body_msg": "The sketch \"{sketch}\" belongs to another Body than the chosen "
-                                 "face. Choose a free sketch, or duplicate it.",
+        "sketch_open_ignored": "({n} open outline(s) ignored)",
+        "sketch_open_ignored_tip": "Only the closed outlines of the sketch are wrapped; its "
+                                   "open outlines are ignored.",
         "sketch_no_closed_msg": "The sketch \"{sketch}\" has no closed outline: there is nothing "
                                 "to pad or pocket.",
         "sketch_open_msg": "The sketch \"{sketch}\" has {n} open outline(s): FreeCAD cannot pad "
@@ -484,7 +494,8 @@ TRANSLATIONS = {
         "tip_validate_sketch": "Creates the Pad or Pocket and closes the window.\n"
                                "A single Undo (Ctrl+Z) reverts the whole operation.\n"
                                "To edit it afterwards: the drawing in the Sketcher, the "
-                               "position through the attachment of the sketch.",
+                               "position through the attachment of the sketch (or of its "
+                               "plane, for a linked copy).",
         "tip_cancel": "Closes the window without changing anything.",
 
         # Editing an existing text
@@ -516,6 +527,15 @@ TRANSLATIONS = {
         "fixed_title": "Texts put back",
         "fixed_msg": "{} text(s) put back:",
         "fixed_reason_flat": "support face found again ({face})",
+        "fixed_reason_copy": "sketch copy put back (Body or Part moved)",
+        "fixed_reason_copy_support": "sketch copy repaired: it reads only the sketch "
+                                     "\"{sketch}\" again (another object had been added to "
+                                     "its sources, for example by dragging it onto the "
+                                     "copy in the tree)",
+        "copy_sync_transaction": "Update sketch copies",
+        "fixed_reason_tool": "frozen text put back (file from another FreeCAD version, "
+                             "or Body moved)",
+        "tool_sync_transaction": "Update frozen texts",
         "stale_failed": "These frozen texts are out of date but could not be recomputed. "
                         "Select the text and its face, then run the macro again:",
 
@@ -534,8 +554,6 @@ TRANSLATIONS = {
         "default_text": "Text",
 
         # Object names in tree
-        "pad_object_name": "Pad_Text",
-        "cavity_object_name": "Pocket_Text",
 
         # Transaction (Undo/Redo)
         "transaction_name": "Text on surface",
@@ -1401,14 +1419,31 @@ def combineWithBase(base, tool, additive):
     et un résultat n'est gardé que s'il est plausible : valide, et un relief
     doit ajouter de la matière, une gravure en retirer."""
     tol = 1e-6 * base.Volume + 1e-3
+    meshed = {}
+
+    def meshVolume(shape):
+        import MeshPart
+        return abs(MeshPart.meshFromShape(Shape=shape, LinearDeflection=0.01,
+                                          AngularDeflection=0.1).Volume)
 
     def plausible(shape):
         if shape is None or shape.isNull() or not shape.Solids or not shape.isValid():
             return False
         # Le texte doit vraiment changer la pièce (sinon il a été perdu)
-        if additive:
-            return shape.Volume > base.Volume + tol
-        return shape.Volume < base.Volume - tol
+        change = shape.Volume - base.Volume
+        if (change > tol) if additive else (change < -tol):
+            return True
+        # Le volume calculé par OpenCascade est parfois faux sur ces formes
+        # (surfaces décalées, B-splines) : on vérifie alors sur un maillage.
+        try:
+            if not meshed:
+                meshed["base"] = meshVolume(base)
+                meshed["tool"] = meshVolume(tool)
+            change = meshVolume(shape) - meshed["base"]
+            need = 0.2 * meshed["tool"]
+            return change > need if additive else change < -need
+        except Exception:
+            return False
 
     def direct(t):
         return base.fuse(t) if additive else base.cut(t)
@@ -1513,6 +1548,9 @@ FROZEN_PROPS = [
     ("App::PropertyString", "EdgeName"),
     ("App::PropertyVector", "RingCenter"),
     ("App::PropertyFloat", "RingRadius"),
+    # Placement donné au volume figé pour que le Booléen le lise au bon endroit
+    # (voir frozenToolOffset)
+    ("App::PropertyPlacement", "ToolOffset"),
 ]
 
 
@@ -1548,9 +1586,11 @@ def flatTextShape(ss):
     son placement sont ignorés pour un texte enroulé (seuls comptent le texte,
     la police, la taille…). Les réglages de la macro positionnent le texte.
     Une esquisse donne ses contours fermés, centrés comme un texte (centre de
-    son encombrement à l'origine)."""
-    if isSketch(ss):
-        sh, _ = sketchFaces(ss)
+    son encombrement à l'origine), lue directement même à travers une copie
+    liée (la position de la copie ne compte pas)."""
+    sketch = sourceSketch(ss)
+    if sketch is not None:
+        sh, _ = sketchFaces(sketch)
         if sh is None:
             return Part.Compound([])
         c = sh.BoundBox.Center
@@ -1569,13 +1609,23 @@ def frozenShapeString(boolean):
     return ss
 
 
+def shapeStringLabel(feature):
+    """ShapeString_<pose> : Fuse_Pad_Text → ShapeString_Pad_Text."""
+    pose = feature.Label
+    for prefix in LABEL_PREFIXES:
+        if pose.startswith(prefix):
+            pose = pose[len(prefix):]
+            break
+    return "ShapeString_" + pose
+
+
 def labelShapeString(feature, ss):
-    """Étiquette parlante : <texte>_ShapeString (ex. Pocket_Text_ShapeString).
+    """Étiquette parlante : ShapeString_<pose> (ex. ShapeString_Pocket_Text).
     Une esquisse garde le nom que l'utilisateur lui a donné."""
     if not isShapeString(ss):
         return
     try:
-        label = feature.Label + "_ShapeString"
+        label = shapeStringLabel(feature)
         if ss is not None and ss.Label != label:
             ss.Label = label
     except Exception:
@@ -1593,7 +1643,8 @@ def migrateTexts(doc):
             continue
         ss = rec["ss"]
         text = isShapeString(ss)  # pas une esquisse de l'utilisateur
-        relabel = text and ss.Label.startswith("ShapeString")
+        relabel = (text and ss.Label.startswith("ShapeString")
+                   and ss.Label != shapeStringLabel(obj))
         relink = rec["kind"] == "frozen" and hasattr(obj, "TextObject")
         # Texte enroulé : l'accroche du ShapeString ne sert pas, et une face
         # perdue y provoquerait une erreur. On la retire.
@@ -1698,6 +1749,92 @@ def frozenToolObject(boolean):
     return group[0] if group else None
 
 
+LEGACY_PLACEMENT = "UseLegacyBodyPlacement"
+
+
+def frozenToolOffset(boolean):
+    """Placement à donner au volume figé (calculé dans le repère du Body).
+    Jusqu'à FreeCAD 1.2, le Booléen lit ce volume dans le repère du Body : rien
+    à ajouter. FreeCAD 26.3 le lit dans le repère du document, sauf si
+    UseLegacyBodyPlacement est vrai (le cas des fichiers plus anciens) : la
+    macro le met à vrai (voir useBodyFrame), le fichier reste le même partout.
+    Une version sans cette propriété qui lirait le volume dans le repère du
+    document reçoit le placement du Body."""
+    legacy = getattr(boolean, LEGACY_PLACEMENT, None)
+    tool = frozenToolObject(boolean)
+    if legacy is True or tool is None or (
+            legacy is None and tool.getParentGeoFeatureGroup() is boolean):
+        return FreeCAD.Placement()
+    body = boolean.getParentGeoFeatureGroup()
+    return globalPlacement(body) if body is not None else FreeCAD.Placement()
+
+
+def useBodyFrame(boolean):
+    """FreeCAD 26.3 : le Booléen lit le volume figé dans le repère du Body,
+    comme les versions précédentes. Retourne True si c'était à changer."""
+    if getattr(boolean, LEGACY_PLACEMENT, True) is False:
+        setattr(boolean, LEGACY_PLACEMENT, True)
+        return True
+    return False
+
+
+def setFrozenTool(boolean, shape):
+    """Donne au volume figé sa forme (repère du Body), placée là où le Booléen
+    la lira. Retourne le placement ajouté (à mémoriser dans ToolOffset)."""
+    useBodyFrame(boolean)
+    tool_obj = frozenToolObject(boolean)
+    offset = frozenToolOffset(boolean)
+    tool_obj.Shape = shape
+    if not offset.isSame(FreeCAD.Placement(), 1e-12):
+        tool_obj.Placement = offset.multiply(tool_obj.Placement)
+    return offset
+
+
+def frozenToolShape(boolean):
+    """Volume figé dans le repère du Body."""
+    shape = frozenToolObject(boolean).Shape.copy()
+    offset = getattr(boolean, "ToolOffset", None)
+    if offset is not None and not offset.isSame(FreeCAD.Placement(), 1e-12):
+        shape.Placement = offset.inverse().multiply(shape.Placement)
+    return shape
+
+
+def syncFrozenTools(doc):
+    """Volumes figés mal lus par le Booléen : texte figé créé dans FreeCAD 26.3
+    (le Booléen y lit le volume dans le repère du document, d'où un texte à
+    côté de la pièce dès que le Body est déplacé), ou placé pour une autre
+    version. Ils sont remis dans le repère du Body. Un seul Annuler défait la
+    mise à jour. Retourne la liste des textes replacés (une ligne par texte)."""
+    todo = []
+    for b in doc.Objects:
+        if b.TypeId != "PartDesign::Boolean" or not findTextRecord(b):
+            continue
+        tool = frozenToolObject(b)
+        if tool is None:
+            continue
+        legacy = getattr(b, LEGACY_PLACEMENT, None) is False
+        have = getattr(b, "ToolOffset", None) or FreeCAD.Placement()
+        need = FreeCAD.Placement() if legacy else frozenToolOffset(b)
+        if legacy or not need.isSame(have, 1e-7):
+            todo.append((b, tool, need, have))
+    if not todo:
+        return []
+    done = []
+    doc.openTransaction(tr("tool_sync_transaction"))
+    for b, tool, need, have in todo:
+        try:
+            useBodyFrame(b)
+            tool.Placement = need.multiply(have.inverse()).multiply(tool.Placement)
+            storeProps(b, [("App::PropertyPlacement", "ToolOffset")], {"ToolOffset": need})
+            b.touch()
+            done.append("• {} : {}".format(b.Label, tr("fixed_reason_tool")))
+        except Exception as e:
+            FreeCAD.Console.PrintWarning("TextSurface : {} ({})\n".format(b.Label, e))
+    doc.recompute()
+    doc.commitTransaction()
+    return done
+
+
 def findTextRecord(obj):
     """Texte créé par la macro auquel appartient obj (la fonction, son
     ShapeString ou la forme d'un texte figé). Retourne un dict
@@ -1754,7 +1891,7 @@ def textToolShape(rec):
     f = rec["feature"]
     try:
         if rec["kind"] == "frozen":
-            return frozenToolObject(f).Shape
+            return frozenToolShape(f)
         # Pad / Cavité : FreeCAD garde la forme des lettres dans le repère de
         # la fonction (tourné pour un texte sur une face verticale, par
         # exemple) ; on la ramène dans le repère du Body.
@@ -1798,9 +1935,9 @@ def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_
     tool = wrappedTextSolid(
         face, flatTextShape(ss), p["AnchorU"], p["AnchorV"], p["UpAxis"], p["OffsetX"],
         p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"], p["Depth"], additive, edge)
-    frozenToolObject(boolean).Shape = cleanTool(tool)
+    offset = setFrozenTool(boolean, cleanTool(tool))
     values = dict(p)
-    values.update(TSKind="frozen", ShapeString=ss, FaceObject=src.Name,
+    values.update(TSKind="frozen", ShapeString=ss, FaceObject=src.Name, ToolOffset=offset,
                   FaceName=face_name, TextSignature=textSignature(ss),
                   EdgeName=edge_name if edge is not None else "")
     if edge is not None:
@@ -2339,42 +2476,251 @@ def sketchUsers(sketch, _seen=None):
     return users
 
 
-def sketchProblem(sketch, body):
-    """Raison pour laquelle l'esquisse ne peut pas être posée sur une face du
-    Body (message), ou None si elle convient."""
-    label = sketch.Label
+def sketchBodyOf(sketch):
+    """Body qui contient l'esquisse, ou None."""
     try:
         sk_body = sketch.getParentGeoFeatureGroup()
         while sk_body is not None and sk_body.TypeId != "PartDesign::Body":
             sk_body = sk_body.getParentGeoFeatureGroup()
+        return sk_body
     except Exception:
-        sk_body = None
-    if sk_body is not None and sk_body is not body:
-        return tr("sketch_other_body_msg").format(sketch=label)
-    users = sketchUsers(sketch)
-    if users:
-        return tr("sketch_used_msg").format(sketch=label, users=", ".join(users))
+        return None
+
+
+def sketchProblem(sketch, body, curved=None):
+    """Raison pour laquelle l'esquisse ne peut pas être posée sur une face du
+    Body (message), ou None si elle convient. Une esquisse déjà utilisée, ou
+    d'un autre Body, convient : elle est alors posée par une copie liée.
+    Contours ouverts : refusés sur face plane (curved=False), ignorés sur face
+    courbe ou en anneau (seuls les contours fermés sont enroulés), pas encore
+    jugés si la face n'est pas connue (None)."""
+    label = sketch.Label
     shape, n_open = sketchFaces(sketch)
-    if n_open:
-        # Le Pad / la Cavité de FreeCAD refuseraient l'esquisse
-        return tr("sketch_open_msg").format(sketch=label, n=n_open)
     if shape is None:
         return tr("sketch_no_closed_msg").format(sketch=label)
+    if n_open and curved is False:
+        # Le Pad / la Cavité de FreeCAD refuseraient l'esquisse
+        return tr("sketch_open_msg").format(sketch=label, n=n_open)
     return None
 
 
-def freeSketches(doc, body):
-    """Esquisses du document qu'on peut poser sur une face du Body : libres
-    (pas déjà utilisées, pas dans un autre Body) et faites de contours fermés."""
+def usableSketches(doc, body, curved=None):
+    """Esquisses du document qu'on peut poser sur une face du Body : celles
+    faites de contours fermés (sur face courbe, les contours ouverts sont
+    ignorés)."""
     found = []
     for o in doc.Objects:
         if isSketch(o):
             try:
-                if sketchProblem(o, body) is None:
+                if sketchProblem(o, body, curved) is None:
                     found.append(o)
             except Exception:
                 pass
     return found
+
+
+# -----------------------------------------------------------------------------
+# Copie liée d'une esquisse (SubShapeBinder)
+# -----------------------------------------------------------------------------
+#
+# Une esquisse n'a qu'un placement : posée telle quelle, elle ne peut servir
+# qu'une fois. Déjà utilisée, ou dans un autre Body, elle est posée par une
+# copie liée : un SubShapeBinder PartDesign dans le Body de la face, qui suit
+# chaque modification de l'esquisse. Sur face plane, un plan de référence
+# attaché à la face donne la position de la copie, par une expression.
+
+COPY_KIND = "sketchcopy"
+COPY_PROPS = [
+    ("App::PropertyString", "TSKind"),
+    ("App::PropertyString", "TSSketch"),
+    ("App::PropertyString", "TSPlane"),
+    ("App::PropertyPlacement", "TSContainers"),
+]
+
+
+def isSketchCopy(obj):
+    return (obj is not None and obj.TypeId == "PartDesign::SubShapeBinder"
+            and getattr(obj, "TSKind", "") == COPY_KIND)
+
+
+def sourceSketch(obj):
+    """Esquisse dessinée par obj : obj lui-même, ou l'esquisse d'une copie
+    liée créée par la macro. None pour un texte."""
+    if isSketch(obj):
+        return obj
+    if not isSketchCopy(obj):
+        return None
+    sketch = obj.Document.getObject(getattr(obj, "TSSketch", "") or "")
+    if isSketch(sketch):
+        return sketch
+    # Copie sans mémoire de son esquisse : la première esquisse de ses sources
+    for top, subs in obj.Support:
+        try:
+            sub = (subs[0] if subs else "") if isinstance(subs, (list, tuple)) else subs
+            target = top.getSubObjectList(sub)[-1] if sub else top
+            if isSketch(target):
+                return target
+        except Exception:
+            pass
+    return None
+
+
+def _supportKey(support):
+    """Sources d'une copie, comparables : [(nom, sous-élément)]."""
+    key = []
+    for top, subs in support:
+        if isinstance(subs, (list, tuple)):
+            subs = subs[0] if subs else ""
+        key.append((top.Name, subs or ""))
+    return key
+
+
+def needsSketchCopy(sketch, body, curved):
+    """L'esquisse doit-elle être posée par une copie liée ? Oui si elle est
+    dans un autre Body, ou si elle sert déjà (sauf enroulée dans son propre
+    Body : un texte enroulé ne lit que son dessin, pas sa position)."""
+    sk_body = sketchBodyOf(sketch)
+    if sk_body is not None and sk_body is not body:
+        return True
+    if curved and sk_body is body:
+        return False
+    return bool(sketchUsers(sketch))
+
+
+def copySupport(sketch, body):
+    """Lien de la copie vers l'esquisse : chemin depuis le premier conteneur
+    que le Body ne partage pas (un lien à travers un conteneur du Body lui-même
+    serait circulaire)."""
+    ancestors = set()
+    p = body
+    while p is not None:
+        ancestors.add(p.Name)
+        p = p.getParentGeoFeatureGroup()
+    top, sub = sketch, ""
+    p = sketch.getParentGeoFeatureGroup()
+    while p is not None and p.Name not in ancestors:
+        sub = top.Name + "." + sub
+        top = p
+        p = p.getParentGeoFeatureGroup()
+    return [(top, sub)]
+
+
+def copyContainers(sketch, body):
+    """Passage du repère du Body à celui du conteneur de l'esquisse. La copie
+    reçoit le dessin à sa place réelle, exprimée dans le Body ; ce placement
+    l'en retire. Le placement d'un conteneur du Body ne peut pas figurer dans
+    l'expression (lien circulaire) : il y est écrit en valeur, et la macro le
+    remet à jour à son lancement si un conteneur a bougé."""
+    parent = sketch.getParentGeoFeatureGroup()
+    pl = globalPlacement(parent).inverse() if parent is not None else FreeCAD.Placement()
+    return pl.multiply(globalPlacement(body))
+
+
+def _placementLiteral(pl):
+    a, b = pl.Rotation.Axis, pl.Base
+    return "placement(vector({!r}; {!r}; {!r}); rotation(vector({!r}; {!r}; {!r}); {!r} deg))".format(
+        b.x, b.y, b.z, a.x, a.y, a.z, math.degrees(pl.Rotation.Angle))
+
+
+def copyExpression(plane, sketch, containers):
+    """Placement de la copie : le plan, moins le placement de l'esquisse (qui
+    peut changer : la copie le compense) et celui de ses conteneurs."""
+    expr = "{}.Placement * minvert({}.Placement)".format(plane.Name, sketch.Name)
+    if not containers.isSame(FreeCAD.Placement(), 1e-9):
+        expr += " * " + _placementLiteral(containers)
+    return expr
+
+
+TEXT_SOURCE_LABEL = "Text"
+LABEL_PREFIXES = ("Fuse_", "Cut_", "Wrap_")
+
+
+def useLabels(doc, source, additive):
+    """Noms des objets d'une pose, en anglais comme ceux de FreeCAD : le nom de
+    la pose (Pad_Logo, Pocket_Text) précédé du type de chaque objet qui
+    l'accompagne : Fuse_Pad_Logo / Cut_Pocket_Logo (texte figé), Shape_…
+    (sa forme), Wrap_… (texte attaché), ShapeString_…, Binder_…,
+    DatumPlane_…. Même suffixe (_2, _3…) pour tous les objets d'une pose :
+    chercher « Pad_Logo » dans l'arbre les retrouve ensemble."""
+    base = "{}_{}".format("Pad" if additive else "Pocket", source)
+    n = 1
+    while True:
+        pose = base if n == 1 else "{}_{}".format(base, n)
+        labels = dict(flat=pose, frozen=("Fuse_" if additive else "Cut_") + pose,
+                      wrap="Wrap_" + pose, shape="Shape_" + pose,
+                      text="ShapeString_" + pose, copy="Binder_" + pose,
+                      plane="DatumPlane_" + pose)
+        if not any(doc.getObjectsByLabel(label) for label in labels.values()):
+            return labels
+        n += 1
+
+
+def makeSketchCopy(sketch, body, label):
+    """Copie liée de l'esquisse dans le Body, cachée (sans position : voir
+    placeSketchCopy pour une face plane)."""
+    copy = body.newObject("PartDesign::SubShapeBinder", "Binder")
+    copy.Label = label
+    copy.Support = copySupport(sketch, body)
+    storeProps(copy, COPY_PROPS, dict(TSKind=COPY_KIND, TSSketch=sketch.Name))
+    copy.Visibility = False
+    return copy
+
+
+def placeSketchCopy(copy, sketch, body, plane):
+    """La copie suit le plan de référence (attaché à la face)."""
+    containers = copyContainers(sketch, body)
+    storeProps(copy, COPY_PROPS, dict(TSPlane=plane.Name, TSContainers=containers))
+    copy.setExpression("Placement", copyExpression(plane, sketch, containers))
+
+
+def syncSketchCopies(doc):
+    """Remet en état les copies d'esquisse :
+    - une copie doit lire son esquisse et rien d'autre (un objet glissé sur
+      elle dans l'arbre s'ajoute à ses sources : un plan de référence, infini,
+      donnerait alors un Pad immense) ;
+    - sur face plane, son placement doit suivre son plan (expression), avec le
+      placement actuel des conteneurs (Body, Part), qui ont pu bouger.
+    Retourne la liste des copies remises en état (une ligne par copie, pour le
+    compte rendu). Un seul Annuler défait la mise à jour."""
+    todo = []
+    for copy in doc.Objects:
+        if not isSketchCopy(copy):
+            continue
+        try:
+            sketch = sourceSketch(copy)
+            body = sketchBodyOf(copy)
+            if sketch is None or body is None:
+                continue
+            support = _supportKey(copy.Support) != _supportKey(copySupport(sketch, body))
+            plane = doc.getObject(getattr(copy, "TSPlane", "") or "")
+            moved = False
+            if plane is not None:
+                expr = dict(copy.ExpressionEngine).get("Placement", "") or ""
+                start = "{}.Placement * minvert({}.Placement)".format(plane.Name, sketch.Name)
+                moved = (not expr.replace(" ", "").startswith(start.replace(" ", ""))
+                         or not copyContainers(sketch, body).isSame(copy.TSContainers, 1e-7))
+            if support or moved:
+                todo.append((copy, sketch, body, plane, support))
+        except Exception as e:
+            FreeCAD.Console.PrintWarning("TextSurface : {} ({})\n".format(copy.Label, e))
+    if not todo:
+        return []
+    done = []
+    doc.openTransaction(tr("copy_sync_transaction"))
+    for copy, sketch, body, plane, support in todo:
+        try:
+            if support:
+                copy.Support = copySupport(sketch, body)
+            storeProps(copy, COPY_PROPS, dict(TSSketch=sketch.Name))
+            if plane is not None:
+                placeSketchCopy(copy, sketch, body, plane)
+            reason = "fixed_reason_copy_support" if support else "fixed_reason_copy"
+            done.append("• {} : {}".format(copy.Label, tr(reason).format(sketch=sketch.Label)))
+        except Exception as e:
+            FreeCAD.Console.PrintWarning("TextSurface : {} ({})\n".format(copy.Label, e))
+    doc.recompute()
+    doc.commitTransaction()
+    return done
 
 
 def planarFaceOfEdge(obj, edge_name, pt=None):
@@ -2922,32 +3268,35 @@ class TextSurfaceApp:
 
         if self.curved:
             p, additive = self.wrapParams()
-            name = tr("pad_object_name") if additive else tr("cavity_object_name")
+            labels = useLabels(self.doc, TEXT_SOURCE_LABEL, additive)
             module = loadWrapModule() if self.dlg.parametricCheck.isChecked() else None
             if module is not None:
                 # Paramétrique : suit les modifications de la pièce
                 feat = module.makeWrappedText(
-                    self.bodyOfFace, name, additive, self.selObj, self.nomFace, ss,
+                    self.bodyOfFace, "Wrap", additive, self.selObj, self.nomFace, ss,
                     edge_name=self.ringEdge, **p)
-                labelShapeString(feat, ss)
+                feat.Label = labels["wrap"]
+                ss.Label = labels["text"]
                 ss.Visibility = False
             else:
-                self.makeFrozenText(name, additive, p)
+                self.makeFrozenText(labels, additive, p)
 
         elif self.dlg.padCheck.isChecked() or self.dlg.cavityCheck.isChecked():
             pad_op = self.dlg.padCheck.isChecked()
+            labels = useLabels(self.doc, TEXT_SOURCE_LABEL, pad_op)
             if pad_op:
-                feat = self.bodyOfFace.newObject("PartDesign::Pad", tr("pad_object_name"))
+                feat = self.bodyOfFace.newObject("PartDesign::Pad", "Pad")
                 feat.Length = self.dlg.padSpin.value()
             else:
-                feat = self.bodyOfFace.newObject("PartDesign::Pocket", tr("cavity_object_name"))
+                feat = self.bodyOfFace.newObject("PartDesign::Pocket", "Pocket")
                 feat.Length = self.dlg.cavitySpin.value()
+            feat.Label = labels["flat"]
+            ss.Label = labels["text"]
             feat.Profile = ss
             feat.Reversed = mirror
             ss.Visibility = False
             # Réglages mémorisés : le texte pourra être modifié avec la macro
             storeProps(feat, FLAT_PROPS, self.flatParams())
-            labelShapeString(feat, ss)
 
         self.doc.recompute()
 
@@ -2976,53 +3325,77 @@ class TextSurfaceApp:
     def applySketchWrapResult(self):
         """Esquisse enroulée sur une face courbe, en une seule transaction :
         l'esquisse va dans le Body (cachée), puis le texte enroulé, figé ou
-        attaché, la prend comme source à la place d'un ShapeString."""
+        attaché, la prend comme source à la place d'un ShapeString. Une
+        esquisse d'un autre Body, ou déjà utilisée hors d'un Body, reste où
+        elle est : le texte enroulé lit une copie liée."""
         sk = self.sketch
         p, additive = self.wrapParams()
-        name = tr("pad_object_name") if additive else tr("cavity_object_name")
+        labels = useLabels(self.doc, sk.Label, additive)
         module = loadWrapModule() if self.dlg.parametricCheck.isChecked() else None
         self.startSketchTransaction()
-        if self.sketchIntoBody() and sk.MapMode != "Deactivated":
-            # Son ancienne attache visait un objet hors du Body (refusé par
-            # FreeCAD) ; son placement ne compte pas pour un dessin enroulé.
-            sk.MapMode = "Deactivated"
-            sk.AttachmentSupport = None
-        if module is not None:
-            module.makeWrappedText(self.bodyOfFace, name, additive, self.selObj,
-                                   self.nomFace, sk, edge_name=self.ringEdge, **p)
+        if needsSketchCopy(sk, self.bodyOfFace, curved=True):
+            src = makeSketchCopy(sk, self.bodyOfFace, labels["copy"])
         else:
-            self.makeFrozenText(name, additive, p, src=sk)
+            src = sk
+            if self.sketchIntoBody() and sk.MapMode != "Deactivated":
+                # Son ancienne attache visait un objet hors du Body (refusé par
+                # FreeCAD) ; son placement ne compte pas pour un dessin enroulé.
+                sk.MapMode = "Deactivated"
+                sk.AttachmentSupport = None
+        if module is not None:
+            feat = module.makeWrappedText(self.bodyOfFace, "Wrap", additive, self.selObj,
+                                          self.nomFace, src, edge_name=self.ringEdge, **p)
+            feat.Label = labels["wrap"]
+        else:
+            self.makeFrozenText(labels, additive, p, src=src)
         sk.Visibility = False
         self.doc.recompute()
 
     def applySketchResult(self):
         """Ce qu'on ferait à la main, en une seule transaction : l'esquisse va
         dans le Body de la face, s'attache à la face (FlatFace) avec le décalage
-        réglé, puis un Pad ou un Pocket PartDesign la prend comme profil."""
+        réglé, puis un Pad ou un Pocket PartDesign la prend comme profil.
+        Esquisse déjà utilisée, ou d'un autre Body : elle reste où elle est ; un
+        plan de référence s'attache à la face à sa place, et une copie liée de
+        l'esquisse, placée sur ce plan, sert de profil."""
         sk, body = self.sketch, self.bodyOfFace
         d = self.dlg
         mirror = d.mirrorCheck.isChecked()
+        labels = useLabels(self.doc, sk.Label, d.padCheck.isChecked())
         self.startSketchTransaction()
-        self.sketchIntoBody()
+        copy = needsSketchCopy(sk, body, curved=False)
+        if copy:
+            holder = body.newObject("PartDesign::Plane", "Plane")
+            holder.Label = labels["plane"]
+            holder.Visibility = False
+        else:
+            self.sketchIntoBody()
+            holder = sk
         # Attache coupée le temps de changer de support : sinon FreeCAD calcule
         # un instant l'ancien mode (ObjectXY…) sur la face, et le signale
-        sk.MapMode = "Deactivated"
-        sk.MapReversed = False
-        sk.AttachmentOffset = FreeCAD.Placement()
-        sk.AttachmentSupport = [(self.selObj, self.nomFace)]
-        sk.MapMode = "FlatFace"
-        sk.recompute()
+        holder.MapMode = "Deactivated"
+        holder.MapReversed = False
+        holder.AttachmentOffset = FreeCAD.Placement()
+        holder.AttachmentSupport = [(self.selObj, self.nomFace)]
+        holder.MapMode = "FlatFace"
+        holder.recompute()
         # Placement d'attache (sans décalage) * décalage = placement voulu
-        base = sk.Placement.inverse().multiply(self.sketchBase)
-        sk.AttachmentOffset = base.multiply(self.userPl).multiply(self.sketchOffset())
-        sk.recompute()
+        base = holder.Placement.inverse().multiply(self.sketchBase)
+        holder.AttachmentOffset = base.multiply(self.userPl).multiply(self.sketchOffset())
+        holder.recompute()
+        profile = sk
+        if copy:
+            profile = makeSketchCopy(sk, body, labels["copy"])
+            placeSketchCopy(profile, sk, body, holder)
+            profile.recompute()
         if d.padCheck.isChecked():
-            feat = body.newObject("PartDesign::Pad", tr("pad_object_name"))
+            feat = body.newObject("PartDesign::Pad", "Pad")
             feat.Length = d.padSpin.value()
         else:
-            feat = body.newObject("PartDesign::Pocket", tr("cavity_object_name"))
+            feat = body.newObject("PartDesign::Pocket", "Pocket")
             feat.Length = d.cavitySpin.value()
-        feat.Profile = sk
+        feat.Label = labels["flat"]
+        feat.Profile = profile
         feat.Reversed = mirror
         sk.Visibility = False
         # Réglages mémorisés (propriétés ordinaires), pour une modification future
@@ -3031,23 +3404,27 @@ class TextSurfaceApp:
         storeProps(feat, SKETCH_PROPS, values)
         self.doc.recompute()
 
-    def makeFrozenText(self, name, additive, p, src=None):
+    def makeFrozenText(self, labels, additive, p, src=None):
         """Texte figé : volume calculé une fois, ajouté par un Booléen PartDesign.
         Uniquement des objets FreeCAD standard : le fichier fonctionne partout,
         mais le texte ne suit pas une modification de la pièce. Le ShapeString
         est gardé (caché) avec ses réglages, pour pouvoir modifier le texte."""
         face = self.selObj.Shape.getElement(self.nomFace)
-        shape_obj = self.doc.addObject("Part::Feature", name + "_Forme")
+        shape_obj = self.doc.addObject("Part::Feature", "Shape")
+        shape_obj.Label = labels["shape"]
         shape_obj.Visibility = False
-        boolean = self.bodyOfFace.newObject("PartDesign::Boolean", name)
+        boolean = self.bodyOfFace.newObject("PartDesign::Boolean", "Boolean")
+        boolean.Label = labels["frozen"]
         boolean.Type = "Fuse" if additive else "Cut"
         boolean.addObjects([shape_obj])
         ss = src if src is not None else self.nouvelleShapeString
         ss.recompute()
         buildFrozen(boolean, self.selObj, self.nomFace, face, ss, p, additive,
                     self.ringEdgeShape(), self.ringEdge or "")
-        labelShapeString(boolean, ss)
+        if isShapeString(ss):
+            ss.Label = labels["text"]
         ss.Visibility = False
+        return boolean
 
     def finish(self, accepted):
         """Termine l'opération : valide ou annule tout en une étape d'Annuler."""
@@ -3209,9 +3586,8 @@ class TextSurfaceApp:
         for feat in body.Group:
             rec = findTextRecord(feat) if feat.TypeId == "PartDesign::Boolean" else None
             if rec and rec["kind"] == "legacy":
-                tool_obj = frozenToolObject(feat)
                 try:
-                    if outline and all(tool_obj.Shape.distToShape(Part.Vertex(p))[0] < 1e-2
+                    if outline and all(frozenToolShape(feat).distToShape(Part.Vertex(p))[0] < 1e-2
                                        for p in outline):
                         return rec
                 except Exception:
@@ -3335,10 +3711,11 @@ class TextSurfaceApp:
 
         # Réglages actuels du texte
         values = self.readSettings(rec)
-        if isSketch(ss):
-            # Esquisse enroulée : elle reste la source, rien à copier
-            self.sketch = ss
-            self.sketchShape, _ = sketchFaces(ss)
+        sketch = sourceSketch(ss)
+        if sketch is not None:
+            # Esquisse enroulée (ou sa copie liée) : elle reste la source
+            self.sketch = sketch
+            self.sketchShape, _ = sketchFaces(sketch)
         else:
             self.FichierPoliceDeCaracteres = ss.FontFile
             # ShapeString de travail (non enregistré pour Annuler), copie de l'original
@@ -3594,6 +3971,12 @@ class TextSurfaceApp:
             return
 
         self.doc = self.selObj.Document
+        if self.pendingSketch is not None:
+            # Face maintenant connue : contours ouverts refusés sur face plane
+            problem = sketchProblem(self.pendingSketch, self.bodyOfFace, self.curved)
+            if problem:
+                self.warn(problem)
+                return
         picked = None
         if picked_global is not None:
             picked = globalPlacement(self.bodyOfFace).inverse().multVec(picked_global)
@@ -3660,7 +4043,7 @@ class TextSurfaceApp:
     def useSketch(self, sketch):
         """Prend l'esquisse comme source. Retourne un message si elle ne
         convient pas. L'esquisse n'est modifiée qu'à la validation."""
-        problem = sketchProblem(sketch, self.bodyOfFace)
+        problem = sketchProblem(sketch, self.bodyOfFace, self.curved)
         if problem:
             return problem
         face = self.selObj.Shape.getElement(self.nomFace)
@@ -3708,7 +4091,7 @@ class TextAdjustDialog(QtGui.QDialog):
 
         layout = QtGui.QFormLayout()
 
-        # --- Source : texte, ou esquisse libre du document (face plane) ---
+        # --- Source : texte, ou esquisse du document ---
         self.sourceCombo = QtGui.QComboBox()
         self.sourceCombo.addItem(tr("source_text"), "")
         self.sourceTip = "tip_source"
@@ -3716,12 +4099,11 @@ class TextAdjustDialog(QtGui.QDialog):
             self.sourceTip = "tip_source_edit"
             if app.sketch is not None:
                 # Modification d'une esquisse posée : elle reste la source
-                self.sourceCombo.addItem(tr("sketch_source").format(app.sketch.Label),
-                                         app.sketch.Name)
+                self.addSketchSource(app.sketch)
                 self.sourceCombo.setCurrentIndex(1)
         else:
-            for sk in freeSketches(app.doc, app.bodyOfFace):
-                self.sourceCombo.addItem(tr("sketch_source").format(sk.Label), sk.Name)
+            for sk in usableSketches(app.doc, app.bodyOfFace, app.curved):
+                self.addSketchSource(sk)
         self.sourceCombo.setEnabled(app.edit is None and self.sourceCombo.count() > 1)
         self.sourceIndex = self.sourceCombo.currentIndex()
         self.ringY = float("nan")  # Offset Y par défaut d'un anneau (voir start)
@@ -4229,6 +4611,24 @@ class TextAdjustDialog(QtGui.QDialog):
             self.recenterRing(self.sizeSpin.value())
         self.onUserChangedSomething()
 
+    def addSketchSource(self, sketch):
+        """Ajoute l'esquisse à la liste Source. Enroulée, ses contours ouverts
+        sont ignorés : l'intitulé le dit (une ligne de plus agrandirait la
+        fenêtre déjà ouverte)."""
+        text = tr("sketch_source").format(sketch.Label)
+        n_open = 0
+        if self.app.curved:
+            try:
+                n_open = sketchFaces(sketch)[1]
+            except Exception:
+                n_open = 0
+        if n_open:
+            text += " " + tr("sketch_open_ignored").format(n=n_open)
+        self.sourceCombo.addItem(text, sketch.Name)
+        if n_open:
+            self.sourceCombo.setItemData(self.sourceCombo.count() - 1,
+                                         tr("sketch_open_ignored_tip"), QtCore.Qt.ToolTipRole)
+
     def selectSource(self, sketch):
         """Choisit l'esquisse dans la liste Source (sélection face + esquisse)."""
         i = self.sourceCombo.findData(sketch.Name)
@@ -4546,6 +4946,8 @@ def main():
                 doc.recompute()
                 raise
             doc.commitTransaction()
+        fixed += syncSketchCopies(doc)
+        fixed += syncFrozenTools(doc)
     fixed += [line for line in updateStaleFrozen() if line not in fixed]
     if fixed:
         # On dit quels textes ont été remis en place. Lancée seulement pour

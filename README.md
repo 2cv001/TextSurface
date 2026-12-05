@@ -149,7 +149,7 @@ If the view had been rotated (for example to look at the part from the right), t
 
 ## 5. Planar faces
 
-The text is a ShapeString attached to the face; the macro then creates a perfectly ordinary PartDesign **Pad** (raised) or **Pocket** (engraved), named `Pad_Text` and `Pocket_Text` (`Pad_Texte` and `Cavite_Texte` with FreeCAD in French).
+The text is a ShapeString attached to the face; the macro then creates a perfectly ordinary PartDesign **Pad** (raised) or **Pocket** (engraved), named `Pad_Text` and `Pocket_Text`; its ShapeString is named `ShapeString_Pad_Text`.
 
 - The text follows the face if it moves. Its centring on the face is computed when it is created.
 - With Mirror, the extrusion is reversed (`Reversed`), so that the relief always comes out of the face and the engraving always goes into the material.
@@ -167,7 +167,7 @@ Three ways to choose the sketch:
 - select the face **and** the sketch in the tree (Ctrl+click), then run the macro;
 - select the face **and** click a line of the sketch in the 3D view (the sketch must be visible).
 
-The **Source** list only offers the sketches that can be used: not already used (profile of a Pad, for example), not in another Body, and made only of closed outlines. A sketch that is merely attached to another one (created on it) does not count as a use. The list is greyed out when editing a text.
+The **Source** list offers the sketches made only of closed outlines; on a curved face or in a ring, open outlines are ignored. The same sketch can be used several times, for example to put the same logo on several faces, and can come from another Body. The list is greyed out when editing a text.
 
 Once the sketch is chosen:
 
@@ -180,9 +180,11 @@ Nothing is changed in the sketch until **OK**. A single Undo (Ctrl+Z) then rever
 
 **On a planar face**, the macro moves the sketch into the Body if needed, attaches it to the face (`FlatFace` mode, position in `AttachmentOffset`), creates the Pad or Pocket, and hides the sketch. The result is a perfectly ordinary PartDesign feature: the file works without the macro. Change the drawing in the Sketcher and the Pad follows it, the Sketcher text included. To move it, edit the attachment of the sketch (*Attachment editor*, or `AttachmentOffset`); the macro does not edit it yet.
 
+If the sketch is already used, or belongs to another Body, it stays where it is: instead, the macro creates a datum plane attached to the face and a linked copy of the sketch placed on that plane (a SubShapeBinder), which is the profile of the Pad or Pocket. The copy follows every change of the sketch; to move it, edit the attachment of the plane. The names follow the Pad: `Pad_Logo`, `Binder_Pad_Logo`, `DatumPlane_Pad_Logo` (then `Pad_Logo_2`…).
+
 #### On a curved face or in a ring
 
-On a cylinder, a cone, a torus, a sphere or a surface of revolution, or [in a ring](#text-in-a-ring-along-a-circular-edge) along a circular edge of a planar face, the sketch is **wrapped** on the face, exactly like a text, with the same settings and the same choice between **frozen** (default) and **attached** text (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). The macro moves the sketch into the Body if needed and hides it; its position does not matter (if it was attached to an object outside the Body, this attachment is removed, as FreeCAD would refuse it).
+On a cylinder, a cone, a torus, a sphere or a surface of revolution, or [in a ring](#text-in-a-ring-along-a-circular-edge) along a circular edge of a planar face, the sketch is **wrapped** on the face, exactly like a text, with the same settings and the same choice between **frozen** (default) and **attached** text (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). The macro moves the sketch into the Body if needed and hides it; its position does not matter (if it was attached to an object outside the Body, this attachment is removed, as FreeCAD would refuse it). A sketch of another Body, or already used outside a Body, stays where it is: the wrapped text reads a linked copy (`Binder_Pad_Logo`).
 
 - **Frozen**: change the drawing in the Sketcher, then run the macro again: the text is put back with the new drawing (see [Putting back a frozen text](#putting-back-a-frozen-text)).
 - **Attached**: the wrapped drawing follows the sketch at once.
@@ -285,9 +287,9 @@ On a curved face or for a [text in a ring](#text-in-a-ring-along-a-circular-edge
 
 The text is computed only once, when you click OK. The macro creates:
 
-- `Pad_Text_Forme` (or `Pocket_Text_Forme`): the shape of the letters, hidden;
-- `Pad_Text` (or `Pocket_Text`): a PartDesign **Boolean** that adds it to the part (or removes it);
-- `Pad_Text_ShapeString` (or `Pocket_Text_ShapeString`): the ShapeString of the text, hidden, just before the Boolean in the tree. It keeps the content, the font and the size, with their possible links (spreadsheet cell…). Its attachment and placement are not used: the position of the text comes from the macro settings.
+- `Shape_Pad_Text` (or `Shape_Pocket_Text`): the shape of the letters, hidden;
+- `Fuse_Pad_Text` (or `Cut_Pocket_Text`): a PartDesign **Boolean** that adds it to the part (or removes it);
+- `ShapeString_Pad_Text` (or `ShapeString_Pocket_Text`): the ShapeString of the text, hidden, just before the Boolean in the tree. It keeps the content, the font and the size, with their possible links (spreadsheet cell…). Its attachment and placement are not used: the position of the text comes from the macro settings.
 
 The text settings (face, position, direction, depth…) are stored in the properties of the Boolean (group *TextSurface*, read-only).
 
@@ -307,7 +309,7 @@ When the box is checked, a warning window explains these two modes and the risk 
 
 ### Editing a text
 
-Select a text created by the macro, then run the macro. To select it: click its letters in the 3D view, or the text in the tree (its `Pad_Text`, `Pocket_Text`… feature, or its ShapeString).
+Select a text created by the macro, then run the macro. To select it: click its letters in the 3D view, or the text in the tree (its `Pad_Text`, `Fuse_Pad_Text`, `Wrap_Pad_Text`… feature, or its ShapeString).
 
 The window opens, titled **Edit text**, with the current settings of the text: content (on one or several lines), font, size, line alignment and spacing, Offset X / Y / Z, rotation, mirror, depth. Change them, check the preview, then **OK** updates the text. A single Undo (Ctrl+Z) reverts the change.
 
@@ -518,7 +520,7 @@ Si la vue avait été tournée (par exemple pour regarder la pièce depuis la dr
 
 ## 5. Faces planes
 
-Le texte est un ShapeString attaché à la face, puis la macro crée un **Pad** (relief) ou une **Cavité** (gravure) PartDesign tout à fait ordinaires, nommés `Pad_Texte` et `Cavite_Texte` (`Pad_Text` et `Pocket_Text` en anglais).
+Le texte est un ShapeString attaché à la face, puis la macro crée un **Pad** (relief) ou une **Cavité** (gravure) PartDesign tout à fait ordinaires, nommés `Pad_Text` et `Pocket_Text` ; leur ShapeString s'appelle `ShapeString_Pad_Text`.
 
 - Le texte suit la face si elle se déplace. Son centrage sur la face est calculé à la création.
 - Avec Miroir, l'extrusion est inversée (`Reversed`), pour que le relief sorte toujours de la face et que la gravure entre toujours dans la matière.
@@ -536,7 +538,7 @@ Trois façons de choisir l'esquisse :
 - sélectionner la face **et** l'esquisse dans l'arborescence (Ctrl+clic), puis lancer la macro ;
 - sélectionner la face **et** cliquer sur un trait de l'esquisse dans la vue 3D (l'esquisse doit être visible).
 
-La liste **Source** ne propose que les esquisses utilisables : pas déjà utilisées (profil d'un Pad, par exemple), pas dans un autre Body, et faites uniquement de contours fermés. Une esquisse seulement attachée à une autre (créée dessus) ne compte pas comme une utilisation. La liste est grisée quand on modifie un texte.
+La liste **Source** propose les esquisses faites uniquement de contours fermés ; sur une face courbe ou en anneau, les contours ouverts sont ignorés. Une même esquisse peut servir plusieurs fois, par exemple pour mettre le même logo sur plusieurs faces, et peut venir d'un autre Body. La liste est grisée quand on modifie un texte.
 
 Une fois l'esquisse choisie :
 
@@ -549,9 +551,11 @@ Rien n'est modifié dans l'esquisse avant **Valider**. Un seul Annuler (Ctrl+Z) 
 
 **Sur une face plane**, la macro range l'esquisse dans le Body si besoin, l'attache à la face (mode `FlatFace`, position dans `AttachmentOffset`), crée le Pad ou la Cavité et cache l'esquisse. Le résultat est une fonction PartDesign tout à fait ordinaire : le fichier fonctionne sans la macro. On modifie le dessin dans le Sketcher et le Pad suit, texte du Sketcher compris. Pour le déplacer, modifier l'attache de l'esquisse (*Éditeur d'attachement*, ou `AttachmentOffset`) : la macro ne le modifie pas encore.
 
+Si l'esquisse sert déjà, ou appartient à un autre Body, elle reste où elle est : la macro crée à sa place un plan de référence attaché à la face et une copie liée de l'esquisse posée sur ce plan (un SubShapeBinder), qui sert de profil au Pad ou à la Cavité. La copie suit toute modification de l'esquisse ; pour la déplacer, modifier l'attache du plan. Les noms suivent le Pad : `Pad_Logo`, `Binder_Pad_Logo`, `DatumPlane_Pad_Logo` (puis `Pad_Logo_2`…).
+
 #### Sur une face courbe ou en anneau
 
-Sur un cylindre, un cône, un tore, une sphère ou une surface de révolution, ou [en anneau](#texte-en-anneau-le-long-dune-arête-circulaire) le long d'une arête circulaire d'une face plane, l'esquisse est **enroulée** sur la face, exactement comme un texte, avec les mêmes réglages et le même choix entre texte **figé** (par défaut) et texte **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). La macro range l'esquisse dans le Body si besoin et la cache ; sa position ne compte pas (si elle était attachée à un objet hors du Body, cette attache est retirée, car FreeCAD la refuserait).
+Sur un cylindre, un cône, un tore, une sphère ou une surface de révolution, ou [en anneau](#texte-en-anneau-le-long-dune-arête-circulaire) le long d'une arête circulaire d'une face plane, l'esquisse est **enroulée** sur la face, exactement comme un texte, avec les mêmes réglages et le même choix entre texte **figé** (par défaut) et texte **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). La macro range l'esquisse dans le Body si besoin et la cache ; sa position ne compte pas (si elle était attachée à un objet hors du Body, cette attache est retirée, car FreeCAD la refuserait). Une esquisse d'un autre Body, ou déjà utilisée hors d'un Body, reste où elle est : le texte enroulé lit une copie liée (`Binder_Pad_Logo`).
 
 - **Figé** : on modifie le dessin dans le Sketcher, puis on relance la macro : le texte est remis en place avec le nouveau dessin (voir [Remettre en place un texte figé](#remettre-en-place-un-texte-figé)).
 - **Attaché** : le dessin enroulé suit tout de suite l'esquisse.
@@ -654,9 +658,9 @@ Sur une face courbe ou pour un [texte en anneau](#texte-en-anneau-le-long-dune-a
 
 Le texte est calculé une seule fois, au moment où l'on valide. La macro crée :
 
-- `Pad_Texte_Forme` (ou `Cavite_Texte_Forme`) : la forme des lettres, cachée ;
-- `Pad_Texte` (ou `Cavite_Texte`) : un **Booléen** PartDesign qui l'ajoute à la pièce (ou l'en retire) ;
-- `Pad_Texte_ShapeString` (ou `Cavite_Texte_ShapeString`) : le ShapeString du texte, caché, juste avant le Booléen dans l'arbre. Il garde le contenu, la police et la taille, avec leurs éventuels liens (cellule de tableur…). Son accroche et son placement ne servent pas : la position du texte vient des réglages de la macro.
+- `Shape_Pad_Text` (ou `Shape_Pocket_Text`) : la forme des lettres, cachée ;
+- `Fuse_Pad_Text` (ou `Cut_Pocket_Text`) : un **Booléen** PartDesign qui l'ajoute à la pièce (ou l'en retire) ;
+- `ShapeString_Pad_Text` (ou `ShapeString_Pocket_Text`) : le ShapeString du texte, caché, juste avant le Booléen dans l'arbre. Il garde le contenu, la police et la taille, avec leurs éventuels liens (cellule de tableur…). Son accroche et son placement ne servent pas : la position du texte vient des réglages de la macro.
 
 Les réglages du texte (face, position, sens, profondeur…) sont notés dans les propriétés du Booléen (groupe *TextSurface*, en lecture seule).
 
@@ -676,7 +680,7 @@ Quand on coche la case, une fenêtre d'avertissement explique ces deux modes et 
 
 ### Modifier un texte
 
-Sélectionner un texte créé par la macro, puis lancer la macro. Pour le sélectionner : cliquer sur ses lettres dans la vue 3D, ou sur le texte dans l'arborescence (sa fonction `Pad_Texte`, `Cavite_Texte`… ou son ShapeString).
+Sélectionner un texte créé par la macro, puis lancer la macro. Pour le sélectionner : cliquer sur ses lettres dans la vue 3D, ou sur le texte dans l'arborescence (sa fonction `Pad_Text`, `Fuse_Pad_Text`, `Wrap_Pad_Text`… ou son ShapeString).
 
 La fenêtre s'ouvre, intitulée **Modifier le texte**, avec les réglages actuels du texte : contenu (sur une ou plusieurs lignes), police, taille, alignement des lignes et interligne, Offset X / Y / Z, rotation, miroir, profondeur. On les change, on regarde l'aperçu, puis **Valider** met le texte à jour. Un seul Annuler (Ctrl+Z) défait la modification.
 
