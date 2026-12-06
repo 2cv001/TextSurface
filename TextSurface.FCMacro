@@ -51,6 +51,10 @@ TRANSLATIONS = {
         "invalid_selection_title": "Sélection invalide",
         "invalid_selection_msg": "Sélectionnez une face de la pièce, ou, pour écrire en "
                                  "anneau, une arête circulaire d'une face plane.",
+        "face_not_in_body_msg": "Cette face appartient à « {0} », qui n'est pas dans un Body "
+                                "PartDesign (une surface seule, par exemple) : la macro ne "
+                                "peut pas écrire dessus. Si la pièce est cachée derrière, "
+                                "cachez « {0} » et affichez la pièce.",
         "already_open_msg": "La fenêtre de TextSurface est déjà ouverte : terminez-la "
                             "(Valider ou Abandon) avant de relancer la macro.",
         "ring_edge_msg": "Texte en anneau : l'arête choisie doit être un cercle (ou un arc) "
@@ -294,6 +298,7 @@ TRANSLATIONS = {
         "migrate_transaction": "Textes sur surface : mise à jour du format",
         "stale_reason_text": "texte, taille ou police modifiés",
         "stale_reason_face": "n'est plus sur sa face (pièce modifiée)",
+        "stale_resized": " ; taille réduite de {:.2f} à {:.2f} mm pour tenir sur la face",
         "stale_transaction": "Mise à jour des textes figés",
         "stale_done": "{} texte(s) figé(s) n'étaient plus à jour : recalculé(s).",
         "fixed_title": "Textes remis en place",
@@ -336,6 +341,10 @@ TRANSLATIONS = {
         "invalid_selection_title": "Invalid selection",
         "invalid_selection_msg": "Select a face of the part, or, to write in a ring, a "
                                  "circular edge of a planar face.",
+        "face_not_in_body_msg": "This face belongs to \"{0}\", which is not in a PartDesign "
+                                "Body (a lone surface, for example): the macro cannot write "
+                                "on it. If the part is hidden behind it, hide \"{0}\" and "
+                                "show the part.",
         "already_open_msg": "The TextSurface window is already open: finish it (OK "
                             "or Cancel) before starting the macro again.",
         "ring_edge_msg": "Ring text: the chosen edge must be a circle (or an arc) lying on the "
@@ -570,6 +579,7 @@ TRANSLATIONS = {
         "migrate_transaction": "Texts on surface: format update",
         "stale_reason_text": "text, size or font changed",
         "stale_reason_face": "no longer on its face (part modified)",
+        "stale_resized": "; size reduced from {:.2f} to {:.2f} mm to fit on the face",
         "stale_transaction": "Update frozen texts",
         "stale_done": "{} frozen text(s) were out of date: recomputed.",
         "fixed_title": "Texts put back",
@@ -2262,6 +2272,17 @@ def frozenFace(boolean):
     axis = boolean.FaceAxis if boolean.FaceAxis.Length > 0 else None
     face, name, changed = locateFace(src, boolean.FaceName, point, axis,
                                      planar=isFrozenRing(boolean))
+    if point is not None and not isFrozenRing(boolean) \
+            and surfaceDistance(face.Surface, point) > 1e-4:
+        # Le numéro mémorisé désigne une autre face (un texte refait avant lui
+        # sur la même pièce ajoute ou retire des faces) : si une face passe
+        # encore par le point d'ancrage, c'est elle, seulement renumérotée
+        try:
+            f2, n2, _ = locateFace(src, "", point, axis)
+            if surfaceDistance(f2.Surface, point) <= 1e-4:
+                return src, f2, n2, True
+        except Exception:
+            pass
     return src, face, name, changed
 
 
@@ -2308,12 +2329,53 @@ def frozenParams(boolean):
                 SketchHeight=getattr(boolean, "SketchHeight", 0.0))
 
 
+def fitFrozenToFace(face, ss, p, edge=None):
+    """Face de forme libre devenue trop petite (pièce modifiée) : taille du
+    texte (ou hauteur du dessin) réduite juste ce qu'il faut pour qu'il tienne,
+    comme à l'ouverture de la fenêtre. Texte : la taille du ShapeString est
+    changée (sauf si une expression la fixe) ; esquisse : SketchHeight dans p.
+    Retourne (ancienne, nouvelle) hauteur, ou None si rien n'a changé."""
+    if edge is not None or not isFreeForm(face.Surface):
+        return None
+    sketch = sourceSketch(ss)
+    if sketch is None and any(path.lstrip(".") == "Size" for path, _ in ss.ExpressionEngine):
+        return None  # taille donnée par une cellule : on n'y touche pas
+    shape = flatTextShape(ss, p.get("SketchHeight", 0.0))
+    if shape.isNull() or not shape.Faces:
+        return None
+    if sketch is not None:
+        h = p.get("SketchHeight", 0.0) or shape.BoundBox.YLength
+    else:
+        h = getattr(ss.Size, "Value", ss.Size)
+    fit = freeFormFitHeight(face, shape, h, p["AnchorU"], p["AnchorV"], p["UpAxis"],
+                            p["OffsetX"], p["OffsetY"], p["TextAngle"], p["Mirror"])
+    if fit is None or fit >= h - 1e-9:
+        return None
+    if sketch is not None:
+        p["SketchHeight"] = fit
+    else:
+        ss.Size = fit
+        ss.recompute()
+    return h, fit
+
+
 def surfaceDistance(surface, point):
     try:
         u, v = surface.parameter(point)
         return (surface.value(u, v) - point).Length
     except Exception:
         return float("inf")
+
+
+def rememberFaceName(boolean, name):
+    """Nouveau numéro d'une face seulement renumérotée : simple mémoire, la
+    changer ne doit pas refaire la soudure."""
+    try:
+        boolean.setPropertyStatus("FaceName", "NoRecompute")
+    except Exception:
+        pass
+    if boolean.FaceName != name:
+        boolean.FaceName = name
 
 
 def staleFrozenTexts(docs):
@@ -2343,10 +2405,15 @@ def staleFrozenTexts(docs):
                 src, face, name, changed = frozenFace(obj)
                 # Distance à la SURFACE (cylindre, cône complet) et non à la face :
                 # une face découpée (cylindres qui se coupent) peut ne pas contenir
-                # le point d'ancrage, même juste après le recalcul.
-                if changed or surfaceDistance(face.Surface, obj.FacePoint) > 1e-4:
+                # le point d'ancrage, même juste après le recalcul. Une face
+                # seulement renumérotée (un texte refait dessous ajoute des faces)
+                # mais restée en place ne demande rien : la refaire coûterait une
+                # soudure de plus pour la même forme ; son numéro est mis à jour.
+                if surfaceDistance(face.Surface, obj.FacePoint) > 1e-4:
                     out.append((obj, "face"))
                     continue
+                if changed and not isFrozenRing(obj):
+                    rememberFaceName(obj, name)
                 if isFrozenRing(obj):
                     edge, _, moved = frozenEdge(obj, src)
                     circ = circleOfEdge(edge)
@@ -4314,11 +4381,12 @@ class TextSurfaceApp:
                 invalid = True
 
         if invalid:
-            QtGui.QMessageBox.warning(
-                None,
-                tr("invalid_selection_title"),
-                tr("invalid_selection_msg")
-            )
+            # Face cliquée hors d'un Body (surface de construction affichée
+            # devant la pièce cachée, objet Part…) : on dit laquelle
+            msg = tr("invalid_selection_msg")
+            if faces:
+                msg = tr("face_not_in_body_msg").format(faces[0][0].Label)
+            QtGui.QMessageBox.warning(None, tr("invalid_selection_title"), msg)
             return
         if self.pendingSketch is not None:
             problem = sketchProblem(self.pendingSketch, self.bodyOfFace)
@@ -4766,7 +4834,7 @@ class TextAdjustDialog(QtGui.QDialog):
 
         # --- Voir en temps réel : entre Aide et Aperçu, qu'il remplace ---
         self.livePreviewCheck = QtGui.QCheckBox(tr("live_preview"))
-        self.livePreviewCheck.setChecked(False)
+        self.livePreviewCheck.setChecked(True)
         self.livePreviewCheck.toggled.connect(self.onLivePreviewToggled)
         btnLayout.addSpacing(8)
         btnLayout.addWidget(self.livePreviewCheck)
@@ -4775,6 +4843,8 @@ class TextAdjustDialog(QtGui.QDialog):
         self.applyBtn = QtGui.QPushButton(tr("btn_apply"))
         self.applyBtn.clicked.connect(self.updatePreview)
         btnLayout.addWidget(self.applyBtn)
+        # Coché d'office : le bouton Aperçu est inutile tant que c'est coché
+        self.applyBtn.setVisible(not self.livePreviewCheck.isChecked())
 
         self.resultBtn = QtGui.QPushButton(tr("btn_result"))
         self.resultBtn.clicked.connect(self.showResult)
@@ -5371,6 +5441,12 @@ class TextAdjustDialog(QtGui.QDialog):
         else:
             self.app.useText()
         self.sourceIndex = index
+        if sketch is not None and not (self.padCheck.isChecked() or self.cavityCheck.isChecked()):
+            # Texte sur face plane laissé sans opération : une esquisse en
+            # demande une, Pad par défaut
+            self.padCheck.blockSignals(True)
+            self.padCheck.setChecked(True)
+            self.padCheck.blockSignals(False)
         if sketch is not None:
             fit = self.app.freeFormFit()
             if fit is not None:
@@ -5423,11 +5499,23 @@ class TextAdjustDialog(QtGui.QDialog):
         except Exception:
             return False
 
-    def onOperationToggled(self, checked, other):
+    def operationRequired(self):
+        """Face courbe ou esquisse : Pad ou Cavité obligatoire (seul un texte
+        sur face plane peut rester sans relief ni gravure)."""
+        return self.app.curved or self.app.sketch is not None
+
+    def onOperationToggled(self, checked, other, box=None):
         """Pad ou Cavité coché : l'autre se décoche. Un aperçu affiché (ou le
         temps réel) est aussitôt recalculé pour la nouvelle opération, en un
         seul calcul ; sinon rien n'est montré jusqu'à Aperçu."""
         if not checked:
+            if box is not None and not other.isChecked() and self.operationRequired():
+                # Choix obligatoire : la case reste cochée (on coche l'autre
+                # pour changer)
+                box.blockSignals(True)
+                box.setChecked(True)
+                box.blockSignals(False)
+                return
             self.hidePreview()
             return
         # Avant de décocher l'autre case, qui retire l'aperçu affiché
@@ -5440,13 +5528,13 @@ class TextAdjustDialog(QtGui.QDialog):
             self.hidePreview()
 
     def onPadToggled(self, checked):
-        self.onOperationToggled(checked, self.cavityCheck)
+        self.onOperationToggled(checked, self.cavityCheck, self.padCheck)
 
     # ------------------------------------------------
     # Toggle Cavité
     # ------------------------------------------------
     def onCavityToggled(self, checked):
-        self.onOperationToggled(checked, self.padCheck)
+        self.onOperationToggled(checked, self.padCheck, self.cavityCheck)
 
     # ------------------------------------------------
     # Preview profondeur
@@ -5582,38 +5670,62 @@ def updateStaleFrozen():
                 return list(parent.Group).index(obj)
         return 0
 
-    # Un texte peut être posé sur un autre (empilés) : on les traite un par un,
-    # dans l'ordre de l'arbre, en recalculant la pièce après chacun, puis on
-    # recommence la vérification : le texte suivant voit ainsi la forme à jour.
+    # Tous les textes à refaire sont construits, puis la pièce est recalculée
+    # une seule fois : sur une grande pièce, chaque recalcul refait toutes les
+    # soudures (plusieurs secondes chacune). Un texte posé sur un autre (empilés)
+    # a pu être construit sur l'ancienne forme de celui-ci : il est alors
+    # encore signalé après le recalcul, et refait au tour suivant, sur la
+    # forme à jour.
     ok, failed, done, skip = [], [], set(), set()
+    tries = {}
     doc.openTransaction(tr("stale_transaction"))
     try:
         for _ in range(50):
             stale = [(b, r) for b, r in staleFrozenTexts([doc]) if b.Name not in skip]
             if not stale:
                 break
-            b, reason = min(stale, key=lambda item: treeIndex(item[0]))
-            try:
-                src, face, name, _ = frozenFace(b)
-                ss = frozenShapeString(b)
-                ss.recompute()
-                edge, edge_name, _ = frozenEdge(b, src)
-                buildFrozen(b, src, name, face, ss, frozenParams(b), b.Type == "Fuse",
-                            edge, edge_name)
-                if b.Name not in done:
-                    ok.append("• {} : {}".format(b.Label, tr("stale_reason_" + reason)))
-                    done.add(b.Name)
-            except Exception as e:
-                failed.append("• {} : {}".format(b.Label, e))
-                skip.add(b.Name)
+            built = 0
+            for b, reason in sorted(stale, key=lambda item: treeIndex(item[0])):
+                tries[b.Name] = tries.get(b.Name, 0) + 1
+                ss, resized = None, None
+                try:
+                    src, face, name, _ = frozenFace(b)
+                    ss = frozenShapeString(b)
+                    ss.recompute()
+                    edge, edge_name, _ = frozenEdge(b, src)
+                    p = frozenParams(b)
+                    # Face de forme libre rétrécie : le texte est réduit pour tenir
+                    resized = fitFrozenToFace(face, ss, p, edge)
+                    buildFrozen(b, src, name, face, ss, p, b.Type == "Fuse", edge, edge_name)
+                    # Soudé tout de suite, par un recalcul ciblé (ce texte et ce
+                    # dont il dépend) : un texte suivant posé sur sa forme la voit
+                    # à jour, et le recalcul final ne refait pas la soudure
+                    # (b.recompute() seul laisserait ses entrées « à recalculer »)
+                    doc.recompute([b])
+                    built += 1
+                    if b.Name not in done:
+                        line = "• {} : {}".format(b.Label, tr("stale_reason_" + reason))
+                        if resized:
+                            line += tr("stale_resized").format(*resized)
+                        ok.append(line)
+                        done.add(b.Name)
+                except Exception as e:
+                    if resized and sourceSketch(ss) is None:
+                        ss.Size = resized[0]  # texte non refait : taille d'origine
+                        ss.recompute()
+                    if built and tries[b.Name] < 3:
+                        continue  # sa face dépend peut-être d'un texte refait : après recalcul
+                    failed.append("• {} : {}".format(b.Label, e))
+                    skip.add(b.Name)
             doc.recompute()
-            # Un texte plan posé sur ce texte figé a pu perdre sa face
+            # Un texte plan posé sur un texte figé a pu perdre sa face
             flat = repairFlatTexts(doc)
             if flat:
                 ok.extend(line for line in flat if line not in ok)
                 doc.recompute()
-            if b.Name in done and any(x.Name == b.Name for x, _ in staleFrozenTexts([doc])):
-                skip.add(b.Name)  # ne se stabilise pas : on n'insiste pas
+            for b, _ in staleFrozenTexts([doc]):
+                if tries.get(b.Name, 0) >= 3:
+                    skip.add(b.Name)  # ne se stabilise pas : on n'insiste pas
     except Exception:
         # Erreur imprévue (hors d'un texte) : rien de fait à moitié
         doc.abortTransaction()
