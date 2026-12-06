@@ -49,9 +49,10 @@ TRANSLATIONS = {
     "fr": {
         # Messages de sélection
         "invalid_selection_title": "Sélection invalide",
-        "invalid_selection_msg": "Sélectionnez une FACE appartenant à un Body PartDesign "
-                                 "(et, pour écrire en anneau sur une face plane, une de ses "
-                                 "arêtes circulaires ; pour y poser un dessin, une esquisse).",
+        "invalid_selection_msg": "Sélectionnez une face de la pièce, ou, pour écrire en "
+                                 "anneau, une arête circulaire d'une face plane.",
+        "already_open_msg": "La fenêtre de TextSurface est déjà ouverte : terminez-la "
+                            "(Valider ou Abandon) avant de relancer la macro.",
         "ring_edge_msg": "Texte en anneau : l'arête choisie doit être un cercle (ou un arc) "
                          "posé sur la face plane sélectionnée.",
         "ring_center_msg": "Texte en anneau : le texte dépasse le centre du cercle. Réduisez la "
@@ -80,7 +81,11 @@ TRANSLATIONS = {
         "pick_edge_wrong": "Ce n'est pas un des cercles de la face : cliquez sur un de ses "
                            "bords circulaires.",
         "non_planar_msg": "La face sélectionnée doit être plane, cylindrique, conique, torique, "
-                          "sphérique ou de révolution (profil tourné autour d'un axe).",
+                          "sphérique, de révolution (profil tourné autour d'un axe) ou de "
+                          "forme libre (BSpline).",
+        "freeform_outside_msg": "le texte (ou le dessin) sort de la face : sur une face de forme "
+                                 "libre (BSpline), il doit rester dessus. Réduisez sa taille ou "
+                                 "déplacez-le (Offset X / Offset Y).",
         "wrap_axis_msg": "le point choisi est sur l'axe de la surface (pôle d'une sphère…) : "
                          "cliquez ailleurs sur la face.",
         "need_operation_msg": "Sur une face courbe, cochez Pad ou Cavité.",
@@ -329,9 +334,10 @@ TRANSLATIONS = {
     "en": {
         # Selection messages
         "invalid_selection_title": "Invalid selection",
-        "invalid_selection_msg": "Select a FACE belonging to a PartDesign Body (and, to write "
-                                 "in a ring on a planar face, one of its circular edges; to put "
-                                 "a drawing on it, a sketch).",
+        "invalid_selection_msg": "Select a face of the part, or, to write in a ring, a "
+                                 "circular edge of a planar face.",
+        "already_open_msg": "The TextSurface window is already open: finish it (OK "
+                            "or Cancel) before starting the macro again.",
         "ring_edge_msg": "Ring text: the chosen edge must be a circle (or an arc) lying on the "
                          "selected planar face.",
         "ring_center_msg": "Ring text: the text goes past the centre of the circle. Reduce the "
@@ -359,7 +365,11 @@ TRANSLATIONS = {
         "pick_edge_wrong": "This is not one of the circles of the face: click one of its "
                            "circular edges.",
         "non_planar_msg": "The selected face must be planar, cylindrical, conical, toroidal, "
-                          "spherical or of revolution (profile turned around an axis).",
+                          "spherical, of revolution (profile turned around an axis) or "
+                          "free-form (BSpline).",
+        "freeform_outside_msg": "the text (or drawing) goes off the face: on a free-form "
+                                 "(BSpline) face it must stay on it. Reduce its size or move it "
+                                 "(Offset X / Offset Y).",
         "wrap_axis_msg": "the chosen point is on the axis of the surface (pole of a sphere…): "
                          "click elsewhere on the face.",
         "need_operation_msg": "On a curved face, check Pad or Pocket.",
@@ -834,14 +844,27 @@ OVERLAP = 0.05
 REVOLUTION_SURFACES = (Part.Toroid, Part.Sphere, Part.SurfaceOfRevolution)
 
 
+FREEFORM_SURFACES = (Part.BSplineSurface, Part.BezierSurface)
+
+
+def isFreeForm(surface):
+    """Surface de forme libre (BSpline, Bézier) : pas de déroulé exact, le
+    texte est posé par une grille mesurée sur la surface (GridDevelopment)."""
+    return isinstance(surface, FREEFORM_SURFACES)
+
+
 def isWrappable(face):
-    return isinstance(face.Surface, (Part.Cylinder, Part.Cone) + REVOLUTION_SURFACES)
+    return isinstance(face.Surface, (Part.Cylinder, Part.Cone) + REVOLUTION_SURFACES
+                      + FREEFORM_SURFACES)
 
 
 def surfaceAxis(surface):
-    """Axe de la surface (cylindre, cône, tore, sphère, révolution)."""
+    """Axe de la surface (cylindre, cône, tore, sphère, révolution) ; vecteur
+    nul pour une surface de forme libre, qui n'en a pas."""
     axis = getattr(surface, "Axis", None)
-    return axis if axis is not None else surface.Direction
+    if axis is None:
+        axis = getattr(surface, "Direction", None)
+    return axis if axis is not None else V(0, 0, 0)
 
 
 def onSurfaceAxis(surface, u, v):
@@ -990,6 +1013,145 @@ class Development:
         return (-math.sin(psi) * su, math.cos(psi) * su), (math.cos(psi), math.sin(psi))
 
 
+class GridDevelopment:
+    """Déroulé approché d'une surface de forme libre (BSpline, Bézier), qui
+    n'a ni axe ni formule : il est mesuré sur la surface elle-même.
+
+    Depuis le point d'ancrage, une ligne de base part dans le sens du texte en
+    allant « tout droit » sur la surface (géodésique) : la distance parcourue
+    donne X. De chacun de ses points, une autre ligne part à angle droit, tout
+    droit aussi : la distance parcourue donne Y. On obtient une grille (X, Y)
+    -> (u, v), interpolée pour chaque point des lettres. Les longueurs sont
+    justes le long de la ligne de base et dans le sens de la hauteur ; la
+    seule déformation vient de la courbure (faible pour un texte de taille
+    raisonnable).
+
+    e1 : sens du texte au point d'ancrage (3D, unitaire) ; n_out : normale
+    sortante ; xr, yr : étendue du texte (X, Y) autour du point d'ancrage."""
+
+    MAX_POINTS = 40000
+
+    def __init__(self, surface, u0, v0, e1, n_out, xr, yr):
+        self.surface = surface
+        self.frame = (e1, n_out.cross(e1))
+        span = max(xr[1] - xr[0], yr[1] - yr[0], 1e-3)
+        h = min(1.0, max(0.05, (yr[1] - yr[0]) / 24.0))
+        # Pas assez grand pour un très long texte (temps de calcul borné)
+        while ((xr[1] - xr[0]) / h + 5) * ((yr[1] - yr[0]) / h + 5) > self.MAX_POINTS:
+            h *= 1.5
+        self.h = h
+        m = 2 * h  # marge : interpolation sans extrapoler aux bords
+        nx0, nx1 = int(math.ceil((m - xr[0]) / h)), int(math.ceil((xr[1] + m) / h))
+        ny0, ny1 = int(math.ceil((m - yr[0]) / h)), int(math.ceil((yr[1] + m) / h))
+        nx0, nx1, ny0, ny1 = max(nx0, 1), max(nx1, 1), max(ny0, 1), max(ny1, 1)
+        self.x0, self.y0 = -nx0 * h, -ny0 * h
+        # Normale « sortante » de la surface : même sens que n_out à l'ancrage
+        su, sv = self._d1(u0, v0)
+        self.sign = 1.0 if su.cross(sv).dot(n_out) >= 0 else -1.0
+        # Ligne de base, dans les deux sens depuis l'ancrage
+        fwd = self._march(u0, v0, e1, h, nx1)
+        bwd = self._march(u0, v0, e1 * -1, h, nx0)
+        base = list(reversed(bwd[1:])) + fwd
+        # Sens de marche dans le sens du texte, même pour la partie arrière
+        base = [(u, v, t * (-1 if i < nx0 else 1)) for i, (u, v, t) in enumerate(base)]
+        self.U, self.Vv = [], []
+        for u, v, t in base:
+            n = self._normal(u, v)
+            p = n.cross(t)  # vers le haut des lettres
+            up = self._march(u, v, p, h, ny1)
+            dn = self._march(u, v, p * -1, h, ny0)
+            col = list(reversed(dn[1:])) + up
+            self.U.append([c[0] for c in col])
+            self.Vv.append([c[1] for c in col])
+        self.nx, self.ny = len(self.U), len(self.U[0])
+
+    # --- géométrie locale de la surface ---
+    def _d1(self, u, v):
+        s = self.surface
+        try:
+            return s.getDN(u, v, 1, 0), s.getDN(u, v, 0, 1)
+        except Exception:
+            e = 1e-6
+            return ((s.value(u + e, v) - s.value(u - e, v)) * (0.5 / e),
+                    (s.value(u, v + e) - s.value(u, v - e)) * (0.5 / e))
+
+    def _normal(self, u, v):
+        su, sv = self._d1(u, v)
+        n = su.cross(sv)
+        if n.Length < 1e-12:
+            raise ValueError(tr("wrap_axis_msg"))
+        n.normalize()
+        return n * self.sign
+
+    def _duv(self, u, v, t, ds):
+        """Déplacement (du, dv) qui avance de ds dans la direction t."""
+        su, sv = self._d1(u, v)
+        E, F, G = su.dot(su), su.dot(sv), sv.dot(sv)
+        det = E * G - F * F
+        if det < 1e-18:
+            raise ValueError(tr("wrap_axis_msg"))
+        a, b = t.dot(su) * ds, t.dot(sv) * ds
+        return (G * a - F * b) / det, (E * b - F * a) / det
+
+    def _tangent(self, t, u, v):
+        """Direction ramenée dans le plan tangent en (u, v) : avancer ainsi pas
+        à pas, c'est aller tout droit sur la surface."""
+        n = self._normal(u, v)
+        t = t - n * t.dot(n)
+        if t.Length < 1e-12:
+            raise ValueError(tr("wrap_axis_msg"))
+        t.normalize()
+        return t
+
+    def _march(self, u, v, t, h, steps):
+        """steps pas de longueur h, tout droit depuis (u, v) dans le sens t :
+        [(u, v, direction)] avec le point de départ."""
+        t = self._tangent(t, u, v)
+        out = [(u, v, t)]
+        for _ in range(steps):
+            du, dv = self._duv(u, v, t, h * 0.5)  # pas en deux temps (milieu)
+            tm = self._tangent(t, u + du, v + dv)
+            du, dv = self._duv(u + du, v + dv, tm, h)
+            u, v = u + du, v + dv
+            t = self._tangent(tm, u, v)
+            out.append((u, v, t))
+        return out
+
+    # --- interface commune des déroulés ---
+    def dev(self, u, v):
+        return (0.0, 0.0)  # utilisé seulement au point d'ancrage
+
+    def inv(self, X, Y, psi_ref):
+        fi, fj = (X - self.x0) / self.h, (Y - self.y0) / self.h
+        i = min(max(int(math.floor(fi)), 0), self.nx - 2)
+        j = min(max(int(math.floor(fj)), 0), self.ny - 2)
+        a, b = fi - i, fj - j
+        U, W = self.U, self.Vv
+
+        def bil(G):
+            return ((1 - a) * (1 - b) * G[i][j] + a * (1 - b) * G[i + 1][j]
+                    + (1 - a) * b * G[i][j + 1] + a * b * G[i + 1][j + 1])
+        return bil(U), bil(W)
+
+    def psi(self, u):
+        return 0.0
+
+
+def textRange(text_shape, mirror, angle, offset_x, offset_y):
+    """Étendue (X, Y) du texte placé (miroir, rotation, décalages), autour du
+    point d'ancrage."""
+    bb = text_shape.BoundBox
+    ca, sa = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    xs, ys = [], []
+    for x in (bb.XMin, bb.XMax):
+        for y in (bb.YMin, bb.YMax):
+            if mirror:
+                x = -x
+            xs.append(x * ca - y * sa + offset_x)
+            ys.append(x * sa + y * ca + offset_y)
+    return (min(xs), max(xs)), (min(ys), max(ys))
+
+
 def surfaceTangents(surface, u, v):
     h = 1e-6
     p = surface.value(u, v)
@@ -1136,6 +1298,129 @@ def _ruledSolid(loops, s0, s1):
     return solid
 
 
+def _uvRectangle(face):
+    """La face occupe-t-elle tout le rectangle (u, v) de ses paramètres ?
+    (4 arêtes, chacune sur un des côtés du rectangle)"""
+    u0, u1, v0, v1 = face.ParameterRange
+    tu, tv = 1e-6 * max(1.0, u1 - u0), 1e-6 * max(1.0, v1 - v0)
+    if len(face.Edges) != 4:
+        return False
+    for e in face.Edges:
+        try:
+            c, f0, f1 = face.curveOnSurface(e)[:3]
+            a, b, m = c.value(f0), c.value(f1), c.value(0.5 * (f0 + f1))
+        except Exception:
+            return False
+        pts = [(p.x, p.y) for p in (a, b, m)]
+        on = lambda i, w, t: all(abs(p[i] - w) < t for p in pts)
+        if not (on(0, u0, tu) or on(0, u1, tu) or on(1, v0, tv) or on(1, v1, tv)):
+            return False
+    return True
+
+
+def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y, angle, mirror):
+    """Fonction (x, y) du texte à plat -> (u, v) sur la face, réglages
+    appliqués. Sur une face de forme libre, elle lève une exception pour un
+    point hors de la face (voir freeFormFits)."""
+    surface = face.Surface
+    u0, v0 = anchor_u, anchor_v
+    k = outwardSign(face, u0, v0)
+
+    # Repère du texte au point d'ancrage (3D), puis exprimé dans le déroulé
+    tu, tv = surfaceTangents(surface, u0, v0)
+    n_out = surface.normal(u0, v0) * k
+    up3 = {"+U": tu, "-U": tu * -1, "+V": tv, "-V": tv * -1}[up_axis]
+    x3 = up3.cross(n_out)
+    if isFreeForm(surface):
+        # Grille mesurée sur la surface, dans le repère du texte (X le long
+        # de la ligne, Y vers le haut des lettres)
+        x3.normalize()
+        xr, yr = textRange(text_shape, mirror, angle, offset_x, offset_y)
+        D = GridDevelopment(surface, u0, v0, x3, n_out, xr, yr)
+        Tx, Ty = (1.0, 0.0), (0.0, 1.0)
+    else:
+        D = developmentFor(surface, u0, v0)
+        ja, jb = D.jacobian(u0, v0)
+
+        def to_dev(t):
+            a, b = t.dot(tu), t.dot(tv)
+            return (a * ja[0] + b * jb[0], a * ja[1] + b * jb[1])
+
+        Tx, Ty = to_dev(x3), to_dev(up3)
+    X0, Y0 = D.dev(u0, v0)
+    psi0 = D.psi(u0)
+    ca, sa = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+
+    # Forme libre : la surface n'est définie que sur la face. Au-delà, FreeCAD
+    # la prolonge au hasard et fabrique un volume faux, sans le signaler.
+    limits = None
+    trimmed = False
+    if isFreeForm(surface):
+        fu0, fu1, fv0, fv1 = face.ParameterRange
+        tol_u, tol_v = 1e-3 * (fu1 - fu0), 1e-3 * (fv1 - fv0)
+        limits = (None if surface.isUPeriodic() else (fu0 - tol_u, fu1 + tol_u),
+                  None if surface.isVPeriodic() else (fv0 - tol_v, fv1 + tol_v))
+        # Face découpée dans sa surface (contour qui n'est pas le rectangle
+        # (u, v)) : chaque point doit aussi être dans le contour
+        trimmed = (hasattr(face, "isPartOfDomain") and None not in limits
+                   and not _uvRectangle(face))
+
+    def to_uv(x, y):
+        if mirror:
+            x = -x
+        x, y = x * ca - y * sa + offset_x, x * sa + y * ca + offset_y
+        X = X0 + x * Tx[0] + y * Ty[0]
+        Y = Y0 + x * Tx[1] + y * Ty[1]
+        uv = D.inv(X, Y, psi0)
+        if limits is not None:
+            for value, lim in zip(uv, limits):
+                if lim is not None and not lim[0] <= value <= lim[1]:
+                    raise ValueError(tr("freeform_outside_msg"))
+            if trimmed and not face.isPartOfDomain(uv[0], uv[1]):
+                raise ValueError(tr("freeform_outside_msg"))
+        return uv
+    return to_uv
+
+
+def freeFormFits(face, text_shape, anchor_u, anchor_v, up_axis, offset_x=0.0, offset_y=0.0,
+                 angle=0.0, mirror=False):
+    """Le texte tient-il sur la face de forme libre ? Vérifié sur les contours
+    des lettres, sans construire de volume (rapide)."""
+    try:
+        to_uv = textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x,
+                          offset_y, angle, mirror)
+        for e in text_shape.Edges:
+            for p in e.discretize(Number=max(4, int(e.Length / 1.0) + 1)):
+                to_uv(p.x, p.y)
+    except ValueError:
+        return False
+    return True
+
+
+def freeFormFitHeight(face, text_shape, height, anchor_u, anchor_v, up_axis, offset_x=0.0,
+                      offset_y=0.0, angle=0.0, mirror=False):
+    """Plus grande hauteur (jamais plus que height) à laquelle le texte, mis à
+    l'échelle, tient sur la face de forme libre ; height s'il tient déjà, None
+    s'il ne tient à aucune taille raisonnable."""
+    def fits(h):
+        sh = text_shape.copy()
+        sh.scale(h / height, FreeCAD.Vector())
+        return freeFormFits(face, sh, anchor_u, anchor_v, up_axis, offset_x, offset_y,
+                            angle, mirror)
+    if height <= 1e-9 or fits(height):
+        return height
+    lo, hi = 0.0, height
+    for _ in range(12):
+        mid = 0.5 * (lo + hi)
+        if fits(mid):
+            lo = mid
+        else:
+            hi = mid
+    if lo < 0.2:
+        return None
+    return math.floor(lo * 0.98 * 100.0) / 100.0  # un peu de marge, arrondi
+
+
 def wrappedTextSolid(face, text_shape, anchor_u, anchor_v, up_axis="+V",
                      offset_x=0.0, offset_y=0.0, lift=0.0, angle=0.0,
                      mirror=False, depth=1.0, additive=True, edge=None, past_centre=True):
@@ -1149,33 +1434,9 @@ def wrappedTextSolid(face, text_shape, anchor_u, anchor_v, up_axis="+V",
         return ringTextSolid(face, edge, text_shape, anchor_u, up_axis, offset_x,
                              offset_y, lift, angle, mirror, depth, additive, past_centre)
     surface = face.Surface
-    D = developmentFor(surface, anchor_u, anchor_v)
-    u0, v0 = anchor_u, anchor_v
-    k = outwardSign(face, u0, v0)
-
-    # Repère du texte au point d'ancrage (3D), puis exprimé dans le déroulé
-    tu, tv = surfaceTangents(surface, u0, v0)
-    n_out = surface.normal(u0, v0) * k
-    up3 = {"+U": tu, "-U": tu * -1, "+V": tv, "-V": tv * -1}[up_axis]
-    x3 = up3.cross(n_out)
-    ja, jb = D.jacobian(u0, v0)
-
-    def to_dev(t):
-        a, b = t.dot(tu), t.dot(tv)
-        return (a * ja[0] + b * jb[0], a * ja[1] + b * jb[1])
-
-    Tx, Ty = to_dev(x3), to_dev(up3)
-    X0, Y0 = D.dev(u0, v0)
-    psi0 = D.psi(u0)
-    ca, sa = math.cos(math.radians(angle)), math.sin(math.radians(angle))
-
-    def to_uv(x, y):
-        if mirror:
-            x = -x
-        x, y = x * ca - y * sa + offset_x, x * sa + y * ca + offset_y
-        X = X0 + x * Tx[0] + y * Ty[0]
-        Y = Y0 + x * Tx[1] + y * Ty[1]
-        return D.inv(X, Y, psi0)
+    k = outwardSign(face, anchor_u, anchor_v)
+    to_uv = textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
+                      angle, mirror)
 
     # Niveaux le long de la normale sortante (k ramène au sens de la surface)
     if additive:
@@ -3213,6 +3474,11 @@ class TextSurfaceApp:
                 # refait par la fenêtre (le texte reprend aussi sa taille)
                 QtCore.QTimer.singleShot(0, lambda: dlg.applyChanges(forcePreview=True))
                 return
+            if dlg is not None:
+                # Pas de retour en arrière : seule la raison s'affiche, l'ancien
+                # « Bloqué » ne doit pas survivre au prochain aperçu réussi
+                dlg.guardMsg = None
+                dlg.guardJustSet = False
             FreeCAD.Console.PrintError(msg + "\n")
             self.reportPreviewError(msg)
             return
@@ -3660,6 +3926,14 @@ class TextSurfaceApp:
         for sel in FreeCADGui.Selection.getSelectionEx():
             obj = sel.Object
             subs = list(sel.SubElementNames)
+            if subs and obj.getParentGeoFeatureGroup() is None:
+                # Forme de base d'un Body (pièce importée…), restée visible hors
+                # du Body : on prend la « BaseFeature » du Body, mêmes faces
+                for parent in obj.InList:
+                    if parent.TypeId == "PartDesign::FeatureBase" \
+                            and getattr(parent, "BaseFeature", None) is obj:
+                        obj = parent
+                        break
             if isSketch(obj):
                 if obj not in sketches:
                     sketches.append(obj)
@@ -4160,6 +4434,11 @@ class TextSurfaceApp:
 
         # Pad (relief) proposé par défaut
         textsurfdialog.padCheck.setChecked(True)
+        fit = self.freeFormFit()
+        if fit is not None:
+            # Face de forme libre : texte réduit pour tenir sur la face (sinon
+            # rien ne s'afficherait) ; la taille reste réglable
+            textsurfdialog.sizeSpin.setValue(fit)
         if self.curved:
             # Sur une face courbe, le texte n'est visible que par l'aperçu
             textsurfdialog.updatePreview()
@@ -4169,6 +4448,82 @@ class TextSurfaceApp:
         # Affichée après le premier aperçu : un message rouge éventuel est déjà
         # dans la fenêtre, qui s'ouvre à la bonne hauteur
         textsurfdialog.show()
+
+    def freeFormFit(self):
+        """Face de forme libre : hauteur du texte (ou du dessin) réduite pour
+        qu'il tienne sur la face, ou None s'il tient déjà (ou si ce n'est pas
+        une face de forme libre). Sert à l'ouverture seulement : sinon
+        l'utilisateur ne verrait rien. Jamais agrandi."""
+        if not self.curved or self.ringEdge or getattr(self, "dlg", None) is None:
+            return None
+        try:
+            face = self.selObj.Shape.getElement(self.nomFace)
+            if not isFreeForm(face.Surface):
+                return None
+            p, _ = self.wrapParams()
+            shape = flatTextShape(self.wrapSource(), p["SketchHeight"])
+            if shape.isNull() or not shape.Faces:
+                return None
+            h = self.sourceHeight()
+            fit = freeFormFitHeight(face, shape, h, p["AnchorU"], p["AnchorV"], p["UpAxis"],
+                                    p["OffsetX"], p["OffsetY"], p["TextAngle"], p["Mirror"])
+        except Exception:
+            return None
+        if fit is None or fit >= h - 1e-9:
+            return None
+        return fit
+
+    def freeFormLimit(self, good, wanted):
+        """Face de forme libre : valeurs (taille, Offset Y, Offset X) entre
+        celles du dernier aperçu réussi (good) et celles demandées (wanted), au
+        plus près de wanted, où le texte (ou le dessin) tient encore sur la
+        face. None si wanted tient déjà (l'échec vient d'ailleurs : retour à
+        good) ou si rien de mieux que good n'est trouvé."""
+        try:
+            face = self.selObj.Shape.getElement(self.nomFace)
+            if not isFreeForm(face.Surface):
+                return None
+            p, _ = self.wrapParams()
+            shape = flatTextShape(self.wrapSource(), p["SketchHeight"])
+            h = self.sourceHeight()  # celle de shape : la taille demandée
+            if shape.isNull() or not shape.Faces or h <= 1e-9:
+                return None
+
+            def at(t):
+                return tuple(g + t * (w - g) for g, w in zip(good, wanted))
+
+            def fits(t):
+                size, y, x = at(t)
+                sh = shape.copy()
+                sh.scale(size / h, FreeCAD.Vector())
+                return freeFormFits(face, sh, p["AnchorU"], p["AnchorV"], p["UpAxis"],
+                                    x, y, p["TextAngle"], p["Mirror"])
+            if fits(1.0):
+                return None
+            lo, hi = 0.0, 1.0
+            for _ in range(12):
+                mid = 0.5 * (lo + hi)
+                if fits(mid):
+                    lo = mid
+                else:
+                    hi = mid
+            lo *= 0.98  # un peu de marge
+            if lo <= 1e-3:
+                return None
+            out = []
+            for g, v in zip(good, at(lo)):
+                # arrondi au centième, du côté de la dernière valeur réussie
+                if abs(v - g) < 1e-9:
+                    r = g
+                elif v > g:
+                    r = max(g, math.floor(v * 100.0) / 100.0)
+                else:
+                    r = min(g, math.ceil(v * 100.0) / 100.0)
+                out.append(r)
+            out = tuple(out)
+            return None if out == tuple(good) else out
+        except Exception:
+            return None
 
     def sourceHeight(self):
         """Hauteur du dessin : taille du texte, ou hauteur de l'esquisse
@@ -4647,36 +5002,80 @@ class TextAdjustDialog(QtGui.QDialog):
         """Aperçu construit : taille et Offset Y actuels sont possibles, ce
         sont les valeurs où revenir si un changement ne l'est plus."""
         if hasattr(self, "ySpin") and hasattr(self, "sizeSpin"):
-            self.lastGood = (self.sizeSpin.value(), self.ySpin.value(), self.ringY)
+            self.lastGood = (self.sizeSpin.value(), self.ySpin.value(), self.ringY,
+                             self.xSpin.value())
+            self.lastGoodKey = self.guardKey()
             if getattr(self, "guardMsg", None) and not getattr(self, "guardJustSet", False):
                 self.guardMsg = None
             self.guardJustSet = False
 
     def previewFailed(self, reason):
-        """Aperçu impossible : si la taille ou l'Offset Y a changé depuis le
-        dernier aperçu réussi, la case revient à cette valeur (aucun calcul de
+        """Aperçu impossible : si la taille ou un décalage (X, Y) a changé depuis
+        le dernier aperçu réussi, la case revient à cette valeur (aucun calcul de
         plus : on ne bloque que là où FreeCAD bloque) et le message rouge dit
-        pourquoi. Retourne True si les valeurs ont été remises."""
+        pourquoi. Retourne True si les valeurs ont été remises.
+
+        Face de forme libre, texte (police, rotation…) changé : la taille est
+        réduite pour que le texte tienne, comme à l'ouverture."""
         good = getattr(self, "lastGood", None)
-        if good is None or getattr(self, "finished_", False):
+        if getattr(self, "finished_", False) or not self.guardApplies():
             return False
-        if self.app.sketch is None or not self.app.ringEdge:
-            return False  # blocage pour une esquisse en anneau seulement
-        if (self.sizeSpin.value(), self.ySpin.value()) == good[:2]:
+        current = (self.sizeSpin.value(), self.ySpin.value(), self.xSpin.value())
+        target = None
+        if good is not None and getattr(self, "lastGoodKey", None) == self.guardKey():
+            if current == (good[0], good[1], good[3]):
+                return False
+            target = (good[0], good[1], good[3])
+            self.ringY = good[2]  # Offset Y par défaut : il suit de nouveau la taille
+            if not self.app.ringEdge:
+                # Face de forme libre : au plus près de la valeur demandée, à la
+                # limite de la face (vérification rapide, sans construire)
+                limit = self.app.freeFormLimit(target, current)
+                if limit is not None:
+                    target = limit
+        elif not self.app.ringEdge:
+            # Texte, police, rotation… changés : l'ancienne taille ne vaut plus,
+            # le texte est réduit juste ce qu'il faut pour tenir sur la face
+            fit = self.app.freeFormFit()
+            if fit is not None and abs(fit - current[0]) > 1e-9:
+                target = (fit, current[1], current[2])
+        if target is None:
             return False
-        self.ringY = good[2]  # Offset Y par défaut : il suit de nouveau la taille
-        for spin, value in ((self.sizeSpin, good[0]), (self.ySpin, good[1])):  # sans réagir
+        for spin, value in ((self.sizeSpin, target[0]), (self.ySpin, target[1]),
+                            (self.xSpin, target[2])):  # sans réagir
             spin.blockSignals(True)
             spin.setValue(value)
             spin.blockSignals(False)
         app = self.app
         if app.sketch is not None and app.sketchShape is not None:
             natural = app.sketchShape.BoundBox.YLength
-            app.sketchHeight = 0.0 if abs(good[0] - natural) < 1e-6 else good[0]
+            app.sketchHeight = 0.0 if abs(target[0] - natural) < 1e-6 else target[0]
             self.updateSizeTip()
         self.guardMsg = tr("limit_reached_msg").format(reason)
         self.guardJustSet = True
         return True
+
+    def guardKey(self):
+        """Réglages autres que taille et décalages : le retour à la dernière
+        valeur possible ne vaut que s'ils n'ont pas changé."""
+        return (self.textEdit.toPlainText(), self.fontEdit.text(), self.rotSpin.value(),
+                self.mirrorCheck.isChecked(), self.alignCombo.currentData(),
+                self.spacingSpin.value(), self.inwardCheck.isChecked(),
+                getattr(self.app.sketch, "Name", None))
+
+    def guardApplies(self):
+        """Là où FreeCAD ne peut vraiment pas construire : esquisse en anneau
+        (passé le centre, ses contours se croisent) et face de forme libre
+        (hors de la face, la surface n'est pas définie). Ailleurs, rien n'est
+        bloqué : l'utilisateur juge sur l'aperçu."""
+        app = self.app
+        if app.ringEdge:
+            return app.sketch is not None
+        try:
+            return isFreeForm(app.selObj.Shape.getElement(app.nomFace).Surface)
+        except Exception:
+            return False
+
     def refreshErrorLabel(self):
         """Message rouge : l'aperçu impossible, sinon la taille maximale atteinte."""
         label = getattr(self, "errorLabel", None)
@@ -4972,6 +5371,10 @@ class TextAdjustDialog(QtGui.QDialog):
         else:
             self.app.useText()
         self.sourceIndex = index
+        if sketch is not None:
+            fit = self.app.freeFormFit()
+            if fit is not None:
+                self.app.sketchHeight = fit  # face de forme libre : dessin qui tient
         if sketch is not None and self.app.ringEdge:
             # Esquisse en anneau : Offset Y repris au réglage par défaut (même
             # s'il avait été changé pour le texte), pour la hauteur ajustée par
@@ -5248,7 +5651,26 @@ def syncWrapModule():
         FreeCAD.Console.PrintWarning("TextSurface : module non mis à jour ({})\n".format(e))
 
 
+def openMacroWindow():
+    """Fenêtre de réglages de la macro encore ouverte (lancement précédent),
+    sinon None. Comparée par le nom de sa classe : la macro relancée redéfinit
+    ses classes."""
+    for w in QtGui.QApplication.topLevelWidgets():
+        if type(w).__name__ == "TextAdjustDialog" and w.isVisible():
+            return w
+    return None
+
+
 def main():
+    other = openMacroWindow()
+    if other is not None:
+        # Une seule fenêtre à la fois : la sélection actuelle peut être son
+        # aperçu, qui n'est pas une face de la pièce
+        other.showNormal()
+        other.raise_()
+        other.activateWindow()
+        QtGui.QMessageBox.information(other, tr("window_title"), tr("already_open_msg"))
+        return
     syncWrapModule()
     has_selection = bool(FreeCADGui.Selection.getSelectionEx())
     repaired = repairMultiLineTexts() + repairAttachedTexts()
