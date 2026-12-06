@@ -4,7 +4,7 @@
 
 > 🇫🇷 **Version française** : [plus bas dans ce document](#textsurface--version-française).
 
-FreeCAD macro that writes raised or engraved text, on one or several lines, on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere or a surface of revolution. On a planar face, the text can also follow a circle, in a ring. On any of these faces, the text can be replaced by a sketch (logo, shapes, Sketcher text).
+FreeCAD macro that writes raised or engraved text, on one or several lines, on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere, a surface of revolution or a free-form surface (loft, imported B-spline). On a planar face, the text can also follow a circle, in a ring. On any of these faces, the text can be replaced by a sketch (logo, shapes, Sketcher text).
 
 Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
 
@@ -42,7 +42,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 
 ## 2. Usage
 
-1. In a PartDesign Body, click the face to write on: a planar face, or a curved face (cylinder, cone, torus, sphere, surface of revolution).
+1. In a PartDesign Body, click the face to write on: a planar face, or a curved face (cylinder, cone, torus, sphere, surface of revolution, free-form surface).
    - On a planar face, the text is centred on the face, wherever you click.
    - On a curved face, the text is centred **where you click**.
    - To write **in a ring** on a planar face, also select (Ctrl+click) one of its circular edges, or click only that edge: see [Text in a ring](#text-in-a-ring-along-a-circular-edge). On a round face (disc, ring), the macro asks anyway.
@@ -362,7 +362,7 @@ Frozen texts created with a version of the macro older than this feature did not
 
 ## 10. Known limitations
 
-- Only planar faces, cylinders, cones, tori, spheres and surfaces of revolution are accepted. Free-form surfaces (lofts, fillets, imported B-spline surfaces) are not.
+- On a free-form surface, the text must stay on the clicked face: it is made smaller if needed.
 - A text longer than the circumference of a cylinder, or than the circle of a text in a ring, overlaps itself.
 - The direction of the text is chosen from the view when the macro is run: rotate the view before running it, or use the Rotation setting.
 - A sketch put on a planar face (Pad or Pocket) is not edited by the macro: use the Sketcher and the attachment of the sketch.
@@ -375,7 +375,7 @@ Frozen texts created with a version of the macro older than this feature did not
 
 > 🇬🇧 **English version**: [at the top of this document](#textsurface).
 
-Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère ou surface de révolution. Sur une face plane, le texte peut aussi suivre un cercle, en anneau. Sur toutes ces faces, le texte peut être remplacé par une esquisse (logo, formes, texte du Sketcher).
+Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère, surface de révolution ou surface libre (lissage, B-spline importée). Sur une face plane, le texte peut aussi suivre un cercle, en anneau. Sur toutes ces faces, le texte peut être remplacé par une esquisse (logo, formes, texte du Sketcher).
 
 On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide.
 
@@ -413,7 +413,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 
 ## 2. Utilisation
 
-1. Dans un Body PartDesign, cliquer sur la face où écrire : une face plane, ou une face courbe (cylindre, cône, tore, sphère, surface de révolution).
+1. Dans un Body PartDesign, cliquer sur la face où écrire : une face plane, ou une face courbe (cylindre, cône, tore, sphère, surface de révolution, surface libre).
    - Sur une face plane, le texte est centré sur la face, quel que soit l'endroit du clic.
    - Sur une face courbe, le texte est centré **à l'endroit du clic**.
    - Pour écrire **en anneau** sur une face plane, sélectionner aussi (Ctrl+clic) une de ses arêtes circulaires, ou cliquer seulement cette arête : voir [Texte en anneau](#texte-en-anneau-le-long-dune-arête-circulaire). Sur une face ronde (disque, anneau), la macro pose de toute façon la question.
@@ -733,7 +733,7 @@ Les textes figés créés avec une version de la macro antérieure à cette fonc
 
 ## 10. Limites connues
 
-- Seules les faces planes, les cylindres, cônes, tores, sphères et surfaces de révolution sont acceptés. Les surfaces libres (lissages, congés, surfaces B-spline importées) ne le sont pas.
+- Sur une surface libre, le texte doit rester sur la face cliquée : il est réduit si besoin.
 - Un texte plus long que le tour d'un cylindre, ou que le cercle d'un texte en anneau, se chevauche lui-même.
 - Le sens du texte est choisi d'après la vue au lancement de la macro : tourner la vue avant de lancer, ou utiliser le réglage Rotation.
 - Une esquisse posée sur une face plane (Pad ou Cavité) n'est pas modifiée par la macro : passer par le Sketcher et l'attache de l'esquisse.
