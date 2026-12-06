@@ -1296,6 +1296,26 @@ def _ruledSolid(loops, s0, s1):
     return solid
 
 
+def _uvRectangle(face):
+    """La face occupe-t-elle tout le rectangle (u, v) de ses paramètres ?
+    (4 arêtes, chacune sur un des côtés du rectangle)"""
+    u0, u1, v0, v1 = face.ParameterRange
+    tu, tv = 1e-6 * max(1.0, u1 - u0), 1e-6 * max(1.0, v1 - v0)
+    if len(face.Edges) != 4:
+        return False
+    for e in face.Edges:
+        try:
+            c, f0, f1 = face.curveOnSurface(e)[:3]
+            a, b, m = c.value(f0), c.value(f1), c.value(0.5 * (f0 + f1))
+        except Exception:
+            return False
+        pts = [(p.x, p.y) for p in (a, b, m)]
+        on = lambda i, w, t: all(abs(p[i] - w) < t for p in pts)
+        if not (on(0, u0, tu) or on(0, u1, tu) or on(1, v0, tv) or on(1, v1, tv)):
+            return False
+    return True
+
+
 def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y, angle, mirror):
     """Fonction (x, y) du texte à plat -> (u, v) sur la face, réglages
     appliqués. Sur une face de forme libre, elle lève une exception pour un
@@ -1332,11 +1352,16 @@ def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
     # Forme libre : la surface n'est définie que sur la face. Au-delà, FreeCAD
     # la prolonge au hasard et fabrique un volume faux, sans le signaler.
     limits = None
+    trimmed = False
     if isFreeForm(surface):
         fu0, fu1, fv0, fv1 = face.ParameterRange
         tol_u, tol_v = 1e-3 * (fu1 - fu0), 1e-3 * (fv1 - fv0)
         limits = (None if surface.isUPeriodic() else (fu0 - tol_u, fu1 + tol_u),
                   None if surface.isVPeriodic() else (fv0 - tol_v, fv1 + tol_v))
+        # Face découpée dans sa surface (contour qui n'est pas le rectangle
+        # (u, v)) : chaque point doit aussi être dans le contour
+        trimmed = (hasattr(face, "isPartOfDomain") and None not in limits
+                   and not _uvRectangle(face))
 
     def to_uv(x, y):
         if mirror:
@@ -1349,6 +1374,8 @@ def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
             for value, lim in zip(uv, limits):
                 if lim is not None and not lim[0] <= value <= lim[1]:
                     raise ValueError(tr("freeform_outside_msg"))
+            if trimmed and not face.isPartOfDomain(uv[0], uv[1]):
+                raise ValueError(tr("freeform_outside_msg"))
         return uv
     return to_uv
 
@@ -4984,27 +5011,34 @@ class TextAdjustDialog(QtGui.QDialog):
         """Aperçu impossible : si la taille ou un décalage (X, Y) a changé depuis
         le dernier aperçu réussi, la case revient à cette valeur (aucun calcul de
         plus : on ne bloque que là où FreeCAD bloque) et le message rouge dit
-        pourquoi. Retourne True si les valeurs ont été remises."""
+        pourquoi. Retourne True si les valeurs ont été remises.
+
+        Face de forme libre, texte (police, rotation…) changé : la taille est
+        réduite pour que le texte tienne, comme à l'ouverture."""
         good = getattr(self, "lastGood", None)
-        if good is None or getattr(self, "finished_", False):
-            return False
-        if not self.guardApplies():
-            return False
-        if getattr(self, "lastGoodKey", None) != self.guardKey():
-            # Texte, police, rotation… changés depuis : rien ne dit que l'ancienne
-            # taille convient encore, l'aperçu impossible est seulement signalé
+        if getattr(self, "finished_", False) or not self.guardApplies():
             return False
         current = (self.sizeSpin.value(), self.ySpin.value(), self.xSpin.value())
-        if current == (good[0], good[1], good[3]):
+        target = None
+        if good is not None and getattr(self, "lastGoodKey", None) == self.guardKey():
+            if current == (good[0], good[1], good[3]):
+                return False
+            target = (good[0], good[1], good[3])
+            self.ringY = good[2]  # Offset Y par défaut : il suit de nouveau la taille
+            if not self.app.ringEdge:
+                # Face de forme libre : au plus près de la valeur demandée, à la
+                # limite de la face (vérification rapide, sans construire)
+                limit = self.app.freeFormLimit(target, current)
+                if limit is not None:
+                    target = limit
+        elif not self.app.ringEdge:
+            # Texte, police, rotation… changés : l'ancienne taille ne vaut plus,
+            # le texte est réduit juste ce qu'il faut pour tenir sur la face
+            fit = self.app.freeFormFit()
+            if fit is not None and abs(fit - current[0]) > 1e-9:
+                target = (fit, current[1], current[2])
+        if target is None:
             return False
-        target = (good[0], good[1], good[3])
-        self.ringY = good[2]  # Offset Y par défaut : il suit de nouveau la taille
-        if not self.app.ringEdge:
-            # Face de forme libre : au plus près de la valeur demandée, à la
-            # limite de la face (vérification rapide, sans construire)
-            limit = self.app.freeFormLimit(target, current)
-            if limit is not None:
-                target = limit
         for spin, value in ((self.sizeSpin, target[0]), (self.ySpin, target[1]),
                             (self.xSpin, target[2])):  # sans réagir
             spin.blockSignals(True)
