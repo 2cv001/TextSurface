@@ -49,9 +49,10 @@ TRANSLATIONS = {
     "fr": {
         # Messages de sélection
         "invalid_selection_title": "Sélection invalide",
-        "invalid_selection_msg": "Sélectionnez une FACE appartenant à un Body PartDesign "
-                                 "(et, pour écrire en anneau sur une face plane, une de ses "
-                                 "arêtes circulaires ; pour y poser un dessin, une esquisse).",
+        "invalid_selection_msg": "Sélectionnez une face de la pièce, ou, pour écrire en "
+                                 "anneau, une arête circulaire d'une face plane.",
+        "already_open_msg": "La fenêtre de TextSurface est déjà ouverte : terminez-la "
+                            "(Valider ou Abandon) avant de relancer la macro.",
         "ring_edge_msg": "Texte en anneau : l'arête choisie doit être un cercle (ou un arc) "
                          "posé sur la face plane sélectionnée.",
         "ring_center_msg": "Texte en anneau : le texte dépasse le centre du cercle. Réduisez la "
@@ -333,9 +334,10 @@ TRANSLATIONS = {
     "en": {
         # Selection messages
         "invalid_selection_title": "Invalid selection",
-        "invalid_selection_msg": "Select a FACE belonging to a PartDesign Body (and, to write "
-                                 "in a ring on a planar face, one of its circular edges; to put "
-                                 "a drawing on it, a sketch).",
+        "invalid_selection_msg": "Select a face of the part, or, to write in a ring, a "
+                                 "circular edge of a planar face.",
+        "already_open_msg": "The TextSurface window is already open: finish it (OK "
+                            "or Cancel) before starting the macro again.",
         "ring_edge_msg": "Ring text: the chosen edge must be a circle (or an arc) lying on the "
                          "selected planar face.",
         "ring_center_msg": "Ring text: the text goes past the centre of the circle. Reduce the "
@@ -5649,7 +5651,26 @@ def syncWrapModule():
         FreeCAD.Console.PrintWarning("TextSurface : module non mis à jour ({})\n".format(e))
 
 
+def openMacroWindow():
+    """Fenêtre de réglages de la macro encore ouverte (lancement précédent),
+    sinon None. Comparée par le nom de sa classe : la macro relancée redéfinit
+    ses classes."""
+    for w in QtGui.QApplication.topLevelWidgets():
+        if type(w).__name__ == "TextAdjustDialog" and w.isVisible():
+            return w
+    return None
+
+
 def main():
+    other = openMacroWindow()
+    if other is not None:
+        # Une seule fenêtre à la fois : la sélection actuelle peut être son
+        # aperçu, qui n'est pas une face de la pièce
+        other.showNormal()
+        other.raise_()
+        other.activateWindow()
+        QtGui.QMessageBox.information(other, tr("window_title"), tr("already_open_msg"))
+        return
     syncWrapModule()
     has_selection = bool(FreeCADGui.Selection.getSelectionEx())
     repaired = repairMultiLineTexts() + repairAttachedTexts()
