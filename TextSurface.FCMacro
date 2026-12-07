@@ -2286,7 +2286,8 @@ def combineWithBase(base, tool, additive, store=None, cleaned=False):
         def stored(shape):
             return shape
     base = stored(base)
-    tol = 1e-6 * base.Volume + 1e-3
+    base_volume = base.Volume  # calculé une fois : OpenCascade ne le garde pas
+    tol = 1e-6 * base_volume + 1e-3
     meshed = {}
 
     def meshVolume(shape):
@@ -2300,7 +2301,7 @@ def combineWithBase(base, tool, additive, store=None, cleaned=False):
         if shape is None or shape.isNull() or not shape.Solids or not shape.isValid():
             return False
         # Le texte doit vraiment changer la pièce (sinon il a été perdu)
-        change = shape.Volume - base.Volume
+        change = shape.Volume - base_volume
         if (change > tol) if additive else (change < -tol):
             return True
         # Le volume calculé par OpenCascade est parfois faux sur ces formes
