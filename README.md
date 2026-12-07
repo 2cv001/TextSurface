@@ -420,7 +420,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
    - Pour poser une **esquisse** sur la face à la place d'un texte, la choisir dans la liste **Source** de la fenêtre, ou la sélectionner aussi (Ctrl+clic) : voir [Une esquisse à la place du texte](#une-esquisse-à-la-place-du-texte).
 2. Lancer la macro. Le texte (ou son aperçu sur une face courbe) apparaît, avec la fenêtre de réglages.
 3. Saisir le texte (**Entrée** passe à la ligne), choisir la police, la taille, Pad (relief) ou Cavité (gravure)…
-4. **Voir en temps réel** est coché par défaut : l'aperçu suit tout seul vos changements. Décochez-le pour retrouver le bouton **Aperçu** et ne mettre l'aperçu à jour que quand vous cliquez dessus. **Voir le résultat** montre la pièce telle qu'elle sera après Valider (texte soudé ou gravé, opaque), toujours sans rien créer : plus lent, il est calculé une seule fois, et le premier changement de réglage revient à l'aperçu.
+4. **Aperçu en temps réel** est coché par défaut : l'aperçu suit tout seul vos changements. Décochez-le pour retrouver le bouton **Aperçu** et ne mettre l'aperçu à jour que quand vous cliquez dessus. **Voir le résultat** montre la pièce telle qu'elle sera après Valider (texte soudé ou gravé, opaque), toujours sans rien créer : plus lent, il est calculé une seule fois, et le premier changement de réglage revient à l'aperçu.
 5. **Valider** crée le texte dans la pièce. Pour le modifier ensuite (rotation, décalages, taille…), le sélectionner et relancer la macro : voir la [section 8](#8-modifier-déplacer-ou-remettre-en-place-un-texte).
 
 ## 3. Les réglages
@@ -445,7 +445,7 @@ Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souri
 | Pad | Texte en relief, avec sa hauteur en mm. Coché par défaut. |
 | Cavité | Texte gravé, avec sa profondeur en mm. |
 | Texte attaché à la face | Faces courbes et texte en anneau uniquement. Voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face). |
-| Voir en temps réel | Met l'aperçu à jour dès qu'on s'arrête de taper ou de changer un réglage (pause de 0,7 s dans la case Texte, 0,3 s pour les autres réglages), et dès qu'on quitte la case Texte. |
+| Aperçu en temps réel | Met l'aperçu à jour dès qu'on s'arrête de taper ou de changer un réglage (pause de 0,7 s dans la case Texte, 0,3 s pour les autres réglages), et dès qu'on quitte la case Texte. |
 
 ### Texte sur plusieurs lignes
 
