@@ -158,7 +158,7 @@ TRANSLATIONS = {
         "pad_label": "Pad :",
         "cavity_checkbox": "Cavité",
         "cavity_label": "Cavité :",
-        "live_preview": "Voir en temps réel",
+        "live_preview": "Aperçu en temps réel",
         "parametric_checkbox": "Texte attaché à la face (suit les modifications de la pièce)",
         "parametric_tooltip": "Décoché : le texte est figé. Il ne suit pas tout seul les modifications "
                               "de la pièce, du texte ou de l'esquisse : il suffit de relancer la macro "
@@ -805,12 +805,30 @@ def globalPlacement(obj):
 
 def newShapeString(String, FontFile, Size, Tracking=0.0):
     """Crée un ShapeString Draft : make_shape_string remplace makeShapeString,
-    obsolète depuis FreeCAD 26.3."""
+    obsolète depuis FreeCAD 26.3. FreeCAD le calcule dès sa création : il est
+    créé avec un seul caractère (calcul immédiat), puis reçoit son texte. Il
+    reste à recalculer (une seule fois, quand tout est réglé)."""
     make = getattr(Draft, "make_shape_string", None)
     if make is not None:
-        return make(String, FontFile, Size, Tracking)
-    return Draft.makeShapeString(String=String, FontFile=FontFile, Size=Size,
-                                 Tracking=Tracking)
+        obj = make(".", FontFile, Size, Tracking)
+    else:
+        obj = Draft.makeShapeString(String=".", FontFile=FontFile, Size=Size,
+                                    Tracking=Tracking)
+    if String != ".":
+        obj.String = String
+    return obj
+
+
+def recomputeIfNeeded(obj):
+    """Recalcule obj s'il est à recalculer, par le document : obj.recompute()
+    le laisserait marqué « à recalculer », et le recalcul suivant du
+    document le referait (un ShapeString sur plusieurs lignes : ~2 s)."""
+    try:
+        if "Touched" not in obj.State and "Invalid" not in obj.State:
+            return
+        obj.Document.recompute([obj])
+    except Exception:
+        obj.recompute()
 
 
 def getViewUp(body):
@@ -1213,19 +1231,65 @@ def _signedArea(pts):
     return a / 2.0
 
 
-def _edgeSamples(edge):
-    n = max(12, int(edge.Length / 0.25) + 1)
-    return edge.discretize(Number=n)
+# Finesse des contours des lettres enroulées : angle maxi (degrés) entre deux
+# points, écart maxi (mm) à la courbe, espacement maxi (fraction de la hauteur
+# du texte)
+SAMPLE_ANGLE = 15.0
+SAMPLE_CHORD = 0.3
+SAMPLE_SPACING = 1.0 / 4.0
+# Aperçu transparent : même finesse, mais arêtes presque alignées réunies
+# (moins de faces, plus rapide). Voir le résultat et Valider gardent les
+# arêtes de la police.
+DRAFT_ANGLE = SAMPLE_ANGLE
+DRAFT_SPACING = SAMPLE_SPACING
+# Aperçu : arêtes de la police qui se suivent presque en ligne droite (angle
+# maxi, degrés) réunies en une seule
+DRAFT_MERGE_ANGLE = 20.0
+_sampling = {"angle": SAMPLE_ANGLE, "spacing": SAMPLE_SPACING, "merge": False}
+# Lettre ratée (coque qui ne se ferme pas : certaines polices, peu de points
+# sur les petites arêtes) : refaite avec plus de points, puis un point tous les
+# 0,25 mm (au moins 12 par arête)
+RETRY_SAMPLINGS = ((10.0, 1.0 / 10.0), None)
+
+
+class draftSampling(object):
+    """Le temps d'un bloc with : contours des lettres échantillonnés grossièrement."""
+
+    def __enter__(self):
+        _sampling.update(angle=DRAFT_ANGLE, spacing=DRAFT_SPACING, merge=True)
+
+    def __exit__(self, *exc):
+        _sampling.update(angle=SAMPLE_ANGLE, spacing=SAMPLE_SPACING, merge=False)
+        return False
+
+
+def _edgeSamples(edge, height):
+    """Points d'une arête des lettres : plus serrés dans les courbes (angle et
+    écart maxi), et un espacement maxi lié à la hauteur du texte (un trait
+    droit se courbe une fois enroulé). Des points trop serrés alourdissent les
+    lettres et ralentissent beaucoup l'union avec la pièce, sans rien gagner à
+    l'impression."""
+    if _sampling["angle"] is None:
+        return edge.discretize(Number=max(12, int(edge.Length / 0.25) + 1))
+    step = max(height * _sampling["spacing"], 1e-3)
+    n = max(2, int(math.ceil(edge.Length / step)) + 1)
+    try:
+        pts = edge.discretize(Angular=math.radians(_sampling["angle"]), Curvature=SAMPLE_CHORD,
+                              Minimum=n)
+    except Exception:
+        pts = []
+    return pts if len(pts) >= 2 else edge.discretize(Number=n)
 
 
 def _dist(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
-def _chainLoop(wire):
+def _chainLoop(wire, height, merge=False):
     """Points (x, y) de chaque arête d'une boucle, parcourues bout à bout, avec
-    des extrémités communes rigoureusement identiques."""
-    chain = [[(p.x, p.y) for p in _edgeSamples(e)] for e in wire.OrderedEdges]
+    des extrémités communes rigoureusement identiques (height : hauteur du
+    texte)."""
+    chain = [[(p.x, p.y) for p in _edgeSamples(e, height)] for e in wire.OrderedEdges]
     if len(chain) > 1:
         a, b = chain[0], chain[1]
         if min(_dist(a[0], b[0]), _dist(a[0], b[-1])) < min(_dist(a[-1], b[0]), _dist(a[-1], b[-1])):
@@ -1235,21 +1299,72 @@ def _chainLoop(wire):
                 chain[i].reverse()
     for i in range(len(chain)):
         chain[i][-1] = chain[(i + 1) % len(chain)][0]
+    if merge:
+        chain = _mergeSmooth(chain, math.radians(DRAFT_MERGE_ANGLE))
     return chain
 
 
-def _mapLoops(text_shape, to_uv):
+def _turn(a, b):
+    """Angle (radians) entre la fin de l'arête a et le début de l'arête b."""
+    ax, ay = a[-1][0] - a[-2][0], a[-1][1] - a[-2][1]
+    bx, by = b[1][0] - b[0][0], b[1][1] - b[0][1]
+    na, nb = math.hypot(ax, ay), math.hypot(bx, by)
+    if na < 1e-12 or nb < 1e-12:
+        return math.pi
+    c = max(-1.0, min(1.0, (ax * bx + ay * by) / (na * nb)))
+    return math.acos(c)
+
+
+def _mergeSmooth(chain, max_angle):
+    """Aperçu : arêtes qui se suivent sans angle vif réunies en une seule
+    (une lettre a beaucoup moins de parois, bien plus vite calculées). Les
+    coins restent des coins ; une boucle sans coin (o) garde deux arêtes."""
+    n = len(chain)
+    if n < 3:
+        return chain
+    corners = [i for i in range(n) if _turn(chain[i - 1], chain[i]) > max_angle]
+    if len(corners) < 2:
+        corners = sorted(set(corners) | {0, n // 2})
+    merged = []
+    for k, start in enumerate(corners):
+        end = corners[(k + 1) % len(corners)]
+        idx = list(range(start, end if end > start else end + n))
+        pts = list(chain[idx[0] % n])
+        for i in idx[1:]:
+            pts.extend(chain[i % n][1:])
+        merged.append(_evenPoints(pts) if len(idx) > 1 else pts)
+    return merged
+
+
+def _evenPoints(pts):
+    """Points ajoutés sur les longs segments (trait droit suivi d'une courbe) :
+    sinon la courbe qui passe par tous les points ondule entre deux points
+    éloignés et le contour de la lettre se recoupe."""
+    lengths = sorted(_dist(a, b) for a, b in zip(pts, pts[1:]))
+    step = max(lengths[len(lengths) // 2], 1e-6)
+    out = [pts[0]]
+    for a, b in zip(pts, pts[1:]):
+        k = int(_dist(a, b) / step)
+        for j in range(1, k):
+            t = float(j) / k
+            out.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+        out.append(b)
+    return out
+
+
+def _mapLoops(text_shape, to_uv, merge=False):
     """Pour chaque lettre (face du texte) : liste de boucles, la première est le
     contour extérieur ; chaque boucle est une liste d'arêtes, chaque arête une
     liste de points (u, v)."""
-    glyphs = []
-    for f in text_shape.Faces:
-        wires = [f.OuterWire] + [w for w in f.Wires if not w.isSame(f.OuterWire)]
-        loops = []
-        for w in wires:
-            loops.append([[to_uv(x, y) for (x, y) in pts] for pts in _chainLoop(w)])
-        glyphs.append(loops)
-    return glyphs
+    height = text_shape.BoundBox.YLength
+    return [_glyphLoops(f, height, to_uv, merge) for f in text_shape.Faces]
+
+
+def _glyphLoops(f, height, to_uv, merge=False):
+    """Boucles d'une lettre (voir _mapLoops)."""
+    wires = [f.OuterWire] + [w for w in f.Wires if not w.isSame(f.OuterWire)]
+    return [[[to_uv(x, y) for (x, y) in pts] for pts in _chainLoop(w, height, merge)]
+            for w in wires]
 
 
 def _loopOrient(edges, ccw):
@@ -1306,6 +1421,18 @@ def _ruledSolid(loops, s0, s1):
     if not solid.isValid():
         solid.fix(1e-5, 1e-5, 1e-4)
     return solid
+
+
+def _letterOk(solid, area, thickness):
+    """Lettre plausible : un solide valide, de volume proche de celui de la
+    lettre à plat (surface x épaisseur)."""
+    try:
+        if solid is None or len(solid.Solids) != 1 or not solid.isValid():
+            return False
+        ratio = solid.Volume / max(area * thickness, 1e-12)
+        return 0.7 < ratio < 1.4
+    except Exception:
+        return False
 
 
 def _uvRectangle(face):
@@ -1457,11 +1584,43 @@ def wrappedTextSolid(face, text_shape, anchor_u, anchor_v, up_axis="+V",
     s1 = _offsetSurface(surface, a1 * k)
 
     solids = []
-    for loops in _mapLoops(text_shape, to_uv):
+    merge = _sampling["merge"]
+    height = text_shape.BoundBox.YLength
+    thickness = abs(a1 - a0)
+    for i, loops in enumerate(_mapLoops(text_shape, to_uv, merge)):
+        glyph = text_shape.Faces[i]
+        solid, error = None, None
         try:
-            solids.append(_ruledSolid(loops, s0, s1))
+            solid = _ruledSolid(loops, s0, s1)
         except Exception as e:
-            FreeCAD.Console.PrintWarning("TextSurface : lettre ignorée ({})\n".format(e))
+            error = e
+        if not _letterOk(solid, glyph.Area, thickness):
+            # Lettre ratée : refaite avec les arêtes de la police (aperçu), puis
+            # avec de plus en plus de points
+            retries = ([(_sampling["angle"], _sampling["spacing"])] if merge else []) + \
+                list(RETRY_SAMPLINGS)
+            saved = dict(_sampling)
+            try:
+                for setting in retries:
+                    _sampling.update(merge=False, angle=setting and setting[0],
+                                     spacing=setting[1] if setting else saved["spacing"])
+                    try:
+                        candidate = _ruledSolid(_glyphLoops(glyph, height, to_uv), s0, s1)
+                    except Exception as e:
+                        error = e
+                        continue
+                    if _letterOk(candidate, glyph.Area, thickness):
+                        solid, error = candidate, None
+                        break
+                    if solid is None:
+                        solid = candidate
+            finally:
+                _sampling.clear()
+                _sampling.update(saved)
+        if solid is not None:
+            solids.append(solid)
+        else:
+            FreeCAD.Console.PrintWarning("TextSurface : lettre ignorée ({})\n".format(error))
     if not solids:
         raise RuntimeError("Aucune lettre n'a pu être construite")
     return Part.makeCompound(solids) if len(solids) > 1 else solids[0]
@@ -1702,7 +1861,7 @@ def ringTextSolid(face, edge, text_shape, anchor, up_axis="+R", offset_x=0.0,
             loops = []
             for w in wires:
                 edges = []
-                for pts in _chainLoop(w):
+                for pts in _chainLoop(w, text_shape.BoundBox.YLength):
                     curve = Part.BSplineCurve()
                     curve.interpolate([to3d(x, y) for (x, y) in pts])
                     edges.append(curve.toShape())
@@ -1750,34 +1909,143 @@ def locateCircleEdge(src, name, center=None, radius=None):
 # Fonction PartDesign paramétrique
 # -----------------------------------------------------------------------------
 
+def _letterBox(solid):
+    """Encombrement d'une lettre, pris sur des points de ses arêtes : la
+    BoundBox d'OpenCascade, sur une surface décalée, est celle de toute la
+    surface (toutes les lettres paraîtraient se toucher)."""
+    bb = FreeCAD.BoundBox()
+    for e in solid.Edges:
+        for p in e.discretize(Number=8):
+            bb.add(p)
+    bb.enlarge(1e-3)
+    return bb
+
+
+# Tri rapide des lettres qui se touchent peut-être : maillage fin, gonflé de
+# cette marge (mm), puis recherche de facettes qui se croisent
+OVERLAP_MESH = 0.01
+OVERLAP_MARGIN = 0.02
+
+
+def _inflatedMesh(solid):
+    """Maillage de la lettre gonflé de OVERLAP_MARGIN (None si impossible)."""
+    try:
+        import MeshPart
+        m = MeshPart.meshFromShape(Shape=solid, LinearDeflection=OVERLAP_MESH,
+                                   AngularDeflection=0.2)
+        v0 = m.Volume
+        m.offset(OVERLAP_MARGIN)
+        if m.Volume < v0:
+            # Facettes tournées vers l'intérieur : gonflé dans l'autre sens
+            m.offset(-2.0 * OVERLAP_MARGIN)
+        if m.Volume < v0:
+            return None
+        return m
+    except Exception:
+        return None
+
+
 def cleanTool(tool):
     """Fusionne entre elles les lettres qui se chevauchent (texte plus long que
     le tour, ou très grand) : un outil dont les solides se recoupent fausse
-    les opérations booléennes avec la pièce."""
+    les opérations booléennes avec la pièce. Seules les lettres qui se
+    recoupent vraiment sont fusionnées, par petits groupes : fusionner toutes
+    les lettres d'un long texte d'un coup prend des minutes."""
     solids = tool.Solids
     if len(solids) < 2:
         return tool
     try:
-        # fuse avec une liste : multiFuse est obsolète depuis FreeCAD 26.3
-        merged = solids[0].fuse(solids[1:])
-        if not merged.isNull() and merged.isValid():
-            return merged.removeSplitter()
+        boxes = [_letterBox(s) for s in solids]
+        group = list(range(len(solids)))  # groupes de lettres qui se recoupent
+        meshes = {}
+
+        def apart(i, j):
+            """Les maillages gonflés ne se croisent pas : les lettres sont
+            séparées (le test exact, lent, est évité)."""
+            for k in (i, j):
+                if k not in meshes:
+                    meshes[k] = _inflatedMesh(solids[k])
+            if meshes[i] is None or meshes[j] is None:
+                return False
+            try:
+                return not meshes[i].section(meshes[j], ConnectLines=False, MinDist=1e-6)
+            except Exception:
+                return False
+
+        def root(i):
+            while group[i] != i:
+                group[i] = group[group[i]]
+                i = group[i]
+            return i
+        for i in range(len(solids)):
+            for j in range(i + 1, len(solids)):
+                if root(i) == root(j) or not boxes[i].intersect(boxes[j]):
+                    continue
+                if apart(i, j):
+                    continue
+                if solids[i].common(solids[j]).Solids:
+                    group[root(j)] = root(i)
+        groups = {}
+        for i in range(len(solids)):
+            groups.setdefault(root(i), []).append(solids[i])
+        if len(groups) == len(solids):
+            return tool  # aucune lettre n'en recoupe une autre
+        out = []
+        for members in groups.values():
+            if len(members) == 1:
+                out.append(members[0])
+                continue
+            # fuse avec une liste : multiFuse est obsolète depuis FreeCAD 26.3
+            merged = members[0].fuse(members[1:])
+            if merged.isNull() or not merged.isValid():
+                return tool
+            out.extend(merged.removeSplitter().Solids)
+        return out[0] if len(out) == 1 else Part.makeCompound(out)
     except Exception:
-        pass
-    return tool
+        return tool
 
 
-def combineWithBase(base, tool, additive):
+def temporaryShapeStore(doc):
+    """Fonction qui fait passer une forme par un objet du document (créé puis
+    supprimé aussitôt) : voir combineWithBase."""
+    def store(shape):
+        tmp = doc.addObject("Part::Feature", "TextSurfaceTmp")
+        try:
+            tmp.Shape = shape
+            return tmp.Shape
+        finally:
+            doc.removeObject(tmp.Name)
+    return store
+
+
+def combineWithBase(base, tool, additive, store=None, cleaned=False):
     """Ajoute (ou retire) le texte à la pièce. Plusieurs méthodes sont essayées,
     et un résultat n'est gardé que s'il est plausible : valide, et un relief
-    doit ajouter de la matière, une gravure en retirer."""
+    doit ajouter de la matière, une gravure en retirer.
+
+    store : fonction qui fait passer une forme par une propriété de forme d'un
+    objet du document et la rend. L'union d'une forme qui en sort est bien
+    plus rapide (texte long : 11 s au lieu de 105 s), FreeCAD ne refaisant
+    pas le nommage de ses éléments."""
+    if store is not None:
+        def stored(shape):
+            try:
+                return store(shape)
+            except Exception:
+                return shape
+    else:
+        def stored(shape):
+            return shape
+    base = stored(base)
     tol = 1e-6 * base.Volume + 1e-3
     meshed = {}
 
     def meshVolume(shape):
         import MeshPart
-        return abs(MeshPart.meshFromShape(Shape=shape, LinearDeflection=0.01,
-                                          AngularDeflection=0.1).Volume)
+        # Maillage grossier : il ne sert qu'à voir si le texte a été ajouté
+        # (ou retiré), à 20 % près de son volume
+        return abs(MeshPart.meshFromShape(Shape=shape, LinearDeflection=0.05,
+                                          AngularDeflection=0.5).Volume)
 
     def plausible(shape):
         if shape is None or shape.isNull() or not shape.Solids or not shape.isValid():
@@ -1807,8 +2075,14 @@ def combineWithBase(base, tool, additive):
             result = result.fuse(solid) if additive else result.cut(solid)
         return result
 
-    clean = cleanTool(tool)
-    for attempt in (lambda: direct(tool), lambda: direct(clean), lambda: oneByOne(clean)):
+    # Lettres qui se chevauchent soudées d'abord : l'union avec la pièce est
+    # bien plus rapide (texte long : 9 s au lieu de 95 s)
+    clean = stored(tool if cleaned else cleanTool(tool))
+    attempts = [lambda: direct(clean)]
+    if clean is not tool:
+        attempts.append(lambda: direct(tool))
+    attempts.append(lambda: oneByOne(clean))
+    for attempt in attempts:
         try:
             result = attempt()
         except Exception:
@@ -1920,7 +2194,14 @@ def storeProps(obj, spec, values):
             except Exception:
                 pass
         if name in values:
-            setattr(obj, name, values[name])
+            # Valeur inchangée : pas réécrite (sur un Booléen PartDesign qui
+            # porte une forme lourde, chaque écriture coûte ~0,15 s)
+            try:
+                same = getattr(obj, name) == values[name]
+            except Exception:
+                same = False
+            if not same:
+                setattr(obj, name, values[name])
 
 
 def textSignature(ss):
@@ -2020,7 +2301,7 @@ def migrateTexts(doc):
                 ss.MapMode = "Deactivated"
                 ss.AttachmentSupport = None
                 ss.Placement = FreeCAD.Placement()
-                ss.recompute()
+                recomputeIfNeeded(ss)
             if relink:
                 storeProps(obj, FROZEN_PROPS, {"ShapeString": ss})
                 try:
@@ -2089,7 +2370,7 @@ def repairFlatTexts(doc):
             if best is None:
                 raise ValueError("face not found")
             ss.AttachmentSupport = [(src, best[1])]
-            ss.recompute()
+            recomputeIfNeeded(ss)
             repaired.append("• {} : {}".format(
                 feat.Label, tr("fixed_reason_flat").format(face=best[1])))
             FreeCAD.Console.PrintMessage(tr("face_relinked").format(
@@ -2300,13 +2581,24 @@ def frozenEdge(boolean, src):
                             boolean.RingRadius if known else None)
 
 
-def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_name=""):
-    """(Re)calcule la forme d'un texte figé et mémorise ses réglages."""
-    tool = wrappedTextSolid(
-        face, flatTextShape(ss, p.get("SketchHeight", 0.0)), p["AnchorU"], p["AnchorV"],
-        p["UpAxis"], p["OffsetX"],
-        p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"], p["Depth"], additive, edge)
-    offset = setFrozenTool(boolean, cleanTool(tool))
+def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_name="",
+                tool=None, cleaned=False):
+    """(Re)calcule la forme d'un texte figé et mémorise ses réglages. tool :
+    volume déjà calculé avec ces réglages (vérification avant Valider)."""
+    if tool is None:
+        tool = wrappedTextSolid(
+            face, flatTextShape(ss, p.get("SketchHeight", 0.0)), p["AnchorU"], p["AnchorV"],
+            p["UpAxis"], p["OffsetX"],
+            p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"], p["Depth"], additive, edge)
+    if not cleaned:
+        tool = cleanTool(tool)
+    # Volume retiré le temps d'enregistrer les réglages : sur un Booléen dont
+    # l'outil porte une forme lourde, chaque réglage écrit coûte ~0,15 s
+    useBodyFrame(boolean)
+    offset = frozenToolOffset(boolean)
+    tool_obj = frozenToolObject(boolean)
+    if tool_obj is not None:
+        tool_obj.Shape = Part.Shape()
     values = dict(p)
     values.update(TSKind="frozen", ShapeString=ss, FaceObject=src.Name, ToolOffset=offset,
                   FaceName=face_name, TextSignature=textSignature(ss),
@@ -2319,6 +2611,7 @@ def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_
         values.update(FacePoint=face.Surface.value(p["AnchorU"], p["AnchorV"]),
                       FaceAxis=surfaceAxis(face.Surface))
     storeProps(boolean, FROZEN_PROPS, values)
+    setFrozenTool(boolean, tool)
     boolean.touch()
 
 
@@ -2355,7 +2648,7 @@ def fitFrozenToFace(face, ss, p, edge=None):
         p["SketchHeight"] = fit
     else:
         ss.Size = fit
-        ss.recompute()
+        recomputeIfNeeded(ss)
     return h, fit
 
 
@@ -2394,8 +2687,7 @@ def staleFrozenTexts(docs):
             # bleue) : sa forme est encore l'ancienne. On recalcule ce seul
             # texte avant de comparer, sinon le changement passerait inaperçu.
             try:
-                if "Touched" in ss.State:
-                    ss.recompute()
+                recomputeIfNeeded(ss)
             except Exception:
                 pass
             if textSignature(ss) != obj.TextSignature:
@@ -2530,7 +2822,11 @@ class WrappedText:
         if base is None or base.isNull():
             result = tool
         else:
-            result = combineWithBase(base, tool, additive)
+            def store(shape):
+                obj.AddSubShape = shape
+                return obj.AddSubShape
+            result = combineWithBase(base, tool, additive, store)
+            obj.AddSubShape = tool
         if len(result.Solids) == 1:
             result = result.Solids[0]
         obj.Shape = result
@@ -3392,7 +3688,7 @@ class TextSurfaceApp:
         ss.AttachmentOffset = FreeCAD.Placement()
         ss.AttachmentSupport = [(self.selObj, self.nomFace)]
         ss.MapMode = 'FlatFace'
-        ss.recompute()
+        recomputeIfNeeded(ss)
 
         if base is not None:
             self.baseOffset = base
@@ -3514,14 +3810,42 @@ class TextSurfaceApp:
             p["Mirror"], p["Depth"], additive, self.ringEdgeShape(),
             past_centre=self.sketch is None)
 
+    def wrapToolKey(self):
+        """Ce qui détermine le volume enroulé : réglages, face, forme du texte."""
+        p, additive = self.wrapParams()
+        return (tuple(sorted((k, repr(v)) for k, v in p.items())), additive, self.nomFace,
+                self.ringEdge or "", textSignature(self.wrapSource()))
+
     def wrapError(self):
         """Message si l'enroulement est impossible avec les réglages actuels
-        (texte qui dépasse le centre de l'anneau…), sinon None."""
+        (texte qui dépasse le centre de l'anneau…), sinon None. Le volume
+        calculé est gardé : Valider le reprend au lieu de le recalculer."""
+        cached = getattr(self, "checkedTool", None)
         try:
-            self.wrapTool()
+            key = self.wrapToolKey()
+        except Exception:
+            key = None
+        if cached is not None and key is not None and cached[0] == key:
+            return None  # déjà calculé avec ces réglages (Voir le résultat)
+        self.checkedTool = None
+        try:
+            tool = self.wrapTool()
         except Exception as e:
             return "{} {}".format(tr("wrap_error_msg"), e)
+        if key is not None:
+            self.checkedTool = (key, tool, False)
         return None
+
+    def takeCheckedTool(self):
+        """Volume gardé (wrapError ou Voir le résultat), s'il correspond aux
+        réglages actuels : (volume, déjà nettoyé ?), sinon (None, False)."""
+        cached, self.checkedTool = getattr(self, "checkedTool", None), None
+        try:
+            if cached is not None and cached[0] == self.wrapToolKey():
+                return cached[1], cached[2]
+        except Exception:
+            pass
+        return None, False
 
     def reportPreviewError(self, msg):
         """Affiche (ou efface) dans la fenêtre la raison d'un aperçu impossible."""
@@ -3532,7 +3856,13 @@ class TextSurfaceApp:
     def showWrapPreview(self, color, name):
         self.clearPreview()
         try:
-            tool = self.wrapTool()
+            try:
+                with draftSampling():
+                    tool = self.wrapTool()
+            except Exception:
+                # Lettres grossières ratées : refaites avec la finesse normale
+                # (une vraie impossibilité y lèvera son message)
+                tool = self.wrapTool()
         except Exception as e:
             msg = "{} {}".format(tr("wrap_error_msg"), e)
             dlg = getattr(self, "dlg", None)
@@ -3623,9 +3953,17 @@ class TextSurfaceApp:
         body = self.bodyOfFace
         pl_body_global = globalPlacement(body)
         try:
+            cleaned = False
             if self.curved:
-                tool = self.wrapTool()
-                tool.Placement = pl_body_global.multiply(tool.Placement)
+                # Volume nettoyé gardé : Valider le reprend si rien n'a changé
+                clean = cleanTool(self.wrapTool())
+                try:
+                    self.checkedTool = (self.wrapToolKey(), clean, True)
+                except Exception:
+                    self.checkedTool = None
+                tool = clean.copy()
+                tool.Placement = pl_body_global.multiply(clean.Placement)
+                cleaned = True
             elif self.sketch is not None:
                 tool = self.sketchTool(depth)
             else:
@@ -3634,7 +3972,8 @@ class TextSurfaceApp:
             base = base_obj.Shape.copy()
             base.Placement = pl_body_global.multiply(
                 shapeToBody(base_obj, body)).multiply(base.Placement)
-            result = combineWithBase(base, tool, depth > 0)
+            result = combineWithBase(base, tool, depth > 0, temporaryShapeStore(self.doc),
+                                     cleaned)
         except Exception as e:
             msg = "{} {}".format(tr("result_error_msg"), e)
             FreeCAD.Console.PrintError(msg + "\n")
@@ -3717,7 +4056,7 @@ class TextSurfaceApp:
             ss.AttachmentSupport, ss.MapMode, ss.MapReversed, ss.AttachmentOffset = attach
         else:
             ss.Visibility = False
-        ss.recompute()
+        recomputeIfNeeded(ss)
         self.nouvelleShapeString = ss
 
     def applyFinalResult(self):
@@ -3883,9 +4222,9 @@ class TextSurfaceApp:
         boolean.Type = "Fuse" if additive else "Cut"
         boolean.addObjects([shape_obj])
         ss = src if src is not None else self.nouvelleShapeString
-        ss.recompute()
+        recomputeIfNeeded(ss)
         buildFrozen(boolean, self.selObj, self.nomFace, face, ss, p, additive,
-                    self.ringEdgeShape(), self.ringEdge or "")
+                    self.ringEdgeShape(), self.ringEdge or "", *self.takeCheckedTool())
         if isShapeString(ss):
             ss.Label = labels["text"]
         if ss is not self.sketch:
@@ -4222,7 +4561,7 @@ class TextSurfaceApp:
             self.setUserOffset(values["OffsetX"], values["OffsetY"], values["Lift"],
                                values["TextAngle"], values["Mirror"], lift=EDIT_LIFT)
         if self.nouvelleShapeString is not None:
-            self.nouvelleShapeString.recompute()
+            recomputeIfNeeded(self.nouvelleShapeString)
 
         global textsurfdialog
         textsurfdialog = TextAdjustDialog(self, FreeCADGui.getMainWindow())
@@ -4296,7 +4635,7 @@ class TextSurfaceApp:
             syncTextProxy(ss)
             if layout:
                 setLineLayout(ss, *layout, skip_bound=True)
-            ss.recompute()
+            recomputeIfNeeded(ss)
 
         depth = d.padSpin.value() if rec["additive"] else d.cavitySpin.value()
         if rec["kind"] == "flat":
@@ -4490,7 +4829,7 @@ class TextSurfaceApp:
         else:
             self.setupAttachment()
             self.setUserOffset(0, 0, 0, 0, False, lift=EDIT_LIFT)
-        self.nouvelleShapeString.recompute()
+        recomputeIfNeeded(self.nouvelleShapeString)
 
         # --- Ouvrir la fenêtre non-modale ---
         global textsurfdialog
@@ -4832,7 +5171,7 @@ class TextAdjustDialog(QtGui.QDialog):
         self.helpBtn.clicked.connect(showHelp)
         btnLayout.addWidget(self.helpBtn)
 
-        # --- Voir en temps réel : entre Aide et Aperçu, qu'il remplace ---
+        # --- Aperçu en temps réel : entre Aide et Aperçu, qu'il remplace ---
         self.livePreviewCheck = QtGui.QCheckBox(tr("live_preview"))
         self.livePreviewCheck.setChecked(True)
         self.livePreviewCheck.toggled.connect(self.onLivePreviewToggled)
@@ -5277,12 +5616,14 @@ class TextAdjustDialog(QtGui.QDialog):
             self.shape.FontFile = font_path
             saveFontToIni(font_path)
 
-        self.shape.Size = self.sizeSpin.value()
+        if abs(self.shape.Size.Value - self.sizeSpin.value()) > 1e-9:
+            # Réécrire la même valeur marquerait le texte « à recalculer »
+            self.shape.Size = self.sizeSpin.value()
 
         if self.app.curved:
             # Les réglages sont lus directement par l'aperçu / la fonction finale
             if self.livePreviewCheck.isChecked() or forcePreview:
-                self.shape.recompute()
+                recomputeIfNeeded(self.shape)
                 if self.padCheck.isChecked():
                     self.app.showPadPreview()
                 elif self.cavityCheck.isChecked():
@@ -5303,7 +5644,7 @@ class TextAdjustDialog(QtGui.QDialog):
         if not self.livePreviewCheck.isChecked() and not forcePreview:
             return
 
-        self.shape.recompute()
+        recomputeIfNeeded(self.shape)
 
         if self.padCheck.isChecked():
             self.app.showPadPreview()
@@ -5691,7 +6032,7 @@ def updateStaleFrozen():
                 try:
                     src, face, name, _ = frozenFace(b)
                     ss = frozenShapeString(b)
-                    ss.recompute()
+                    recomputeIfNeeded(ss)
                     edge, edge_name, _ = frozenEdge(b, src)
                     p = frozenParams(b)
                     # Face de forme libre rétrécie : le texte est réduit pour tenir
@@ -5712,7 +6053,7 @@ def updateStaleFrozen():
                 except Exception as e:
                     if resized and sourceSketch(ss) is None:
                         ss.Size = resized[0]  # texte non refait : taille d'origine
-                        ss.recompute()
+                        recomputeIfNeeded(ss)
                     if built and tries[b.Name] < 3:
                         continue  # sa face dépend peut-être d'un texte refait : après recalcul
                     failed.append("• {} : {}".format(b.Label, e))
