@@ -2842,6 +2842,10 @@ def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_
             p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"], p["Depth"], additive, edge)
     if not cleaned:
         tool = cleanTool(tool)
+    # Pas d'affinage (Refine) : il ne trouve rien à fusionner sur un texte
+    # enroulé et coûte cher (FreeCAD 1.1 : 12 s sur un texte long)
+    if getattr(boolean, "Refine", False):
+        boolean.Refine = False
     # Volume retiré le temps d'enregistrer les réglages : sur un Booléen dont
     # l'outil porte une forme lourde, chaque réglage écrit coûte ~0,15 s
     useBodyFrame(boolean)
