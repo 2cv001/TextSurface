@@ -159,6 +159,17 @@ TRANSLATIONS = {
         "cavity_checkbox": "Cavité",
         "cavity_label": "Cavité :",
         "live_preview": "Aperçu en temps réel",
+        "progress_title": "Calcul en cours",
+        "progress_estimate": "Ce calcul peut prendre {}.",
+        "progress_seconds": "environ {} à {} secondes",
+        "progress_minutes": "environ {} à {} minutes",
+        "progress_note": "FreeCAD peut sembler figé pendant une étape : c'est normal. "
+                         "Cette fenêtre se fermera toute seule à la fin du calcul.",
+        "progress_stage": "Texte {} sur {} : {}",
+        "step_letters": "Construction des lettres sur la face",
+        "step_text": "Calcul du texte",
+        "step_overlap": "Recherche des lettres qui se chevauchent",
+        "step_union": "Union avec la pièce",
         "parametric_checkbox": "Texte attaché à la face (suit les modifications de la pièce)",
         "parametric_tooltip": "Décoché : le texte est figé. Il ne suit pas tout seul les modifications "
                               "de la pièce, du texte ou de l'esquisse : il suffit de relancer la macro "
@@ -445,6 +456,17 @@ TRANSLATIONS = {
         "cavity_checkbox": "Pocket",
         "cavity_label": "Pocket:",
         "live_preview": "Live preview",
+        "progress_title": "Computing",
+        "progress_estimate": "This may take {}.",
+        "progress_seconds": "about {} to {} seconds",
+        "progress_minutes": "about {} to {} minutes",
+        "progress_note": "FreeCAD may seem frozen during a step: this is normal. "
+                         "This window closes by itself when the computation ends.",
+        "progress_stage": "Text {} of {}: {}",
+        "step_letters": "Building the letters on the face",
+        "step_text": "Computing the text",
+        "step_overlap": "Looking for overlapping letters",
+        "step_union": "Union with the part",
         "parametric_checkbox": "Text attached to the face (follows changes to the part)",
         "parametric_tooltip": "Unchecked: the text is frozen. It does not follow changes to the part, "
                               "the text or the sketch by itself: just run the macro again to update "
@@ -817,6 +839,176 @@ def newShapeString(String, FontFile, Size, Tracking=0.0):
     if String != ".":
         obj.String = String
     return obj
+
+
+# Durée estimée d'un calcul sur face courbe (secondes) : fixe + par lettre.
+# Affichée en fourchette (de 1 à 2 fois), la fenêtre n'apparaît qu'au-delà
+# de PROGRESS_MIN_SECONDS.
+PROGRESS_BASE = 2.0
+PROGRESS_PER_LETTER = 0.45
+PROGRESS_MIN_SECONDS = 5.0
+_progress = []  # fenêtre d'avancement affichée (au plus une)
+
+
+def letterCount(src):
+    """Nombre de lettres d'un texte (caractères hors espaces) ; pour une
+    esquisse, nombre de ses contours fermés."""
+    try:
+        text = getattr(src, "String", None)
+        if text is not None:
+            return max(1, len("".join(text.split())))
+        return max(1, len([w for w in src.Shape.Wires if w.isClosed()]))
+    except Exception:
+        return 10
+
+
+def estimatedSeconds(letters, factor=1.0):
+    return factor * (PROGRESS_BASE + PROGRESS_PER_LETTER * letters)
+
+
+def durationText(seconds):
+    lo, hi = seconds, 2.0 * seconds
+    if hi < 90:
+        r = lambda s: max(5, int(5 * round(s / 5.0)))
+        return tr("progress_seconds").format(r(lo), max(r(hi), r(lo) + 5))
+    a = max(1, int(round(lo / 60.0)))
+    return tr("progress_minutes").format(a, max(a + 1, int(math.ceil(hi / 60.0))))
+
+
+class ProgressWindow(QtGui.QDialog):
+    """Fenêtre d'un calcul long : durée estimée et étapes. Sans bouton de
+    fermeture (ni Échap, ni Alt+F4) : elle se ferme seule à la fin."""
+
+    def __init__(self, seconds, stages=False):
+        super(ProgressWindow, self).__init__(
+            FreeCADGui.getMainWindow(),
+            QtCore.Qt.Dialog | QtCore.Qt.CustomizeWindowHint | QtCore.Qt.WindowTitleHint)
+        self.setWindowTitle(tr("progress_title"))
+        self.setWindowModality(QtCore.Qt.ApplicationModal)
+        self.allowClose = False
+        self.stages = stages
+        self.lines = []
+        self.current = None
+        lay = QtGui.QVBoxLayout(self)
+        head = QtGui.QLabel(tr("progress_estimate").format(durationText(seconds)))
+        font = head.font()
+        font.setBold(True)
+        head.setFont(font)
+        lay.addWidget(head)
+        self.listLabel = QtGui.QLabel()
+        self.listLabel.setTextFormat(QtCore.Qt.RichText)
+        lay.addWidget(self.listLabel)
+        self.detailLabel = QtGui.QLabel()
+        self.detailLabel.setVisible(stages)
+        lay.addWidget(self.detailLabel)
+        note = QtGui.QLabel(tr("progress_note"))
+        note.setWordWrap(True)
+        lay.addWidget(note)
+        self.setMinimumWidth(420)
+
+    def closeEvent(self, event):
+        if self.allowClose:
+            event.accept()
+        else:
+            event.ignore()
+
+    def reject(self):
+        if self.allowClose:
+            super(ProgressWindow, self).reject()
+
+    def keyPressEvent(self, event):
+        if event.key() == QtCore.Qt.Key_Escape:
+            return
+        super(ProgressWindow, self).keyPressEvent(event)
+
+    def refresh(self):
+        html = []
+        for i, line in enumerate(self.lines):
+            text = line.replace("&", "&amp;").replace("<", "&lt;")
+            if i == len(self.lines) - 1:
+                html.append("&#9656; <b>{}</b>".format(text))
+            else:
+                html.append("&#10003; {}".format(text))
+        self.listLabel.setText("<br>".join(html))
+        self.adjustSize()  # la fenêtre grandit avec la liste des étapes
+        for _ in range(3):
+            QtGui.QApplication.processEvents(QtCore.QEventLoop.ExcludeUserInputEvents)
+
+    def addLine(self, text):
+        if self.lines and self.lines[-1] == text:
+            return
+        self.lines.append(text)
+        if self.stages:
+            self.detailLabel.setText("")
+        self.refresh()
+
+    def setDetail(self, text):
+        if self.detailLabel.text() != text:
+            self.detailLabel.setText("    " + text)
+            self.refresh()
+
+    def finish(self):
+        self.allowClose = True
+        self.close()
+        self.deleteLater()
+
+
+class longTask(object):
+    """Bloc with d'un calcul long : fenêtre d'avancement si la durée estimée
+    le justifie, toujours fermée à la fin (même sur erreur)."""
+
+    def __init__(self, seconds, stages=False):
+        self.seconds = seconds
+        self.stages = stages
+        self.window = None
+
+    def __enter__(self):
+        if _progress or self.seconds < PROGRESS_MIN_SECONDS:
+            return self
+        try:
+            self.window = ProgressWindow(self.seconds, self.stages)
+            self.window.show()
+            self.window.raise_()
+            self.window.refresh()
+            _progress.append(self.window)
+        except Exception:
+            self.window = None
+        return self
+
+    def __exit__(self, *exc):
+        if self.window is not None:
+            try:
+                _progress.remove(self.window)
+            except ValueError:
+                pass
+            try:
+                self.window.finish()
+            except Exception:
+                pass
+        return False
+
+
+def progressStep(key):
+    """Étape en cours d'un calcul long (rien si aucune fenêtre n'est affichée)."""
+    if not _progress:
+        return
+    try:
+        w = _progress[-1]
+        if w.stages:
+            w.setDetail(tr(key))
+        else:
+            w.addLine(tr(key))
+    except Exception:
+        pass
+
+
+def progressStage(text):
+    """Relancement : texte en cours de remise en place."""
+    if _progress:
+        try:
+            _progress[-1].addLine(text)
+        except Exception:
+            pass
 
 
 def recomputeIfNeeded(obj):
@@ -1567,6 +1759,7 @@ def wrappedTextSolid(face, text_shape, anchor_u, anchor_v, up_axis="+V",
     additive=False : outil de gravure de profondeur depth vers l'intérieur.
     edge : arête circulaire d'un texte en anneau (face plane), sinon None.
     """
+    progressStep("step_letters")
     if edge is not None:
         return ringTextSolid(face, edge, text_shape, anchor_u, up_axis, offset_x,
                              offset_y, lift, angle, mirror, depth, additive, past_centre)
@@ -1954,6 +2147,7 @@ def cleanTool(tool):
     solids = tool.Solids
     if len(solids) < 2:
         return tool
+    progressStep("step_overlap")
     try:
         boxes = [_letterBox(s) for s in solids]
         group = list(range(len(solids)))  # groupes de lettres qui se recoupent
@@ -2078,6 +2272,7 @@ def combineWithBase(base, tool, additive, store=None, cleaned=False):
     # Lettres qui se chevauchent soudées d'abord : l'union avec la pièce est
     # bien plus rapide (texte long : 9 s au lieu de 95 s)
     clean = stored(tool if cleaned else cleanTool(tool))
+    progressStep("step_union")
     attempts = [lambda: direct(clean)]
     if clean is not tool:
         attempts.append(lambda: direct(tool))
@@ -3810,6 +4005,25 @@ class TextSurfaceApp:
             p["Mirror"], p["Depth"], additive, self.ringEdgeShape(),
             past_centre=self.sketch is None)
 
+    def computeEstimate(self, final):
+        """Durée estimée (s) de Valider (final) ou de Voir le résultat : 0 sur
+        une face plane (calcul court)."""
+        if not self.curved:
+            return 0.0
+        try:
+            letters = letterCount(self.wrapSource())
+        except Exception:
+            letters = 10
+        factor = 1.0
+        if final:
+            cached = getattr(self, "checkedTool", None)
+            try:
+                if cached is not None and cached[0] == self.wrapToolKey():
+                    factor = 0.6  # lettres déjà construites (Voir le résultat)
+            except Exception:
+                pass
+        return estimatedSeconds(letters, factor)
+
     def wrapToolKey(self):
         """Ce qui détermine le volume enroulé : réglages, face, forme du texte."""
         p, additive = self.wrapParams()
@@ -4034,6 +4248,7 @@ class TextSurfaceApp:
     def rebuildShapeStringInTransaction(self):
         """Ouvre la transaction de validation et y recrée le ShapeString de
         travail (non enregistré), pour qu'un seul Ctrl+Z défasse tout."""
+        progressStep("step_text")
         old = self.nouvelleShapeString
         params = dict(String=old.String, FontFile=old.FontFile,
                       Size=old.Size, Tracking=old.Tracking)
@@ -4105,6 +4320,7 @@ class TextSurfaceApp:
             # Réglages mémorisés : le texte pourra être modifié avec la macro
             storeProps(feat, FLAT_PROPS, self.flatParams())
 
+        progressStep("step_union")
         self.doc.recompute()
 
     def startSketchTransaction(self):
@@ -4157,6 +4373,7 @@ class TextSurfaceApp:
             self.makeFrozenText(labels, additive, p, src=src)
         # L'esquisse reste comme elle était (visible ou non) : à plat, elle ne
         # se confond pas avec le dessin enroulé, et l'utilisateur la retrouve
+        progressStep("step_union")
         self.doc.recompute()
 
     def applySketchResult(self):
@@ -4668,6 +4885,7 @@ class TextSurfaceApp:
                 face = self.selObj.Shape.getElement(self.nomFace)
                 buildFrozen(feat, self.selObj, self.nomFace, face, ss, p, rec["additive"],
                             self.ringEdgeShape(), self.ringEdge or "")
+        progressStep("step_union")
         self.doc.recompute()
 
     def run(self):
@@ -5357,7 +5575,15 @@ class TextAdjustDialog(QtGui.QDialog):
         if not self.finished_:
             # Valeurs définitives, sans le décollement d'édition
             self.applyChanges(lift=0.0)
-            problem = self.app.wrapError() if self.app.curved else None
+            error = None
+            with longTask(self.app.computeEstimate(final=True)):
+                problem = self.app.wrapError() if self.app.curved else None
+                if not problem:
+                    self.finished_ = True
+                    try:
+                        self.app.applyFinalResult()
+                    except Exception as e:
+                        error = e
             if problem:
                 # Impossible avec ces réglages : la fenêtre reste ouverte,
                 # réglages intacts, pour corriger et valider de nouveau
@@ -5366,10 +5592,8 @@ class TextAdjustDialog(QtGui.QDialog):
                 QtGui.QMessageBox.warning(self, tr("window_title"),
                                           problem + "\n\n" + tr("fix_settings_msg"))
                 return
-            self.finished_ = True
-            try:
-                self.app.applyFinalResult()
-            except Exception as e:
+            if error is not None:
+                e = error
                 # Rien de partiel dans la pièce : on défait la transaction
                 FreeCAD.Console.PrintError("TextSurface : {}\n".format(e))
                 self.app.doc.abortTransaction()
@@ -5900,7 +6124,8 @@ class TextAdjustDialog(QtGui.QDialog):
         QtGui.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         try:
             # Valeurs définitives : texte plat posé sur la face, sans décollement
-            self.applyChanges(forcePreview=True, lift=0.0)
+            with longTask(self.app.computeEstimate(final=False)):
+                self.applyChanges(forcePreview=True, lift=0.0)
         finally:
             self.app.wantResult = False
             QtGui.QApplication.restoreOverrideCursor()
@@ -6019,6 +6244,15 @@ def updateStaleFrozen():
     # forme à jour.
     ok, failed, done, skip = [], [], set(), set()
     tries = {}
+    first = staleFrozenTexts([doc])
+    seconds = 0.0
+    for b, _ in first:
+        try:
+            seconds += estimatedSeconds(letterCount(frozenShapeString(b)), 0.8)
+        except Exception:
+            seconds += estimatedSeconds(10, 0.8)
+    task = longTask(seconds, stages=True)
+    task.__enter__()
     doc.openTransaction(tr("stale_transaction"))
     try:
         for _ in range(50):
@@ -6028,6 +6262,8 @@ def updateStaleFrozen():
             built = 0
             for b, reason in sorted(stale, key=lambda item: treeIndex(item[0])):
                 tries[b.Name] = tries.get(b.Name, 0) + 1
+                progressStage(tr("progress_stage").format(
+                    min(len(done) + 1, len(first)), len(first), b.Label))
                 ss, resized = None, None
                 try:
                     src, face, name, _ = frozenFace(b)
@@ -6038,6 +6274,7 @@ def updateStaleFrozen():
                     # Face de forme libre rétrécie : le texte est réduit pour tenir
                     resized = fitFrozenToFace(face, ss, p, edge)
                     buildFrozen(b, src, name, face, ss, p, b.Type == "Fuse", edge, edge_name)
+                    progressStep("step_union")
                     # Soudé tout de suite, par un recalcul ciblé (ce texte et ce
                     # dont il dépend) : un texte suivant posé sur sa forme la voit
                     # à jour, et le recalcul final ne refait pas la soudure
@@ -6071,7 +6308,9 @@ def updateStaleFrozen():
         # Erreur imprévue (hors d'un texte) : rien de fait à moitié
         doc.abortTransaction()
         doc.recompute()
+        task.__exit__(None, None, None)
         raise
+    task.__exit__(None, None, None)
     doc.commitTransaction()
     if ok:
         FreeCAD.Console.PrintMessage("TextSurface : {}\n{}\n".format(
