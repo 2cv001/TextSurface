@@ -707,28 +707,41 @@ LIVE_DELAY_TEXT = 700
 LIVE_DELAY_VALUE = 300
 
 
-# --- Charger la police depuis le INI si présent ---
-def loadFontFromIni(default_font):
+# --- Fichier INI : une ligne nom=valeur par réglage mémorisé ---
+def readIni():
+    values = {}
     if os.path.exists(ini_path):
         try:
             with open(ini_path, "r", encoding="utf-8") as f:
                 for line in f:
-                    if line.startswith("font="):
-                        font = line.split("=", 1)[1].strip()
-                        if os.path.exists(font):
-                            return font
+                    if "=" in line:
+                        key, value = line.split("=", 1)
+                        values[key.strip()] = value.strip()
         except Exception:
             pass
-    return default_font
+    return values
+
+
+def writeIniValue(key, value):
+    """Change une valeur du fichier INI en gardant les autres."""
+    values = readIni()
+    values[key] = str(value)
+    try:
+        with open(ini_path, "w", encoding="utf-8") as f:
+            f.write("\n".join("{}={}".format(k, v) for k, v in values.items()))
+    except Exception:
+        pass
+
+
+# --- Charger la police depuis le INI si présent ---
+def loadFontFromIni(default_font):
+    font = readIni().get("font", "")
+    return font if font and os.path.exists(font) else default_font
 
 
 # --- Sauvegarder la police dans le INI ---
 def saveFontToIni(font_path):
-    try:
-        with open(ini_path, "w", encoding="utf-8") as f:
-            f.write("font=" + font_path)
-    except Exception:
-        pass
+    writeIniValue("font", font_path)
 
 
 # --- Géométrie ---------------------------------------------------------------
@@ -863,7 +876,33 @@ def letterCount(src):
 
 
 def estimatedSeconds(letters, factor=1.0):
+    """Durée selon la formule (sans la vitesse apprise de la machine)."""
     return factor * (PROGRESS_BASE + PROGRESS_PER_LETTER * letters)
+
+
+# Vitesse de la machine apprise : durée réelle / durée de la formule, en
+# moyenne glissante (le dernier calcul compte pour SPEED_WEIGHT), mémorisée
+# dans le fichier INI
+SPEED_KEY = "time_factor"
+SPEED_WEIGHT = 0.3
+SPEED_LIMITS = (0.25, 4.0)
+
+
+def speedFactor():
+    try:
+        v = float(readIni().get(SPEED_KEY, "1"))
+    except ValueError:
+        v = 1.0
+    return min(max(v, SPEED_LIMITS[0]), SPEED_LIMITS[1])
+
+
+def learnSpeed(formula_seconds, elapsed):
+    """Après un calcul réussi : rapproche le facteur mémorisé de celui mesuré."""
+    if formula_seconds <= 0 or elapsed < 1.0:
+        return
+    measured = min(max(elapsed / formula_seconds, SPEED_LIMITS[0]), SPEED_LIMITS[1])
+    new = (1.0 - SPEED_WEIGHT) * speedFactor() + SPEED_WEIGHT * measured
+    writeIniValue(SPEED_KEY, round(new, 3))
 
 
 def durationText(seconds):
@@ -880,9 +919,14 @@ class ProgressWindow(QtGui.QDialog):
     fermeture (ni Échap, ni Alt+F4) : elle se ferme seule à la fin."""
 
     def __init__(self, seconds, stages=False):
+        # Devant la fenêtre de la macro (elle-même toujours au premier plan)
+        parent = globals().get("textsurfdialog")
+        if parent is None or not parent.isVisible():
+            parent = FreeCADGui.getMainWindow()
         super(ProgressWindow, self).__init__(
-            FreeCADGui.getMainWindow(),
-            QtCore.Qt.Dialog | QtCore.Qt.CustomizeWindowHint | QtCore.Qt.WindowTitleHint)
+            parent,
+            QtCore.Qt.Dialog | QtCore.Qt.CustomizeWindowHint | QtCore.Qt.WindowTitleHint |
+            QtCore.Qt.WindowStaysOnTopHint)
         self.setWindowTitle(tr("progress_title"))
         self.setWindowModality(QtCore.Qt.ApplicationModal)
         self.allowClose = False
@@ -958,11 +1002,16 @@ class longTask(object):
     le justifie, toujours fermée à la fin (même sur erreur)."""
 
     def __init__(self, seconds, stages=False):
-        self.seconds = seconds
+        self.formula = seconds  # durée de la formule
+        self.seconds = seconds * speedFactor() if seconds > 0 else 0.0
         self.stages = stages
         self.window = None
+        self.ok = True  # False : calcul raté, rien à apprendre
+        self.start = None
 
     def __enter__(self):
+        import time
+        self.start = time.time()
         if _progress or self.seconds < PROGRESS_MIN_SECONDS:
             return self
         try:
@@ -976,6 +1025,12 @@ class longTask(object):
         return self
 
     def __exit__(self, *exc):
+        import time
+        if self.ok and exc[0] is None and self.start is not None and self.formula > 0:
+            try:
+                learnSpeed(self.formula, time.time() - self.start)
+            except Exception:
+                pass
         if self.window is not None:
             try:
                 _progress.remove(self.window)
@@ -5576,7 +5631,7 @@ class TextAdjustDialog(QtGui.QDialog):
             # Valeurs définitives, sans le décollement d'édition
             self.applyChanges(lift=0.0)
             error = None
-            with longTask(self.app.computeEstimate(final=True)):
+            with longTask(self.app.computeEstimate(final=True)) as task:
                 problem = self.app.wrapError() if self.app.curved else None
                 if not problem:
                     self.finished_ = True
@@ -5584,6 +5639,7 @@ class TextAdjustDialog(QtGui.QDialog):
                         self.app.applyFinalResult()
                     except Exception as e:
                         error = e
+                task.ok = not problem and error is None
             if problem:
                 # Impossible avec ces réglages : la fenêtre reste ouverte,
                 # réglages intacts, pour corriger et valider de nouveau
@@ -6124,8 +6180,9 @@ class TextAdjustDialog(QtGui.QDialog):
         QtGui.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         try:
             # Valeurs définitives : texte plat posé sur la face, sans décollement
-            with longTask(self.app.computeEstimate(final=False)):
+            with longTask(self.app.computeEstimate(final=False)) as task:
                 self.applyChanges(forcePreview=True, lift=0.0)
+                task.ok = bool(getattr(self.app, "resultShown", False))
         finally:
             self.app.wantResult = False
             QtGui.QApplication.restoreOverrideCursor()
@@ -6310,6 +6367,7 @@ def updateStaleFrozen():
         doc.recompute()
         task.__exit__(None, None, None)
         raise
+    task.ok = not failed
     task.__exit__(None, None, None)
     doc.commitTransaction()
     if ok:
