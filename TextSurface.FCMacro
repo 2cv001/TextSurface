@@ -1,5 +1,24 @@
 # TextSurface.FCMacro
-# 2026-11-28ok
+#
+# Beta version: it works well in our tests, but it is still young. Save a copy
+# of your file before trying it, and tell us what goes wrong (GitHub Issues):
+# every report helps make it better. Thank you!
+#
+# Version bêta : elle fonctionne bien dans nos essais, mais elle est encore
+# jeune. Gardez une copie de votre fichier avant de l'essayer, et dites-nous ce
+# qui ne va pas (GitHub, onglet Issues) : chaque retour aide à l'améliorer. Merci !
+
+__Name__ = "TextSurface"
+__Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
+__Author__ = "2cv001"
+__Title__ = "Macro TextSurface"
+__Date__ = "2026/12/08 14:51"  # YYYY/MM/DD
+__Version__ = __Date__
+__Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
+__Wiki__ = "https://github.com/2cv001/TextSurface#readme"
+__Github__ = "https://github.com/2cv001/TextSurface"
+__License__ = "Apache-2.0"
+__Requires__ = "FreeCAD 1.1 or later"
 
 from PySide import QtGui, QtCore
 import FreeCADGui, FreeCAD, Draft, Part
