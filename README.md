@@ -49,7 +49,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
    - To put a **sketch** on the face instead of a text, choose it in the **Source** list of the window, or also select it (Ctrl+click): see [A sketch instead of a text](#a-sketch-instead-of-a-text).
 2. Run the macro. The text (or its preview on a curved face) appears, together with the settings window.
 3. Type the text (**Enter** starts a new line), choose the font, the size, Pad (raised) or Pocket (engraved)…
-4. **Preview** updates the preview, without changing the part. You can also tick **Live preview**: the preview then follows on its own, and the Preview button is hidden. **Show result** shows the part as it will be after OK (text fused or engraved, opaque), still without creating anything: it is slower, so it is computed once, and the first change of a setting goes back to the preview.
+4. **Live preview** is ticked by default: the preview follows your changes on its own. Untick it to get the **Preview** button back and update the preview only when you click it. **Show result** shows the part as it will be after OK (text fused or engraved, opaque), still without creating anything: it is slower, so it is computed once, and the first change of a setting goes back to the preview.
 5. **OK** creates the text in the part. To edit it afterwards (rotation, offsets, size…), select it and run the macro again: see [section 8](#8-editing-moving-or-putting-back-a-text).
 
 ## 3. Settings
@@ -74,7 +74,7 @@ Every box and button of the window has a tooltip (hover the mouse over it).
 | Pad | Raised text, with its height in mm. Checked by default. |
 | Pocket | Engraved text, with its depth in mm. |
 | Text attached to the face | Curved faces and text in a ring only. See [section 7](#7-frozen-text-or-text-attached-to-the-face). |
-| Live preview | Updates the preview as soon as you stop typing or changing a setting (pause of 0.7 s in the Text box, 0.3 s for the other settings), and as soon as you leave the Text box. |
+| Live preview | Updates the preview as soon as you stop typing or changing a setting (pause of 1.5 s in the Text box, 1 s for the other settings), and as soon as you leave the Text box. |
 
 ### Text on several lines
 
@@ -344,6 +344,8 @@ The letters are recomputed with the stored settings and laid back on their face 
 
 If the face of a frozen text cannot be found, a window says so: then select the text and its new face, and run the macro again.
 
+Each new text is laid on the selected part, not on the texts already there: deleting or editing a text does not affect the others.
+
 Frozen texts created with a version of the macro older than this feature did not store their settings: they cannot be edited and must be recreated once.
 
 ## 9. Sending a file to someone
@@ -420,7 +422,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
    - Pour poser une **esquisse** sur la face à la place d'un texte, la choisir dans la liste **Source** de la fenêtre, ou la sélectionner aussi (Ctrl+clic) : voir [Une esquisse à la place du texte](#une-esquisse-à-la-place-du-texte).
 2. Lancer la macro. Le texte (ou son aperçu sur une face courbe) apparaît, avec la fenêtre de réglages.
 3. Saisir le texte (**Entrée** passe à la ligne), choisir la police, la taille, Pad (relief) ou Cavité (gravure)…
-4. **Aperçu** met l'aperçu à jour, sans rien changer dans la pièce. Vous pouvez aussi cocher **Voir en temps réel** : l'aperçu suit alors tout seul, et le bouton Aperçu est caché. **Voir le résultat** montre la pièce telle qu'elle sera après Valider (texte soudé ou gravé, opaque), toujours sans rien créer : plus lent, il est calculé une seule fois, et le premier changement de réglage revient à l'aperçu.
+4. **Aperçu en temps réel** est coché par défaut : l'aperçu suit tout seul vos changements. Décochez-le pour retrouver le bouton **Aperçu** et ne mettre l'aperçu à jour que quand vous cliquez dessus. **Voir le résultat** montre la pièce telle qu'elle sera après Valider (texte soudé ou gravé, opaque), toujours sans rien créer : plus lent, il est calculé une seule fois, et le premier changement de réglage revient à l'aperçu.
 5. **Valider** crée le texte dans la pièce. Pour le modifier ensuite (rotation, décalages, taille…), le sélectionner et relancer la macro : voir la [section 8](#8-modifier-déplacer-ou-remettre-en-place-un-texte).
 
 ## 3. Les réglages
@@ -445,7 +447,7 @@ Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souri
 | Pad | Texte en relief, avec sa hauteur en mm. Coché par défaut. |
 | Cavité | Texte gravé, avec sa profondeur en mm. |
 | Texte attaché à la face | Faces courbes et texte en anneau uniquement. Voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face). |
-| Voir en temps réel | Met l'aperçu à jour dès qu'on s'arrête de taper ou de changer un réglage (pause de 0,7 s dans la case Texte, 0,3 s pour les autres réglages), et dès qu'on quitte la case Texte. |
+| Aperçu en temps réel | Met l'aperçu à jour dès qu'on s'arrête de taper ou de changer un réglage (pause de 1,5 s dans la case Texte, 1 s pour les autres réglages), et dès qu'on quitte la case Texte. |
 
 ### Texte sur plusieurs lignes
 
@@ -714,6 +716,8 @@ Un texte figé ne suit pas les modifications (voir la [section 7](#7-texte-figé
 Les lettres sont recalculées avec les réglages mémorisés et reposées sur leur face (retrouvée par sa position si FreeCAD l'a renommée). La Vue rapport liste les textes recalculés, et un seul Annuler (Ctrl+Z) défait cette mise à jour. Une fenêtre liste alors les textes remis en place (textes figés recalculés, et textes sur face plane dont la face a été retrouvée), avec la raison pour chacun. Si une face ou un texte était sélectionné, la macro continue ensuite normalement ; si rien n'était sélectionné, elle s'arrête là : lancer la macro sans sélection sert donc à mettre à jour les textes.
 
 Si la face d'un texte figé ne peut pas être retrouvée, une fenêtre le signale : sélectionner alors le texte et sa nouvelle face, puis relancer la macro.
+
+Chaque nouveau texte est posé sur la pièce sélectionnée, et non sur les textes déjà présents : supprimer ou modifier un texte ne touche pas les autres.
 
 Les textes figés créés avec une version de la macro antérieure à cette fonction n'ont pas mémorisé leurs réglages : ils ne peuvent pas être modifiés et doivent être recréés une fois.
 
