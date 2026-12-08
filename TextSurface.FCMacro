@@ -1685,6 +1685,20 @@ def _letterOk(solid, area, thickness):
         return False
 
 
+def outerFace(face):
+    """La face sans ses trous (contours intérieurs), ou la face elle-même."""
+    if len(face.Wires) < 2:
+        return face
+    try:
+        outer = face.copy()
+        outer.removeInternalWires(1e30)  # modifie la copie
+        if outer.ShapeType == "Face" and len(outer.Wires) == 1 and outer.isValid():
+            return outer
+    except Exception:
+        pass
+    return face
+
+
 def _uvRectangle(face):
     """La face occupe-t-elle tout le rectangle (u, v) de ses paramètres ?
     (4 arêtes, chacune sur un des côtés du rectangle)"""
@@ -1747,10 +1761,14 @@ def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
         tol_u, tol_v = 1e-3 * (fu1 - fu0), 1e-3 * (fv1 - fv0)
         limits = (None if surface.isUPeriodic() else (fu0 - tol_u, fu1 + tol_u),
                   None if surface.isVPeriodic() else (fv0 - tol_v, fv1 + tol_v))
+        # Seul le bord extérieur compte : les trous (lettres d'un texte déjà
+        # posé sur la face) rendent le test des points très lent (0,13 s par
+        # point avec 58 contours), et un texte peut passer dessus
+        domain = outerFace(face)
         # Face découpée dans sa surface (contour qui n'est pas le rectangle
         # (u, v)) : chaque point doit aussi être dans le contour
-        trimmed = (hasattr(face, "isPartOfDomain") and None not in limits
-                   and not _uvRectangle(face))
+        trimmed = (hasattr(domain, "isPartOfDomain") and None not in limits
+                   and not _uvRectangle(domain))
 
     def to_uv(x, y):
         if mirror:
@@ -1763,7 +1781,7 @@ def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
             for value, lim in zip(uv, limits):
                 if lim is not None and not lim[0] <= value <= lim[1]:
                     raise ValueError(tr("freeform_outside_msg"))
-            if trimmed and not face.isPartOfDomain(uv[0], uv[1]):
+            if trimmed and not domain.isPartOfDomain(uv[0], uv[1]):
                 raise ValueError(tr("freeform_outside_msg"))
         return uv
     return to_uv
