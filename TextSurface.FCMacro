@@ -2815,16 +2815,92 @@ def textToolShape(rec):
         return None
 
 
+def _sameFaceOn(cand, ref, ref_area, samples):
+    """Nom, sur cand, de la face identique à ref (mêmes points de bord, même
+    aire hors trous), ou None."""
+    planar = isPlanarFace(ref)
+    bb = ref.BoundBox
+    for i, f in enumerate(cand.Shape.Faces, 1):
+        fb = f.BoundBox
+        if fb.XMin > bb.XMin + 1e-3 or fb.XMax < bb.XMax - 1e-3 \
+                or fb.YMin > bb.YMin + 1e-3 or fb.YMax < bb.YMax - 1e-3 \
+                or fb.ZMin > bb.ZMin + 1e-3 or fb.ZMax < bb.ZMax - 1e-3:
+            continue
+        if not (isPlanarFace(f) if planar else isWrappable(f)):
+            continue
+        try:
+            if any(f.distToShape(v)[0] > 1e-5 for v in samples):
+                continue
+            if abs(outerFace(f).Area - ref_area) > 1e-4 * ref_area + 1e-6:
+                continue
+        except Exception:
+            continue
+        return "Face{}".format(i)
+    return None
+
+
+def deepestSupport(obj, sub):
+    """Support d'un nouveau texte : si la face cliquée est sur un texte de la
+    macro et existait déjà telle quelle avant lui, on prend celle d'avant (et
+    ainsi de suite). Un texte ne dépend alors pas d'un autre : en supprimer ou
+    en modifier un ne touche pas les suivants. Une face créée par un texte (le
+    dessus d'un logo en relief) reste sur ce texte. Retourne (objet, face)."""
+    try:
+        ref = obj.Shape.getElement(sub)
+        prev = getattr(obj, "BaseFeature", None)
+        if prev is None or not isinstance(ref, Part.Face):
+            return obj, sub
+        ref_area = outerFace(ref).Area
+        samples = [Part.Vertex(pt) for pt in ref.OuterWire.discretize(8)]
+        cur, cur_sub = obj, sub
+        while prev is not None and (findTextRecord(cur) or {}).get("kind") in \
+                ("frozen", "attached", "flat"):
+            name = _sameFaceOn(prev, ref, ref_area, samples)
+            if name is None:
+                break
+            cur, cur_sub = prev, name
+            prev = getattr(prev, "BaseFeature", None)
+        return cur, cur_sub
+    except Exception:
+        return obj, sub
+
+
+def lostFrozenSupport(boolean):
+    """Objet support d'un texte figé supprimé (un texte posé avant lui, par
+    exemple) : la même face est cherchée en remontant les objets qui le
+    précèdent, par le point d'ancrage mémorisé. Retourne (objet, face) ou
+    None."""
+    point = boolean.FacePoint if boolean.FacePoint.Length > 0 else None
+    if point is None:
+        return None
+    vertex = Part.Vertex(point)
+    cand = getattr(boolean, "BaseFeature", None)
+    while cand is not None:
+        try:
+            for i, f in enumerate(cand.Shape.Faces, 1):
+                if f.distToShape(vertex)[0] < 1e-4 and surfaceDistance(f.Surface, point) < 1e-4:
+                    return deepestSupport(cand, "Face{}".format(i))
+        except Exception:
+            pass
+        cand = getattr(cand, "BaseFeature", None)
+    return None
+
+
 def frozenFace(boolean):
     """Face support mémorisée d'un texte figé : (objet, face, nom, renommée)."""
     doc = boolean.Document
     src = doc.getObject(boolean.FaceObject)
+    face_name = boolean.FaceName
     if src is None:
-        raise ValueError("support object {} not found".format(boolean.FaceObject))
+        found = lostFrozenSupport(boolean)
+        if found is None:
+            raise ValueError("support object {} not found".format(boolean.FaceObject))
+        src, face_name = found
     point = boolean.FacePoint if boolean.FacePoint.Length > 0 else None
     axis = boolean.FaceAxis if boolean.FaceAxis.Length > 0 else None
-    face, name, changed = locateFace(src, boolean.FaceName, point, axis,
+    face, name, changed = locateFace(src, face_name, point, axis,
                                      planar=isFrozenRing(boolean))
+    changed = changed or face_name != boolean.FaceName
     if point is not None and not isFrozenRing(boolean) \
             and surfaceDistance(face.Surface, point) > 1e-4:
         # Le numéro mémorisé désigne une autre face (un texte refait avant lui
@@ -2947,6 +3023,17 @@ def rememberFaceName(boolean, name):
         boolean.FaceName = name
 
 
+def rememberFaceObject(boolean, name):
+    """Support retrouvé sur un autre objet (le sien a été supprimé) : même
+    surface au même point, simple mémoire comme rememberFaceName."""
+    try:
+        boolean.setPropertyStatus("FaceObject", "NoRecompute")
+    except Exception:
+        pass
+    if boolean.FaceObject != name:
+        boolean.FaceObject = name
+
+
 def staleFrozenTexts(docs):
     """Textes figés qui ne sont plus à jour : [(booléen, raison)].
     Raisons : le texte a changé (contenu, taille, police…) ou il n'est plus
@@ -2980,6 +3067,8 @@ def staleFrozenTexts(docs):
                 if surfaceDistance(face.Surface, obj.FacePoint) > 1e-4:
                     out.append((obj, "face"))
                     continue
+                if src.Name != obj.FaceObject:
+                    rememberFaceObject(obj, src.Name)
                 if changed and not isFrozenRing(obj):
                     rememberFaceName(obj, name)
                 if isFrozenRing(obj):
@@ -4772,6 +4861,10 @@ class TextSurfaceApp:
                 if not self.curved and not isPlanarFace(face):
                     raise ValueError(tr("family_flat_msg"))
                 self.selObj, self.nomFace = obj, sub
+                cur = self.currentSupport(rec)
+                if cur is None or cur[0] is not obj or cur[1] != sub:
+                    # Autre face : celle d'avant les textes, si c'est la même
+                    self.selObj, self.nomFace = deepestSupport(obj, sub)
                 if pt is not None:
                     picked_local = globalPlacement(self.bodyOfFace).inverse().multVec(pt)
             elif rec["kind"] == "flat":
@@ -5057,6 +5150,8 @@ class TextSurfaceApp:
         face (et l'arête circulaire d'un texte en anneau) choisies."""
         self.selObj, self.nomFace, picked_global = face_sel
         self.bodyOfFace = self.findBodyOf(self.selObj)
+        # La face d'avant les textes déjà posés, si elle est la même
+        self.selObj, self.nomFace = deepestSupport(self.selObj, self.nomFace)
         edges = [edge_sel] if edge_sel is not None else []
 
         # --- Sélection valide ---
