@@ -1026,7 +1026,10 @@ class longTask(object):
 
     def __exit__(self, *exc):
         import time
-        if self.ok and exc[0] is None and self.start is not None and self.formula > 0:
+        # Appris seulement sur un calcul annoncé long (formule d'au moins
+        # PROGRESS_MIN_SECONDS) : un petit texte ferait sous-estimer les longs
+        if self.ok and exc[0] is None and self.start is not None \
+                and self.formula >= PROGRESS_MIN_SECONDS:
             try:
                 learnSpeed(self.formula, time.time() - self.start)
             except Exception:
