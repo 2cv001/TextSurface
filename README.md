@@ -344,6 +344,8 @@ The letters are recomputed with the stored settings and laid back on their face 
 
 If the face of a frozen text cannot be found, a window says so: then select the text and its new face, and run the macro again.
 
+Each new text is laid on the selected part, not on the texts already there: deleting or editing a text does not affect the others.
+
 Frozen texts created with a version of the macro older than this feature did not store their settings: they cannot be edited and must be recreated once.
 
 ## 9. Sending a file to someone
@@ -714,6 +716,8 @@ Un texte figé ne suit pas les modifications (voir la [section 7](#7-texte-figé
 Les lettres sont recalculées avec les réglages mémorisés et reposées sur leur face (retrouvée par sa position si FreeCAD l'a renommée). La Vue rapport liste les textes recalculés, et un seul Annuler (Ctrl+Z) défait cette mise à jour. Une fenêtre liste alors les textes remis en place (textes figés recalculés, et textes sur face plane dont la face a été retrouvée), avec la raison pour chacun. Si une face ou un texte était sélectionné, la macro continue ensuite normalement ; si rien n'était sélectionné, elle s'arrête là : lancer la macro sans sélection sert donc à mettre à jour les textes.
 
 Si la face d'un texte figé ne peut pas être retrouvée, une fenêtre le signale : sélectionner alors le texte et sa nouvelle face, puis relancer la macro.
+
+Chaque nouveau texte est posé sur la pièce sélectionnée, et non sur les textes déjà présents : supprimer ou modifier un texte ne touche pas les autres.
 
 Les textes figés créés avec une version de la macro antérieure à cette fonction n'ont pas mémorisé leurs réglages : ils ne peuvent pas être modifiés et doivent être recréés une fois.
 
