@@ -703,8 +703,8 @@ EDIT_LIFT = 0.001
 
 # Temps réel : pause (ms) après la dernière frappe dans la case Texte, ou le
 # dernier changement d'un autre réglage, avant de recalculer l'aperçu.
-LIVE_DELAY_TEXT = 700
-LIVE_DELAY_VALUE = 300
+LIVE_DELAY_TEXT = 1500
+LIVE_DELAY_VALUE = 1000
 
 
 # --- Fichier INI : une ligne nom=valeur par réglage mémorisé ---
