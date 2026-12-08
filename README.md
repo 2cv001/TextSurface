@@ -4,6 +4,8 @@
 
 > 🇫🇷 **Version française** : [plus bas dans ce document](#textsurface--version-française).
 
+> ⚠️ **Beta version**: it works well in our tests, but it is still young. Save a copy of your file before trying it, and tell us what goes wrong ([Issues](https://github.com/2cv001/TextSurface/issues)): every report helps make it better. Thank you!
+
 FreeCAD macro that writes raised or engraved text, on one or several lines, on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere, a surface of revolution or a free-form surface (loft, imported B-spline). On a planar face, the text can also follow a circle, in a ring. On any of these faces, the text can be replaced by a sketch (logo, shapes, Sketcher text).
 
 Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
@@ -376,6 +378,8 @@ Frozen texts created with a version of the macro older than this feature did not
 <img src="TextSurface.svg" width="64" alt="Icône TextSurface">
 
 > 🇬🇧 **English version**: [at the top of this document](#textsurface).
+
+> ⚠️ **Version bêta** : elle fonctionne bien dans nos essais, mais elle est encore jeune. Gardez une copie de votre fichier avant de l'essayer, et dites-nous ce qui ne va pas ([Issues](https://github.com/2cv001/TextSurface/issues)) : chaque retour aide à l'améliorer. Merci !
 
 Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère, surface de révolution ou surface libre (lissage, B-spline importée). Sur une face plane, le texte peut aussi suivre un cercle, en anneau. Sur toutes ces faces, le texte peut être remplacé par une esquisse (logo, formes, texte du Sketcher).
 
