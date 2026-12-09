@@ -287,11 +287,12 @@ The text is computed only once, when you click OK. The macro creates:
 
 - `Shape_Pad_Text` (or `Shape_Pocket_Text`): the shape of the letters, hidden;
 - `Fuse_Pad_Text` (or `Cut_Pocket_Text`): a PartDesign **Boolean** that adds it to the part (or removes it);
-- `ShapeString_Pad_Text` (or `ShapeString_Pocket_Text`): the ShapeString of the text, hidden, just before the Boolean in the tree. It keeps the content, the font and the size, with their possible links (spreadsheet cell…). Its attachment and placement are not used: the position of the text comes from the macro settings.
+- `ShapeString_Pad_Text` (or `ShapeString_Pocket_Text`): the ShapeString of the text, hidden, just before the Boolean in the tree. It keeps the content, the font and the size, with their possible links (spreadsheet cell…). Its attachment and placement are not used: the position of the text comes from the macro settings;
+- `Fuse_Pad_Text_Frame`: a hidden coordinate system on the bottom circle of the face (or on the circle of a text in a ring): the letters follow it when the part is moved or turned.
 
 The text settings (face, position, direction, depth…) are stored in the properties of the Boolean (group *TextSurface*, read-only).
 
-These are standard FreeCAD objects: **the file works on any computer**. On the other hand, the text is no longer linked to the face: if the part is modified afterwards (radius, height…), the text stays where it was. It may then float above the surface or sink into it. Likewise, changing the ShapeString (text, size, for example from a cell) does not change the letters. To update the text, just run the macro again (see [section 8](#8-editing-moving-or-putting-back-a-text)).
+These are standard FreeCAD objects: **the file works on any computer**. On the other hand, the text no longer reads the face: if its shape changes afterwards (radius, cone angle…), the text stays where it was. It may then float above the surface or sink into it. Likewise, changing the ShapeString (text, size, for example from a cell) does not change the letters. To update the text, just run the macro again (see [section 8](#8-editing-moving-or-putting-back-a-text)).
 
 ### Attached text (box checked)
 
@@ -333,7 +334,7 @@ Tip: in the tree, clicking an object and then a face of that same object in the 
 
 ### Putting back a frozen text
 
-A frozen text does not follow changes (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). Every time the macro is run, it checks the frozen texts of the active document and recomputes, without asking, those that are out of date:
+A frozen text does not follow changes of shape of its face (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). Every time the macro is run, it checks the frozen texts of the active document and recomputes, without asking, those that are out of date:
 
 - **text, size or font changed**: the ShapeString has changed, for example because a spreadsheet cell has changed;
 - **no longer on its face**: the part has been modified under the text (radius, height…).
@@ -341,6 +342,8 @@ A frozen text does not follow changes (see [section 7](#7-frozen-text-or-text-at
 The letters are recomputed with the stored settings and laid back on their face (found again by its position if FreeCAD renamed it). The Report view lists the recomputed texts, and a single Undo (Ctrl+Z) reverts this update. A window then lists the texts put back (frozen texts recomputed, and texts on a planar face whose face was found again), with the reason for each. If a face or a text was selected, the macro then carries on as usual; if nothing was selected, it stops there: running the macro with nothing selected is therefore a way to update the texts.
 
 If the face of a frozen text cannot be found, a window says so: then select the text and its new face, and run the macro again.
+
+If FreeCAD loses the circle of a frame (`…_Frame` in error), run the macro again: it attaches it again.
 
 Each new text is laid on the selected part, not on the texts already there: deleting or editing a text does not affect the others.
 
@@ -657,11 +660,12 @@ Le texte est calculé une seule fois, au moment où l'on valide. La macro crée 
 
 - `Shape_Pad_Text` (ou `Shape_Pocket_Text`) : la forme des lettres, cachée ;
 - `Fuse_Pad_Text` (ou `Cut_Pocket_Text`) : un **Booléen** PartDesign qui l'ajoute à la pièce (ou l'en retire) ;
-- `ShapeString_Pad_Text` (ou `ShapeString_Pocket_Text`) : le ShapeString du texte, caché, juste avant le Booléen dans l'arbre. Il garde le contenu, la police et la taille, avec leurs éventuels liens (cellule de tableur…). Son accroche et son placement ne servent pas : la position du texte vient des réglages de la macro.
+- `ShapeString_Pad_Text` (ou `ShapeString_Pocket_Text`) : le ShapeString du texte, caché, juste avant le Booléen dans l'arbre. Il garde le contenu, la police et la taille, avec leurs éventuels liens (cellule de tableur…). Son accroche et son placement ne servent pas : la position du texte vient des réglages de la macro ;
+- `Fuse_Pad_Text_Frame` : un système de coordonnées caché, sur le cercle du bas de la face (ou sur le cercle d'un texte en anneau) : les lettres le suivent quand la pièce est déplacée ou tournée.
 
 Les réglages du texte (face, position, sens, profondeur…) sont notés dans les propriétés du Booléen (groupe *TextSurface*, en lecture seule).
 
-Ce sont des objets FreeCAD standard : **le fichier fonctionne sur n'importe quel ordinateur**. En contrepartie, le texte n'est plus lié à la face : si l'on modifie la pièce ensuite (rayon, hauteur…), le texte reste où il était. Il peut alors flotter au-dessus de la surface ou s'y enfoncer. De même, changer le ShapeString (texte, taille, par exemple depuis une cellule) ne modifie pas les lettres. Pour remettre le texte à jour, il suffit de relancer la macro (voir la [section 8](#8-modifier-déplacer-ou-remettre-en-place-un-texte)).
+Ce sont des objets FreeCAD standard : **le fichier fonctionne sur n'importe quel ordinateur**. En contrepartie, le texte ne lit plus la face : si sa forme change ensuite (rayon, angle du cône…), le texte reste où il était. Il peut alors flotter au-dessus de la surface ou s'y enfoncer. De même, changer le ShapeString (texte, taille, par exemple depuis une cellule) ne modifie pas les lettres. Pour remettre le texte à jour, il suffit de relancer la macro (voir la [section 8](#8-modifier-déplacer-ou-remettre-en-place-un-texte)).
 
 ### Texte attaché (case cochée)
 
@@ -703,7 +707,7 @@ Astuce : dans l'arborescence, cliquer sur un objet puis sur une face de ce même
 
 ### Remettre en place un texte figé
 
-Un texte figé ne suit pas les modifications (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). Chaque fois qu'on lance la macro, elle vérifie les textes figés du document actif et recalcule, sans rien demander, ceux qui ne sont plus à jour :
+Un texte figé ne suit pas les changements de forme de sa face (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). Chaque fois qu'on lance la macro, elle vérifie les textes figés du document actif et recalcule, sans rien demander, ceux qui ne sont plus à jour :
 
 - **texte, taille ou police modifiés** : le ShapeString a changé, par exemple parce qu'une cellule du tableur a changé ;
 - **n'est plus sur sa face** : la pièce a été modifiée sous le texte (rayon, hauteur…).
@@ -711,6 +715,8 @@ Un texte figé ne suit pas les modifications (voir la [section 7](#7-texte-figé
 Les lettres sont recalculées avec les réglages mémorisés et reposées sur leur face (retrouvée par sa position si FreeCAD l'a renommée). La Vue rapport liste les textes recalculés, et un seul Annuler (Ctrl+Z) défait cette mise à jour. Une fenêtre liste alors les textes remis en place (textes figés recalculés, et textes sur face plane dont la face a été retrouvée), avec la raison pour chacun. Si une face ou un texte était sélectionné, la macro continue ensuite normalement ; si rien n'était sélectionné, elle s'arrête là : lancer la macro sans sélection sert donc à mettre à jour les textes.
 
 Si la face d'un texte figé ne peut pas être retrouvée, une fenêtre le signale : sélectionner alors le texte et sa nouvelle face, puis relancer la macro.
+
+Si FreeCAD perd le cercle d'un repère (`…_Frame` en erreur), relancer la macro : elle le réattache.
 
 Chaque nouveau texte est posé sur la pièce sélectionnée, et non sur les textes déjà présents : supprimer ou modifier un texte ne touche pas les autres.
 
