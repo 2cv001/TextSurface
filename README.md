@@ -40,7 +40,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 - Copy `TextSurface.FCMacro` into the FreeCAD macro folder (to find this folder: menu *Macro → Macros…*).
 - Optional: download [`TextSurface.svg`](https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg) (the icon above) into the same folder, to give the macro this icon on a toolbar button (*Macro → Macros…*, select the macro, then **Toolbar**; or *Tools → Customize → Macros*, *Pixmap* field).
 - The macro's **Help** button opens this document on GitHub, in the browser.
-- FreeCAD 1.0 or later. Tested with FreeCAD 1.1, 1.2 (development) and 26.3.
+- FreeCAD 1.1 or later. Tested with FreeCAD 1.1, 1.2 (development) and 26.3.
 
 ## 2. Usage
 
@@ -180,7 +180,7 @@ Once the sketch is chosen:
 
 Nothing is changed in the sketch until **OK**. A single Undo (Ctrl+Z) then reverts everything, including the changes made to the sketch.
 
-**On a planar face**, the macro moves the sketch into the Body if needed, attaches it to the face (`FlatFace` mode, position in `AttachmentOffset`), creates the Pad or Pocket, and hides the sketch. The result is a perfectly ordinary PartDesign feature: the file works without the macro. Change the drawing in the Sketcher and the Pad follows it, the Sketcher text included. To move it, edit the attachment of the sketch (*Attachment editor*, or `AttachmentOffset`); the macro does not edit it yet.
+**On a planar face**, the macro moves the sketch into the Body if needed, attaches it to the centre of the face through a hidden datum point, so that it follows the face even when the part's base drawing moves (position in `AttachmentOffset`), creates the Pad or Pocket, and hides the sketch. The result is a perfectly ordinary PartDesign feature: the file works without the macro. Change the drawing in the Sketcher and the Pad follows it, the Sketcher text included. To move it, edit the attachment of the sketch (*Attachment editor*, or `AttachmentOffset`); the macro does not edit it yet.
 
 The **Drawing height** box resizes the drawing. If the sketch is already used, belongs to another Body, or is resized, it stays where it is (and at its size): the macro attaches a clone of the sketch to the face instead (`Clone_Pad_Logo`, a Draft clone scaled to the chosen height), which is the profile of the Pad or Pocket. The clone follows every change of the sketch; to move it, edit its attachment.
 
@@ -259,7 +259,7 @@ Away from these two lines, the letters get slightly wider where the surface move
   <img src="images/revolution.png" width="260" alt="Text on a surface of revolution (vase)">
 </p>
 
-Other free-form surfaces (lofts, fillets, imported B-spline surfaces) are not accepted.
+A free-form surface (loft, imported B-spline surface) is accepted too: the text is made smaller if needed to stay on the clicked face.
 
 ## 7. Frozen text or text attached to the face
 
@@ -415,7 +415,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 - Copier `TextSurface.FCMacro` dans le dossier des macros de FreeCAD (pour connaître ce dossier : menu *Macro → Macros…* ).
 - Facultatif : télécharger aussi [`TextSurface.svg`](https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg) (l'icône ci-dessus) dans ce dossier, pour donner cette icône au bouton de la macro dans une barre d'outils (*Macro → Macros…*, choisir la macro, puis **Barre d'outils** ; ou *Outils → Personnaliser → Macros*, champ *Icône*).
 - Le bouton **Aide** de la macro ouvre ce document sur GitHub, dans le navigateur.
-- FreeCAD 1.0 ou plus récent. Testé avec FreeCAD 1.1, 1.2 (développement) et 26.3.
+- FreeCAD 1.1 ou plus récent. Testé avec FreeCAD 1.1, 1.2 (développement) et 26.3.
 
 ## 2. Utilisation
 
@@ -555,7 +555,7 @@ Une fois l'esquisse choisie :
 
 Rien n'est modifié dans l'esquisse avant **Valider**. Un seul Annuler (Ctrl+Z) défait ensuite tout, y compris les changements faits à l'esquisse.
 
-**Sur une face plane**, la macro range l'esquisse dans le Body si besoin, l'attache à la face (mode `FlatFace`, position dans `AttachmentOffset`), crée le Pad ou la Cavité et cache l'esquisse. Le résultat est une fonction PartDesign tout à fait ordinaire : le fichier fonctionne sans la macro. On modifie le dessin dans le Sketcher et le Pad suit, texte du Sketcher compris. Pour le déplacer, modifier l'attache de l'esquisse (*Éditeur d'attachement*, ou `AttachmentOffset`) : la macro ne le modifie pas encore.
+**Sur une face plane**, la macro range l'esquisse dans le Body si besoin, l'attache au centre de la face par un point de référence caché, pour qu'elle suive la face même si le dessin de base de la pièce bouge (position dans `AttachmentOffset`), crée le Pad ou la Cavité et cache l'esquisse. Le résultat est une fonction PartDesign tout à fait ordinaire : le fichier fonctionne sans la macro. On modifie le dessin dans le Sketcher et le Pad suit, texte du Sketcher compris. Pour le déplacer, modifier l'attache de l'esquisse (*Éditeur d'attachement*, ou `AttachmentOffset`) : la macro ne le modifie pas encore.
 
 La case **Hauteur du dessin** change la taille du dessin. Si l'esquisse sert déjà, appartient à un autre Body, ou change de taille, elle reste où elle est (et à sa taille) : la macro attache à la face un clone de l'esquisse (`Clone_Pad_Logo`, un clone Draft mis à la hauteur choisie), qui sert de profil au Pad ou à la Cavité. Le clone suit toute modification de l'esquisse ; pour le déplacer, modifier son attache.
 
@@ -634,7 +634,7 @@ En s'éloignant de ces deux lignes, les lettres s'élargissent un peu là où la
   <img src="images/revolution.png" width="260" alt="Texte sur une surface de révolution (vase)">
 </p>
 
-Les autres surfaces libres (lissages, congés, surfaces B-spline importées) ne sont pas acceptées.
+Une surface libre (lissage, surface B-spline importée) est aussi acceptée : le texte est réduit si besoin pour rester sur la face cliquée.
 
 ## 7. Texte figé ou texte attaché à la face
 
