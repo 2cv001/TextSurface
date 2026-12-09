@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/08 14:51"  # YYYY/MM/DD
+__Date__ = "2026/12/09 17:42"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -2775,7 +2775,7 @@ def repairFlatTexts(doc):
                     best = (score, "Face{}".format(i))
             if best is None:
                 raise ValueError("face not found")
-            ss.AttachmentSupport = [(src, best[1])]
+            setFlatSupport(ss, src, best[1])
             recomputeIfNeeded(ss)
             repaired.append("• {} : {}".format(
                 feat.Label, tr("fixed_reason_flat").format(face=best[1])))
@@ -3621,6 +3621,77 @@ def userPlacement(x, y, z, angle, mirror, lift=0.0):
     return user
 
 
+# Attache sur face plane
+# -----------------------------------------------------------------------------
+#
+# FlatFace prend son origine sur le plan de la face, pas sur la face : un texte
+# ainsi attaché ne suit pas un dessin de base déplacé. InertialCS suit le
+# centre de la face, mais ses axes sautent dès que la face change de forme. Le
+# texte (ou l'esquisse) s'attache donc à la face ET à un point de référence
+# caché, posé au centre de la face (CenterOfMass), en mode TangentPlane :
+# origine au centre de la face, axes du plan. Seule la face est référencée :
+# FreeCAD 1.1 la suit bien, alors qu'il perd un sommet de la face.
+
+def centrePointOf(obj):
+    """Point de référence (centre de la face) de l'attache de obj, ou None."""
+    try:
+        for ref, _ in obj.AttachmentSupport[1:]:
+            if ref.TypeId == "PartDesign::Point":
+                return ref
+    except Exception:
+        pass
+    return None
+
+
+def setFlatSupport(obj, src, face_name):
+    """Change la face d'un objet attaché (texte réparé) en gardant son mode :
+    le point du centre suit la nouvelle face."""
+    pt = centrePointOf(obj)
+    if pt is None:
+        obj.AttachmentSupport = [(src, face_name)]
+        return
+    pt.AttachmentSupport = [(src, face_name)]
+    pt.recompute()  # sa forme (le point) sert à l'attache de obj
+    obj.AttachmentSupport = [(src, face_name), (pt, "")]
+
+
+def attachAtFaceCentre(obj, body, point=None):
+    """obj (ShapeString, esquisse ou clone), attaché en FlatFace à sa face et
+    bien placé, passe sur l'attache au centre de la face sans bouger. point :
+    point de référence à réutiliser (texte déjà attaché ainsi), sinon créé
+    dans le Body, caché. Seul le placement d'attache est recalculé
+    (positionBySupport) : pas le texte lui-même, qui peut être long."""
+
+    def place(o):
+        try:
+            o.positionBySupport()
+        except Exception:
+            o.recompute()
+
+    place(obj)
+    target = obj.Placement
+    src, subs = obj.AttachmentSupport[0]
+    face_name = subs[0]
+    if point is None or point.Document is None:
+        point = body.newObject("PartDesign::Point", "TextCentre")
+    point.Label = obj.Label + "_Centre"
+    point.MapMode = "Deactivated"
+    point.AttachmentSupport = [(src, face_name)]
+    point.MapMode = "CenterOfMass"
+    point.Visibility = False
+    point.recompute()  # sa forme (le point) sert à l'attache de obj
+    obj.MapMode = "Deactivated"
+    obj.MapReversed = False
+    obj.AttachmentOffset = FreeCAD.Placement()
+    obj.AttachmentSupport = [(src, face_name), (point, "")]
+    obj.MapMode = "TangentPlane"
+    place(obj)
+    # Placement d'attache (sans décalage) * décalage = placement d'avant
+    obj.AttachmentOffset = obj.Placement.inverse().multiply(target)
+    place(obj)
+    return point
+
+
 # -----------------------------------------------------------------------------
 # Esquisse posée sur une face plane
 # -----------------------------------------------------------------------------
@@ -4175,10 +4246,13 @@ class TextSurfaceApp:
     # ------------------------------------------------
     # Placement du texte
     # ------------------------------------------------
-    def setupAttachment(self, base=None):
-        """Attache le ShapeString à la face et calcule le décalage qui l'oriente
-        correctement (normale sortante, texte lisible depuis la vue). base :
-        décalage déjà connu (texte modifié sur sa propre face)."""
+    def setupAttachment(self, base=None, base_attach=None):
+        """Attache le ShapeString de travail à la face (FlatFace, le temps des
+        réglages) et calcule le décalage qui l'oriente correctement (normale
+        sortante, texte lisible depuis la vue). base : décalage déjà connu
+        (texte modifié sur sa propre face), relatif au placement d'attache
+        base_attach du texte d'origine (attache au centre, ou FlatFace d'un
+        texte ancien) : il est ramené au repère FlatFace de travail."""
         ss = self.nouvelleShapeString
         face = self.selObj.Shape.getElement(self.nomFace)
         _, self.normalLocal = faceCenterAndNormal(face)
@@ -4190,6 +4264,8 @@ class TextSurfaceApp:
         recomputeIfNeeded(ss)
 
         if base is not None:
+            if base_attach is not None:
+                base = ss.Placement.inverse().multiply(base_attach).multiply(base)
             self.baseOffset = base
         else:
             # Placement final = placement d'attache * offset
@@ -4203,6 +4279,17 @@ class TextSurfaceApp:
             return
         self.nouvelleShapeString.AttachmentOffset = self.baseOffset.multiply(
             userPlacement(x, y, z, angle, mirror, lift))
+
+    def flatUserPlacement(self):
+        """Décalages et rotation réglés (face plane), sans décollement d'édition."""
+        p = self.flatParams()
+        return userPlacement(p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"])
+
+    def attachFlatAtCentre(self, ss, point=None):
+        """Texte validé sur face plane : passe sur l'attache au centre de la
+        face (voir attachAtFaceCentre) ; baseOffset devient relatif à elle."""
+        attachAtFaceCentre(ss, self.bodyOfFace, point)
+        self.baseOffset = ss.AttachmentOffset.multiply(self.flatUserPlacement().inverse())
 
     def sketchScale(self):
         """Échelle du dessin : hauteur réglée / hauteur dans l'esquisse (1 si la
@@ -4664,22 +4751,28 @@ class TextSurfaceApp:
             else:
                 self.makeFrozenText(labels, additive, p)
 
-        elif self.dlg.padCheck.isChecked() or self.dlg.cavityCheck.isChecked():
-            pad_op = self.dlg.padCheck.isChecked()
-            labels = useLabels(self.doc, TEXT_SOURCE_LABEL, pad_op)
-            if pad_op:
-                feat = self.bodyOfFace.newObject("PartDesign::Pad", "Pad")
-                feat.Length = self.dlg.padSpin.value()
-            else:
-                feat = self.bodyOfFace.newObject("PartDesign::Pocket", "Pocket")
-                feat.Length = self.dlg.cavitySpin.value()
-            feat.Label = labels["flat"]
-            ss.Label = labels["text"]
-            feat.Profile = ss
-            feat.Reversed = mirror
-            ss.Visibility = False
-            # Réglages mémorisés : le texte pourra être modifié avec la macro
-            storeProps(feat, FLAT_PROPS, self.flatParams())
+        else:
+            feat = None
+            if self.dlg.padCheck.isChecked() or self.dlg.cavityCheck.isChecked():
+                pad_op = self.dlg.padCheck.isChecked()
+                labels = useLabels(self.doc, TEXT_SOURCE_LABEL, pad_op)
+                if pad_op:
+                    feat = self.bodyOfFace.newObject("PartDesign::Pad", "Pad")
+                    feat.Length = self.dlg.padSpin.value()
+                else:
+                    feat = self.bodyOfFace.newObject("PartDesign::Pocket", "Pocket")
+                    feat.Length = self.dlg.cavitySpin.value()
+                feat.Label = labels["flat"]
+                ss.Label = labels["text"]
+                feat.Profile = ss
+                feat.Reversed = mirror
+                ss.Visibility = False
+            # Attache au centre de la face : le texte suit un dessin de base
+            # déplacé ; décalage mémorisé dans ce nouveau repère
+            self.attachFlatAtCentre(ss)
+            if feat is not None:
+                # Réglages mémorisés : le texte pourra être modifié avec la macro
+                storeProps(feat, FLAT_PROPS, self.flatParams())
 
         progressStep("step_union")
         self.doc.recompute()
@@ -4739,8 +4832,9 @@ class TextSurfaceApp:
 
     def applySketchResult(self):
         """Ce qu'on ferait à la main, en une seule transaction : l'esquisse va
-        dans le Body de la face, s'attache à la face (FlatFace) avec le décalage
-        réglé, puis un Pad ou un Pocket PartDesign la prend comme profil.
+        dans le Body de la face, s'attache au centre de la face (voir
+        attachAtFaceCentre) avec le décalage réglé, puis un Pad ou un Pocket
+        PartDesign la prend comme profil.
         Esquisse déjà utilisée, d'un autre Body, ou mise à l'échelle : elle reste
         où elle est (et à sa taille) ; un clone, rangé dans le Body, s'attache à
         la face à sa place, à l'échelle voulue, et sert de profil."""
@@ -4766,8 +4860,13 @@ class TextSurfaceApp:
         holder.recompute()
         # Placement d'attache (sans décalage) * décalage = placement voulu
         base = holder.Placement.inverse().multiply(self.sketchBase)
-        holder.AttachmentOffset = base.multiply(self.userPl).multiply(self.sketchOffset())
+        local = self.userPl.multiply(self.sketchOffset())
+        holder.AttachmentOffset = base.multiply(local)
         holder.recompute()
+        # Attache au centre de la face (suit un dessin de base déplacé) ; le
+        # décalage mémorisé est relatif à elle
+        attachAtFaceCentre(holder, body)
+        base = holder.AttachmentOffset.multiply(local.inverse())
         profile = holder
         if d.padCheck.isChecked():
             feat = body.newObject("PartDesign::Pad", "Pad")
@@ -5136,7 +5235,12 @@ class TextSurfaceApp:
             if self.nouvelleShapeString is not None:
                 self.nouvelleShapeString.Visibility = False
         else:
-            self.setupAttachment(values["BaseOffset"] if same_face else None)
+            if same_face:
+                # Placement d'attache du texte d'origine, sans son décalage
+                self.setupAttachment(values["BaseOffset"],
+                                     ss.Placement.multiply(ss.AttachmentOffset.inverse()))
+            else:
+                self.setupAttachment()
             if not same_face:
                 # Nouvelle face : le texte y est centré, comme un nouveau texte
                 values.update(OffsetX=0.0, OffsetY=0.0)
@@ -5222,13 +5326,16 @@ class TextSurfaceApp:
         depth = d.padSpin.value() if rec["additive"] else d.cavitySpin.value()
         if rec["kind"] == "flat":
             params = self.flatParams()
-            sup = ss.AttachmentSupport
-            if not sup or sup[0][0] is not self.selObj or sup[0][1][0] != self.nomFace:
-                ss.AttachmentSupport = [(self.selObj, self.nomFace)]
-                ss.MapMode = "FlatFace"
-            ss.AttachmentOffset = self.baseOffset.multiply(userPlacement(
-                params["OffsetX"], params["OffsetY"], params["Lift"],
-                params["TextAngle"], params["Mirror"]))
+            # Comme le texte de travail (FlatFace sur la face, baseOffset),
+            # puis attache au centre de la face, avec le point déjà là s'il y
+            # en a un (un texte d'avant cette attache y passe au passage)
+            point = centrePointOf(ss)
+            ss.MapMode = "Deactivated"
+            ss.AttachmentSupport = [(self.selObj, self.nomFace)]
+            ss.MapMode = "FlatFace"
+            ss.AttachmentOffset = self.baseOffset.multiply(self.flatUserPlacement())
+            self.attachFlatAtCentre(ss, point)
+            params["BaseOffset"] = self.baseOffset
             if not isBound(feat, "Length"):
                 feat.Length = depth
             if not isBound(feat, "Reversed"):
