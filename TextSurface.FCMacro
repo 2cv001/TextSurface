@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/09 17:42"  # YYYY/MM/DD
+__Date__ = "2026/12/09 17:57"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -171,18 +171,20 @@ TRANSLATIONS = {
         "label_text": "Texte :",
         "label_font": "Police :",
         "label_text_size": "Taille du texte :",
-        "label_sketch_height": "Hauteur du dessin :",
-        "tip_sketch_height": "Hauteur du dessin enroulé (ses contours fermés), en mm. L'esquisse "
-                             "n'est pas modifiée : le dessin est mis à l'échelle.",
+        "label_sketch_height": "Taille du dessin :",
+        "tip_sketch_height": "Taille du dessin enroulé, comme la taille d'un texte : la hauteur de "
+                             "ses contours fermés, à plat, en mm (pas l'épaisseur du relief). "
+                             "L'esquisse n'est pas modifiée : le dessin est mis à l'échelle.",
         "sketch_natural_size": "Taille dans l'esquisse : {:.3f} mm.",
         "ring_center_sketch_msg": "le dessin passerait le centre du cercle (ses contours se "
                                    "croiseraient). Pour l'agrandir encore, rapprochez-le de "
                                    "l'arête (Offset Y).",
         "limit_reached_msg": "Bloqué à la dernière valeur possible : au-delà, FreeCAD ne peut plus "
                               "construire le texte ou le dessin. {}",
-        "tip_sketch_height_flat": "Hauteur du dessin (ses contours fermés), en mm. À une autre "
-                                  "hauteur que celle de l'esquisse, un clone de l'esquisse, mis à "
-                                  "l'échelle, sert de profil au Pad : l'esquisse n'est pas modifiée.",
+        "tip_sketch_height_flat": "Taille du dessin, comme la taille d'un texte : la hauteur de ses "
+                                  "contours fermés, à plat, en mm (pas l'épaisseur du relief). À une "
+                                  "autre taille que celle de l'esquisse, un clone de l'esquisse, mis "
+                                  "à l'échelle, sert de profil au Pad : l'esquisse n'est pas modifiée.",
         "mirror_checkbox": "Miroir",
         "label_offset_x": "Offset X :",
         "label_offset_y": "Offset Y :",
@@ -485,18 +487,20 @@ TRANSLATIONS = {
         "label_text": "Text:",
         "label_font": "Font:",
         "label_text_size": "Text size:",
-        "label_sketch_height": "Drawing height:",
-        "tip_sketch_height": "Height of the wrapped drawing (its closed outlines), in mm. The "
-                             "sketch is not changed: the drawing is scaled.",
+        "label_sketch_height": "Drawing size:",
+        "tip_sketch_height": "Size of the wrapped drawing, like the size of a text: the height of "
+                             "its closed outlines, flat, in mm (not the thickness of the relief). "
+                             "The sketch is not changed: the drawing is scaled.",
         "sketch_natural_size": "Size in the sketch: {:.3f} mm.",
         "ring_center_sketch_msg": "the drawing would go past the centre of the circle (its outlines "
                                    "would cross). To enlarge it further, move it closer to the edge "
                                    "(Offset Y).",
         "limit_reached_msg": "Stopped at the last possible value: beyond it, FreeCAD can no "
                               "longer build the text or drawing. {}",
-        "tip_sketch_height_flat": "Height of the drawing (its closed outlines), in mm. At another "
-                                  "height than the sketch's, a scaled clone of the sketch is the "
-                                  "profile of the Pad: the sketch is not changed.",
+        "tip_sketch_height_flat": "Size of the drawing, like the size of a text: the height of its "
+                                  "closed outlines, flat, in mm (not the thickness of the relief). "
+                                  "At another size than the sketch's, a scaled clone of the sketch "
+                                  "is the profile of the Pad: the sketch is not changed.",
         "mirror_checkbox": "Mirror",
         "label_offset_x": "Offset X:",
         "label_offset_y": "Offset Y:",
@@ -2896,6 +2900,12 @@ def findTextRecord(obj):
         ss = prof[0] if isinstance(prof, tuple) and prof else prof
         if isShapeString(ss):
             return dict(kind="flat", feature=obj, ss=ss, additive=obj.TypeId == "PartDesign::Pad")
+        # Esquisse posée par la macro (elle-même, ou son clone), attachée à la
+        # face : se modifie comme un texte. Une copie liée ancienne
+        # (SubShapeBinder, sans attache) ne se modifie pas.
+        if getattr(obj, "TSKind", "") == "sketch" and hasattr(ss, "MapMode") \
+                and sourceSketch(ss) is not None:
+            return dict(kind="flat", feature=obj, ss=ss, additive=obj.TypeId == "PartDesign::Pad")
         return None
     if obj.TypeId == "PartDesign::Boolean":
         if getattr(obj, "TSKind", "") == "frozen":
@@ -4830,6 +4840,36 @@ class TextSurfaceApp:
         progressStep("step_union")
         self.doc.recompute()
 
+    def placeFlatSketch(self, feat, holder):
+        """Modification d'une esquisse posée à plat : son profil (l'esquisse ou
+        son clone) est reposé sur la face avec les nouveaux réglages, attaché au
+        centre de la face, point de référence réutilisé. Taille changée sur
+        l'esquisse elle-même : un clone mis à l'échelle devient le profil
+        (comme à la première pose), l'esquisse reste où elle est, cachée.
+        Retourne le décalage à mémoriser (relatif à l'attache)."""
+        body = self.bodyOfFace
+        scale = self.sketchScale()
+        point = centrePointOf(holder)
+        if hasattr(holder, "Scale"):
+            # Clone : sa mise à l'échelle suit la hauteur réglée
+            if not holder.Scale.isEqual(FreeCAD.Vector(scale, scale, scale), 1e-12):
+                holder.Scale = FreeCAD.Vector(scale, scale, scale)
+        elif abs(scale - 1.0) > 1e-9:
+            holder = makeSketchCopy(self.sketch, body, "Clone_" + feat.Label, scale)
+            feat.Profile = holder
+        local = self.userPl.multiply(self.sketchOffset())
+        holder.MapMode = "Deactivated"
+        holder.MapReversed = False
+        holder.AttachmentOffset = FreeCAD.Placement()
+        holder.AttachmentSupport = [(self.selObj, self.nomFace)]
+        holder.MapMode = "FlatFace"
+        holder.recompute()
+        # Placement d'attache (sans décalage) * décalage = placement voulu
+        base = holder.Placement.inverse().multiply(self.sketchBase)
+        holder.AttachmentOffset = base.multiply(local)
+        attachAtFaceCentre(holder, body, point)
+        return holder.AttachmentOffset.multiply(local.inverse())
+
     def applySketchResult(self):
         """Ce qu'on ferait à la main, en une seule transaction : l'esquisse va
         dans le Body de la face, s'attache au centre de la face (voir
@@ -5234,6 +5274,20 @@ class TextSurfaceApp:
                     face, self.anchorU, self.anchorV, getViewUp(self.bodyOfFace))
             if self.nouvelleShapeString is not None:
                 self.nouvelleShapeString.Visibility = False
+        elif self.sketch is not None:
+            # Esquisse posée à plat : comme une nouvelle esquisse (useSketch),
+            # repère du dessin sur la face repris de ses réglages
+            self.sketchCenter = FreeCAD.Vector(values["SketchCenter"])
+            _, self.normalLocal = faceCenterAndNormal(face)
+            if same_face:
+                attach = ss.Placement.multiply(ss.AttachmentOffset.inverse())
+                self.sketchBase = attach.multiply(values["BaseOffset"])
+            else:
+                self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace))
+                values.update(OffsetX=0.0, OffsetY=0.0)
+            self.sketchHeight = values["SketchHeight"]
+            self.setUserOffset(values["OffsetX"], values["OffsetY"], values["Lift"],
+                               values["TextAngle"], values["Mirror"])
         else:
             if same_face:
                 # Placement d'attache du texte d'origine, sans son décalage
@@ -5273,9 +5327,17 @@ class TextSurfaceApp:
         créé avant que la macro ne les mémorise)."""
         feat, ss = rec["feature"], rec["ss"]
         if rec["kind"] == "flat":
-            if getattr(feat, "TSKind", "") == "flat":
+            if getattr(feat, "TSKind", "") in ("flat", "sketch"):
                 v = dict(BaseOffset=feat.BaseOffset, OffsetX=feat.OffsetX, OffsetY=feat.OffsetY,
                          Lift=feat.Lift, TextAngle=feat.TextAngle, Mirror=feat.Mirror)
+                if feat.TSKind == "sketch":
+                    # Hauteur du dessin : celle du clone mis à l'échelle (0 :
+                    # celle de l'esquisse)
+                    scale = ss.Scale.x if hasattr(ss, "Scale") else 1.0
+                    sk_shape, _ = sketchFaces(sourceSketch(ss))
+                    v["SketchHeight"] = (sk_shape.BoundBox.YLength * scale
+                                         if sk_shape is not None and abs(scale - 1.0) > 1e-9 else 0.0)
+                    v["SketchCenter"] = feat.SketchCenter
             else:
                 mirror = bool(feat.Reversed)
                 base = ss.AttachmentOffset.multiply(
@@ -5326,21 +5388,27 @@ class TextSurfaceApp:
         depth = d.padSpin.value() if rec["additive"] else d.cavitySpin.value()
         if rec["kind"] == "flat":
             params = self.flatParams()
-            # Comme le texte de travail (FlatFace sur la face, baseOffset),
-            # puis attache au centre de la face, avec le point déjà là s'il y
-            # en a un (un texte d'avant cette attache y passe au passage)
-            point = centrePointOf(ss)
-            ss.MapMode = "Deactivated"
-            ss.AttachmentSupport = [(self.selObj, self.nomFace)]
-            ss.MapMode = "FlatFace"
-            ss.AttachmentOffset = self.baseOffset.multiply(self.flatUserPlacement())
-            self.attachFlatAtCentre(ss, point)
-            params["BaseOffset"] = self.baseOffset
+            if self.sketch is not None:
+                params.update(TSKind="sketch", BaseOffset=self.placeFlatSketch(feat, ss),
+                              SketchCenter=self.sketchCenter)
+                spec = SKETCH_PROPS
+            else:
+                # Comme le texte de travail (FlatFace sur la face, baseOffset),
+                # puis attache au centre de la face, avec le point déjà là s'il
+                # y en a un (un texte d'avant cette attache y passe au passage)
+                point = centrePointOf(ss)
+                ss.MapMode = "Deactivated"
+                ss.AttachmentSupport = [(self.selObj, self.nomFace)]
+                ss.MapMode = "FlatFace"
+                ss.AttachmentOffset = self.baseOffset.multiply(self.flatUserPlacement())
+                self.attachFlatAtCentre(ss, point)
+                params["BaseOffset"] = self.baseOffset
+                spec = FLAT_PROPS
             if not isBound(feat, "Length"):
                 feat.Length = depth
             if not isBound(feat, "Reversed"):
                 feat.Reversed = params["Mirror"]
-            storeProps(feat, FLAT_PROPS, params)
+            storeProps(feat, spec, params)
         else:
             p, _ = self.wrapParams()
             if rec["kind"] == "attached":
