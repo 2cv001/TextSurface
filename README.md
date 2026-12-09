@@ -11,13 +11,9 @@ FreeCAD macro that writes raised or engraved text, on one or several lines, on a
 Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
 
 <p>
-  <img src="images/flat_1.png" width="260" alt="Text on a planar face">
-  <img src="images/sketch.png" width="260" alt="A sketch (geometric logo) put on a planar face">
-  <img src="images/multiline.png" width="260" alt="Text on several lines on a cylinder">
-  <img src="images/cone.png" width="260" alt="Text engraved on a cone (Pocket)">
-  <img src="images/torus.png" width="260" alt="Text on a torus">
-  <img src="images/ring.png" width="260" alt="Text in a ring on a planar face">
-  <img src="images/revolution.png" width="260" alt="Text on a surface of revolution (vase)">
+  <img src="images/announce_examples_en.png" alt="Examples of text: planar face, several lines, engraved on a cone, torus, in a ring, surface of revolution">
+  <img src="images/announce_sketches_en.png" alt="Examples of a sketch (logo) on the same faces">
+  <img src="images/announce_freeform.png" width="600" alt="Texts and sketches on a free-form part">
 </p>
 
 ## Contents
@@ -385,13 +381,9 @@ Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en grav
 On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide.
 
 <p>
-  <img src="images/flat_1.png" width="260" alt="Texte sur une face plane">
-  <img src="images/sketch.png" width="260" alt="Une esquisse (logo géométrique) posée sur une face plane">
-  <img src="images/multiline.png" width="260" alt="Texte sur plusieurs lignes sur un cylindre">
-  <img src="images/cone.png" width="260" alt="Texte gravé sur un cône (Cavité)">
-  <img src="images/torus.png" width="260" alt="Texte sur un tore">
-  <img src="images/ring.png" width="260" alt="Texte en anneau sur une face plane">
-  <img src="images/revolution.png" width="260" alt="Texte sur une surface de révolution (vase)">
+  <img src="images/announce_examples.png" alt="Exemples de texte : face plane, plusieurs lignes, gravure sur un cône, tore, en anneau, surface de révolution">
+  <img src="images/announce_sketches.png" alt="Exemples d'esquisse (logo) sur les mêmes faces">
+  <img src="images/announce_freeform.png" width="600" alt="Textes et esquisses sur une pièce de forme libre">
 </p>
 
 ## Sommaire
