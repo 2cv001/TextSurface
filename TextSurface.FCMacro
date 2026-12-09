@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/09 17:57"  # YYYY/MM/DD
+__Date__ = "2026/12/09 18:57"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -2590,6 +2590,11 @@ FROZEN_PROPS = [
     ("App::PropertyPlacement", "ToolOffset"),
     # Esquisse : hauteur du dessin (0 : sa taille dans l'esquisse)
     ("App::PropertyFloat", "SketchHeight"),
+    # Repère du texte, attaché au cercle du bas de la face (ou au cercle d'un
+    # texte en anneau) : le volume figé le suit quand la pièce bouge.
+    # FrameRef : position du repère quand le texte a été calculé.
+    ("App::PropertyLink", "TextFrame"),
+    ("App::PropertyPlacement", "FrameRef"),
 ]
 
 
@@ -2849,6 +2854,128 @@ def frozenToolShape(boolean):
     return shape
 
 
+def frozenFrame(boolean):
+    """Repère suivi par un texte figé, ou None (texte d'avant ce repère,
+    surface sans cercle de bord, ou repère supprimé)."""
+    frame = getattr(boolean, "TextFrame", None)
+    try:
+        return frame if frame is not None and frame.Document is boolean.Document else None
+    except Exception:
+        return None
+
+
+def frozenMotion(boolean):
+    """Déplacement de la pièce depuis le calcul du texte figé : celui de son
+    repère. Les positions mémorisées (point d'ancrage, axe, cercle) le suivent."""
+    frame = frozenFrame(boolean)
+    ref = getattr(boolean, "FrameRef", None)
+    if frame is None or ref is None:
+        return FreeCAD.Placement()
+    return frame.Placement.multiply(ref.inverse())
+
+
+def frozenPoint(boolean, point):
+    return frozenMotion(boolean).multVec(point)
+
+
+def frozenDir(boolean, vec):
+    return frozenMotion(boolean).Rotation.multVec(vec)
+
+
+def bottomCircleEdge(src, face):
+    """Nom, sur src, du cercle du bas de la face, ou None si la face n'a pas
+    de cercle autour de l'axe de sa surface (sphère complète, surface de
+    forme libre). Le bas : le cercle le plus proche, le long de l'axe, de
+    l'origine de la surface (pour un Pad, le cercle de son esquisse ; le sens
+    de l'axe, lui, varie)."""
+    surf = face.Surface
+    axis = surfaceAxis(surf)
+    origin = getattr(surf, "Center", None) or getattr(surf, "Location", None)
+    if axis.Length < 1e-9 or origin is None:
+        return None
+    axis = FreeCAD.Vector(axis).normalize()
+    best = None
+    for e in face.Edges:
+        c = circleOfEdge(e)
+        if c is None or abs(abs(c.Axis.dot(axis)) - 1.0) > 1e-6:
+            continue
+        h = abs((c.Location - origin).dot(axis))
+        if best is None or h < best[0] - 1e-9:
+            best = (h, e, c)
+    if best is None:
+        return None
+    _, edge, circ = best
+    for i, e in enumerate(src.Shape.Edges, 1):
+        if e.isSame(edge):
+            return "Edge{}".format(i)
+    try:
+        return locateCircleEdge(src, "", circ.Location, circ.Radius)[1]
+    except Exception:
+        return None
+
+
+def attachFrozenFrame(boolean, src, edge_name):
+    """Repère d'un texte figé, attaché (mode Concentric) au cercle edge_name
+    de src : il suit la pièce déplacée, tournée ou allongée. Sans cercle, le
+    repère éventuel est supprimé. Retourne le repère ou None."""
+    frame = frozenFrame(boolean)
+    if edge_name is None or not frozenToolOffset(boolean).isSame(FreeCAD.Placement(), 1e-12):
+        if frame is not None:
+            boolean.TextFrame = None
+            followFrame(boolean)
+            try:
+                boolean.Document.removeObject(frame.Name)
+            except Exception:
+                pass
+        return None
+    if frame is None:
+        body = boolean.getParentGeoFeatureGroup()
+        frame = body.newObject("PartDesign::CoordinateSystem", "TextFrame")
+        frame.Label = boolean.Label + "_Frame"
+        frame.Visibility = False
+    try:
+        cur = frame.AttachmentSupport
+        # Repère en erreur (FreeCAD a perdu le cercle) : réattaché même sous
+        # le même nom, pour que FreeCAD relise l'arête actuelle
+        same = frame.MapMode == "Concentric" and len(cur) == 1 and cur[0][0] is src \
+            and list(cur[0][1]) == [edge_name] and frame.isValid()
+    except Exception:
+        same = False
+    if not same:
+        frame.MapMode = "Deactivated"
+        frame.AttachmentSupport = [(src, edge_name)]
+        frame.MapMode = "Concentric"
+    try:
+        frame.positionBySupport()
+    except Exception:
+        frame.recompute()
+    return frame
+
+
+def followFrame(boolean):
+    """Le volume figé suit le repère du texte : son placement est donné par
+    une expression (repère × FrameOffset), sans la macro. FrameOffset est
+    calculé pour qu'il reste là où il est."""
+    tool = frozenToolObject(boolean)
+    if tool is None:
+        return
+    try:
+        tool.setExpression("Placement", None)
+    except Exception:
+        pass
+    frame = frozenFrame(boolean)
+    if frame is None or not frozenToolOffset(boolean).isSame(FreeCAD.Placement(), 1e-12):
+        return
+    if not hasattr(tool, "FrameOffset"):
+        tool.addProperty("App::PropertyPlacement", "FrameOffset", TS_GROUP, "TextSurface")
+        try:
+            tool.setEditorMode("FrameOffset", 1)
+        except Exception:
+            pass
+    tool.FrameOffset = frame.Placement.inverse().multiply(tool.Placement)
+    tool.setExpression("Placement", "{}.Placement * FrameOffset".format(frame.Name))
+
+
 def syncFrozenTools(doc):
     """Volumes figés mal lus par le Booléen : texte figé créé dans FreeCAD 26.3
     (le Booléen y lit le volume dans le repère du document, d'où un texte à
@@ -2876,6 +3003,7 @@ def syncFrozenTools(doc):
             useBodyFrame(b)
             tool.Placement = need.multiply(have.inverse()).multiply(tool.Placement)
             storeProps(b, [("App::PropertyPlacement", "ToolOffset")], {"ToolOffset": need})
+            followFrame(b)
             b.touch()
             done.append("• {} : {}".format(b.Label, tr("fixed_reason_tool")))
         except Exception as e:
@@ -3014,7 +3142,7 @@ def lostFrozenSupport(boolean):
     exemple) : la même face est cherchée en remontant les objets qui le
     précèdent, par le point d'ancrage mémorisé. Retourne (objet, face) ou
     None."""
-    point = boolean.FacePoint if boolean.FacePoint.Length > 0 else None
+    point = frozenPoint(boolean, boolean.FacePoint) if boolean.FacePoint.Length > 0 else None
     if point is None:
         return None
     vertex = Part.Vertex(point)
@@ -3040,8 +3168,8 @@ def frozenFace(boolean):
         if found is None:
             raise ValueError("support object {} not found".format(boolean.FaceObject))
         src, face_name = found
-    point = boolean.FacePoint if boolean.FacePoint.Length > 0 else None
-    axis = boolean.FaceAxis if boolean.FaceAxis.Length > 0 else None
+    point = frozenPoint(boolean, boolean.FacePoint) if boolean.FacePoint.Length > 0 else None
+    axis = frozenDir(boolean, boolean.FaceAxis) if boolean.FaceAxis.Length > 0 else None
     face, name, changed = locateFace(src, face_name, point, axis,
                                      planar=isFrozenRing(boolean))
     changed = changed or face_name != boolean.FaceName
@@ -3069,7 +3197,8 @@ def frozenEdge(boolean, src):
     if not isFrozenRing(boolean):
         return None, "", False
     known = boolean.RingRadius > 0
-    return locateCircleEdge(src, boolean.EdgeName, boolean.RingCenter if known else None,
+    return locateCircleEdge(src, boolean.EdgeName,
+                            frozenPoint(boolean, boolean.RingCenter) if known else None,
                             boolean.RingRadius if known else None)
 
 
@@ -3095,10 +3224,14 @@ def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_
     tool_obj = frozenToolObject(boolean)
     if tool_obj is not None:
         tool_obj.Shape = Part.Shape()
+    # Repère : le cercle d'un texte en anneau, sinon le cercle du bas de la face
+    frame = attachFrozenFrame(boolean, src,
+                              edge_name if edge is not None else bottomCircleEdge(src, face))
     values = dict(p)
     values.update(TSKind="frozen", ShapeString=ss, FaceObject=src.Name, ToolOffset=offset,
                   FaceName=face_name, TextSignature=textSignature(ss),
-                  EdgeName=edge_name if edge is not None else "")
+                  EdgeName=edge_name if edge is not None else "", TextFrame=frame,
+                  FrameRef=frame.Placement if frame is not None else FreeCAD.Placement())
     if edge is not None:
         C, n, R, e1, e2 = ringFrame(face, edge)
         values.update(FacePoint=ringPoint(face, edge, p["AnchorU"], p["UpAxis"], p["OffsetY"]),
@@ -3108,6 +3241,7 @@ def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_
                       FaceAxis=surfaceAxis(face.Surface))
     storeProps(boolean, FROZEN_PROPS, values)
     setFrozenTool(boolean, tool)
+    followFrame(boolean)
     boolean.touch()
 
 
@@ -3208,7 +3342,11 @@ def staleFrozenTexts(docs):
                 # seulement renumérotée (un texte refait dessous ajoute des faces)
                 # mais restée en place ne demande rien : la refaire coûterait une
                 # soudure de plus pour la même forme ; son numéro est mis à jour.
-                if surfaceDistance(face.Surface, obj.FacePoint) > 1e-4:
+                frame = frozenFrame(obj)
+                if frame is not None and not frame.isValid():
+                    out.append((obj, "face"))  # cercle perdu : repère à refaire
+                    continue
+                if surfaceDistance(face.Surface, frozenPoint(obj, obj.FacePoint)) > 1e-4:
                     out.append((obj, "face"))
                     continue
                 if src.Name != obj.FaceObject:
@@ -3218,7 +3356,7 @@ def staleFrozenTexts(docs):
                 if isFrozenRing(obj):
                     edge, _, moved = frozenEdge(obj, src)
                     circ = circleOfEdge(edge)
-                    if moved or (circ.Location - obj.RingCenter).Length > 1e-4 \
+                    if moved or (circ.Location - frozenPoint(obj, obj.RingCenter)).Length > 1e-4 \
                             or abs(circ.Radius - obj.RingRadius) > 1e-4:
                         out.append((obj, "face"))
             except Exception:
@@ -6877,6 +7015,7 @@ def updateStaleFrozen():
                         if saved_tool is not None:
                             tool_obj.Shape = saved_tool[0]
                             tool_obj.Placement = saved_tool[1]
+                            followFrame(b)
                         b.touch()
                         doc.recompute([b])
                         built -= 1
