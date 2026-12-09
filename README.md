@@ -288,7 +288,7 @@ The text is computed only once, when you click OK. The macro creates:
 - `Shape_Pad_Text` (or `Shape_Pocket_Text`): the shape of the letters, hidden;
 - `Fuse_Pad_Text` (or `Cut_Pocket_Text`): a PartDesign **Boolean** that adds it to the part (or removes it);
 - `ShapeString_Pad_Text` (or `ShapeString_Pocket_Text`): the ShapeString of the text, hidden, just before the Boolean in the tree. It keeps the content, the font and the size, with their possible links (spreadsheet cell…). Its attachment and placement are not used: the position of the text comes from the macro settings;
-- `Fuse_Pad_Text_Frame`: a hidden coordinate system on the bottom circle of the face (or on the circle of a text in a ring): the letters follow it when the part is moved or turned.
+- `Fuse_Pad_Text_Frame`: a hidden coordinate system on the bottom circle of the face (on the circle of a text in a ring, on the seam of a sphere): the letters follow it when the part is moved or turned.
 
 The text settings (face, position, direction, depth…) are stored in the properties of the Boolean (group *TextSurface*, read-only).
 
@@ -661,7 +661,7 @@ Le texte est calculé une seule fois, au moment où l'on valide. La macro crée 
 - `Shape_Pad_Text` (ou `Shape_Pocket_Text`) : la forme des lettres, cachée ;
 - `Fuse_Pad_Text` (ou `Cut_Pocket_Text`) : un **Booléen** PartDesign qui l'ajoute à la pièce (ou l'en retire) ;
 - `ShapeString_Pad_Text` (ou `ShapeString_Pocket_Text`) : le ShapeString du texte, caché, juste avant le Booléen dans l'arbre. Il garde le contenu, la police et la taille, avec leurs éventuels liens (cellule de tableur…). Son accroche et son placement ne servent pas : la position du texte vient des réglages de la macro ;
-- `Fuse_Pad_Text_Frame` : un système de coordonnées caché, sur le cercle du bas de la face (ou sur le cercle d'un texte en anneau) : les lettres le suivent quand la pièce est déplacée ou tournée.
+- `Fuse_Pad_Text_Frame` : un système de coordonnées caché, sur le cercle du bas de la face (sur le cercle d'un texte en anneau, sur la couture d'une sphère) : les lettres le suivent quand la pièce est déplacée ou tournée.
 
 Les réglages du texte (face, position, sens, profondeur…) sont notés dans les propriétés du Booléen (groupe *TextSurface*, en lecture seule).
 

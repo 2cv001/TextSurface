@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/09 18:57"  # YYYY/MM/DD
+__Date__ = "2026/12/09 19:12"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -208,10 +208,10 @@ TRANSLATIONS = {
         "step_overlap": "Recherche des lettres qui se chevauchent",
         "step_union": "Union avec la pièce",
         "parametric_checkbox": "Texte attaché à la face (suit les modifications de la pièce)",
-        "parametric_tooltip": "Décoché : le texte est figé. Il ne suit pas tout seul les modifications "
-                              "de la pièce, du texte ou de l'esquisse : il suffit de relancer la macro "
-                              "pour le remettre à jour. Le fichier fonctionne sur n'importe quel "
-                              "ordinateur.\n"
+        "parametric_tooltip": "Décoché : le texte est figé. Il suit la pièce déplacée ou tournée, mais "
+                              "pas un changement de forme de la face (rayon…), du texte ou de "
+                              "l'esquisse : il suffit de relancer la macro pour le remettre à jour. "
+                              "Le fichier fonctionne sur n'importe quel ordinateur.\n"
                               "Coché : le texte reste attaché à la face et suit la pièce tout de suite, "
                               "mais le fichier dépend de cette macro.",
         "parametric_warn_title": "Attention : texte attaché à la face",
@@ -223,9 +223,10 @@ TRANSLATIONS = {
             "Pour cela, la macro dépose le fichier <i>{file}</i> dans le dossier "
             "<i>{folder}</i>.<br><br>"
             "<b>Texte figé (case décochée, recommandé)</b><br>"
-            "Le texte est calculé une seule fois, au moment où vous validez. Il n'est plus lié à "
-            "la face : si vous modifiez la pièce ensuite, le texte reste où il était. Il peut "
-            "alors flotter au-dessus de la surface ou s'y enfoncer. Pour le remettre en place, "
+            "Le texte est calculé une seule fois, au moment où vous validez. Il suit la pièce "
+            "déplacée ou tournée (sauf sur une surface de forme libre), mais pas un changement "
+            "de forme de la face (rayon, angle du cône…) : il reste alors où il était, et peut "
+            "flotter au-dessus de la surface ou s'y enfoncer. Pour le remettre en place, "
             "relancez la macro : elle recalcule les textes figés qui ne sont plus à jour. "
             "En contrepartie, le fichier fonctionne sur "
             "n'importe quel ordinateur.<br><br>"
@@ -524,9 +525,10 @@ TRANSLATIONS = {
         "step_overlap": "Looking for overlapping letters",
         "step_union": "Union with the part",
         "parametric_checkbox": "Text attached to the face (follows changes to the part)",
-        "parametric_tooltip": "Unchecked: the text is frozen. It does not follow changes to the part, "
-                              "the text or the sketch by itself: just run the macro again to update "
-                              "it. The file works on any computer.\n"
+        "parametric_tooltip": "Unchecked: the text is frozen. It follows the part when it is moved or "
+                              "turned, but not a change of shape of the face (radius…), of the text "
+                              "or of the sketch: just run the macro again to update it. The file "
+                              "works on any computer.\n"
                               "Checked: the text stays attached to the face and follows the part at "
                               "once, but the file depends on this macro.",
         "parametric_warn_title": "Warning: text attached to the face",
@@ -538,9 +540,10 @@ TRANSLATIONS = {
             "To do so, the macro places the file <i>{file}</i> in the folder "
             "<i>{folder}</i>.<br><br>"
             "<b>Frozen text (box unchecked, recommended)</b><br>"
-            "The text is computed only once, when you click OK. It is no longer linked to the "
-            "face: if you modify the part afterwards, the text stays where it was. It may then "
-            "float above the surface or sink into it. To put it back, run the macro again: it "
+            "The text is computed only once, when you click OK. It follows the part when it is "
+            "moved or turned (except on a free-form surface), but not a change of shape of the "
+            "face (radius, cone angle…): it then stays where it was, and may float above the "
+            "surface or sink into it. To put it back, run the macro again: it "
             "recomputes the frozen texts that are out of date. In return, the file works "
             "on any computer.<br><br>"
             "<b>The risk of attached text</b><br>"
@@ -2884,10 +2887,11 @@ def frozenDir(boolean, vec):
 
 def bottomCircleEdge(src, face):
     """Nom, sur src, du cercle du bas de la face, ou None si la face n'a pas
-    de cercle autour de l'axe de sa surface (sphère complète, surface de
-    forme libre). Le bas : le cercle le plus proche, le long de l'axe, de
-    l'origine de la surface (pour un Pad, le cercle de son esquisse ; le sens
-    de l'axe, lui, varie)."""
+    de cercle autour de l'axe de sa surface (surface de forme libre). Le
+    bas : le cercle le plus proche, le long de l'axe, de l'origine de la
+    surface (pour un Pad, le cercle de son esquisse ; le sens de l'axe, lui,
+    varie). Une sphère complète n'a pas de bord : on prend sa couture, un
+    demi-cercle centré sur son centre."""
     surf = face.Surface
     axis = surfaceAxis(surf)
     origin = getattr(surf, "Center", None) or getattr(surf, "Location", None)
@@ -2895,13 +2899,26 @@ def bottomCircleEdge(src, face):
         return None
     axis = FreeCAD.Vector(axis).normalize()
     best = None
+    circles = []
     for e in face.Edges:
-        c = circleOfEdge(e)
-        if c is None or abs(abs(c.Axis.dot(axis)) - 1.0) > 1e-6:
+        # Arête dégénérée (pôle d'une sphère) : sans courbe, on la saute
+        try:
+            c = circleOfEdge(e)
+        except Exception:
+            continue
+        if c is None or c.Radius < 1e-6:
+            continue
+        circles.append((e, c))
+        if abs(abs(c.Axis.dot(axis)) - 1.0) > 1e-6:
             continue
         h = abs((c.Location - origin).dot(axis))
         if best is None or h < best[0] - 1e-9:
             best = (h, e, c)
+    if best is None and isinstance(surf, Part.Sphere):
+        for e, c in circles:
+            if (c.Location - surf.Center).Length < 1e-6:
+                best = (0.0, e, c)
+                break
     if best is None:
         return None
     _, edge, circ = best
