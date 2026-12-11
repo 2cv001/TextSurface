@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/09 19:12"  # YYYY/MM/DD
+__Date__ = "2026/12/11 10:10"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -2583,6 +2583,9 @@ FROZEN_PROPS = [
     ("App::PropertyFloat", "Depth"),
     ("App::PropertyVector", "FacePoint"),
     ("App::PropertyVector", "FaceAxis"),
+    # Normale (vers l'extérieur) de la face au point d'ancrage : distingue deux
+    # faces voisines du même type (le chapeau et la tranche d'une révolution)
+    ("App::PropertyVector", "FaceNormal"),
     ("App::PropertyString", "TextSignature"),
     # Texte en anneau : arête circulaire suivie (vide sinon), et sa mémoire
     ("App::PropertyString", "EdgeName"),
@@ -3192,16 +3195,66 @@ def frozenFace(boolean):
     changed = changed or face_name != boolean.FaceName
     if point is not None and not isFrozenRing(boolean) \
             and surfaceDistance(face.Surface, point) > 1e-4:
-        # Le numéro mémorisé désigne une autre face (un texte refait avant lui
-        # sur la même pièce ajoute ou retire des faces) : si une face passe
-        # encore par le point d'ancrage, c'est elle, seulement renumérotée
+        # La face de ce numéro ne passe plus par le point d'ancrage. Soit elle
+        # a seulement bougé (pièce modifiée), soit le numéro désigne une autre
+        # face : un texte refait avant lui ajoute ou retire des faces, une
+        # esquisse modifiée les renumérote (le chapeau d'une révolution devient
+        # le numéro de sa tranche). La face gardée est celle qui ressemble le
+        # plus à l'ancienne : la plus proche du point d'ancrage, tournée du
+        # même côté.
         try:
-            f2, n2, _ = locateFace(src, "", point, axis)
-            if surfaceDistance(f2.Surface, point) <= 1e-4:
+            raw = boolean.FacePoint
+            normal = getattr(boolean, "FaceNormal", None)
+            normal = frozenDir(boolean, normal) if normal is not None and normal.Length > 0 \
+                else None
+            f2, n2 = nearestFace(src, [point, raw], axis, normal, name)
+            if n2 != name:
                 return src, f2, n2, True
         except Exception:
             pass
     return src, face, name, changed
+
+
+def faceNormalAt(face, u, v):
+    """Normale de la face (vers l'extérieur de la pièce) au point (u, v)."""
+    try:
+        n = face.normalAt(u, v)
+        return n.normalize() if n.Length > 1e-12 else FreeCAD.Vector()
+    except Exception:
+        return FreeCAD.Vector()
+
+
+def nearestFace(src, points, axis=None, normal=None, prefer=""):
+    """Face de src (cylindre, cône…) la plus semblable à une face disparue :
+    la plus proche d'un de ses points connus, au même axe et, si la normale
+    est connue, tournée du même côté. À égalité, la face prefer. Retourne
+    (face, nom)."""
+    best = None
+    for i, f in enumerate(src.Shape.Faces, 1):
+        if not isWrappable(f):
+            continue
+        try:
+            score = None
+            for pt in points:
+                d, pairs, _ = f.distToShape(Part.Vertex(pt))
+                s = d
+                if normal is not None and pairs:
+                    u, v = f.Surface.parameter(pairs[0][0])
+                    # Jusqu'à 10 mm de pénalité pour une face tournée à l'opposé
+                    s += 5.0 * (1.0 - faceNormalAt(f, u, v).dot(normal))
+                if score is None or s < score:
+                    score = s
+            if axis is not None:
+                score += 100.0 * (1.0 - abs(surfaceAxis(f.Surface).dot(axis)))
+        except Exception:
+            continue
+        name = "Face{}".format(i)
+        if best is None or score < best[0] - 1e-9 or (abs(score - best[0]) <= 1e-9
+                                                      and name == prefer):
+            best = (score, f, name)
+    if best is None:
+        raise ValueError("no suitable face left on {}".format(src.Label))
+    return best[1], best[2]
 
 
 def isFrozenRing(boolean):
@@ -3255,7 +3308,8 @@ def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_
                       FaceAxis=n, RingCenter=C, RingRadius=R)
     else:
         values.update(FacePoint=face.Surface.value(p["AnchorU"], p["AnchorV"]),
-                      FaceAxis=surfaceAxis(face.Surface))
+                      FaceAxis=surfaceAxis(face.Surface),
+                      FaceNormal=faceNormalAt(face, p["AnchorU"], p["AnchorV"]))
     storeProps(boolean, FROZEN_PROPS, values)
     setFrozenTool(boolean, tool)
     followFrame(boolean)
@@ -3318,6 +3372,31 @@ def rememberFaceName(boolean, name):
         boolean.FaceName = name
 
 
+def rememberFaceNormal(boolean, face):
+    """Texte figé d'avant la mémoire de la normale, encore sur sa face : la
+    normale au point d'ancrage est notée (repère du calcul du texte), simple
+    mémoire comme rememberFaceName. Elle aidera à retrouver la face si la
+    pièce est modifiée."""
+    n = getattr(boolean, "FaceNormal", None)
+    if n is not None and n.Length > 0:
+        return
+    try:
+        u, v = face.Surface.parameter(frozenPoint(boolean, boolean.FacePoint))
+        normal = frozenMotion(boolean).Rotation.inverted().multVec(faceNormalAt(face, u, v))
+        if normal.Length < 1e-9:
+            return
+        # Ajouter la propriété marque le Booléen « à recalculer » : la soudure
+        # serait refaite pour rien
+        touched = "Touched" in boolean.State
+        storeProps(boolean, [("App::PropertyVector", "FaceNormal")], {})
+        boolean.setPropertyStatus("FaceNormal", "NoRecompute")
+        boolean.FaceNormal = normal
+        if not touched:
+            boolean.purgeTouched()
+    except Exception:
+        pass
+
+
 def rememberFaceObject(boolean, name):
     """Support retrouvé sur un autre objet (le sien a été supprimé) : même
     surface au même point, simple mémoire comme rememberFaceName."""
@@ -3370,6 +3449,8 @@ def staleFrozenTexts(docs):
                     rememberFaceObject(obj, src.Name)
                 if changed and not isFrozenRing(obj):
                     rememberFaceName(obj, name)
+                if not isFrozenRing(obj):
+                    rememberFaceNormal(obj, face)
                 if isFrozenRing(obj):
                     edge, _, moved = frozenEdge(obj, src)
                     circ = circleOfEdge(edge)
@@ -5583,7 +5664,11 @@ class TextSurfaceApp:
         progressStep("step_union")
         self.doc.recompute()
 
-    def run(self):
+    def run(self, after_update=False):
+        """after_update : la macro vient de remettre des textes à jour (et l'a
+        dit). Une esquisse sélectionnée seule est alors celle qu'on vient de
+        modifier, restée sélectionnée en quittant le Sketcher : pas une
+        demande de la poser."""
 
         # --- Déterminer la police par défaut selon OS ---
         if os.name == 'nt':
@@ -5608,7 +5693,8 @@ class TextSurfaceApp:
                 self.warn(tr("several_sketches_msg"))
                 return
             if not faces and not edges:
-                self.warn(tr("sketch_need_face_msg"))
+                if not after_update:
+                    self.warn(tr("sketch_need_face_msg"))
                 return
             # Même parcours qu'un texte (face, arête d'un anneau, question
             # pour une face ronde) ; l'esquisse est choisie dans la fenêtre
@@ -7168,7 +7254,7 @@ def main():
         if not has_selection:
             return
     app = TextSurfaceApp()
-    app.run()
+    app.run(after_update=bool(fixed))
 
 
 if __name__ == "__main__":
