@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/11 18:50"  # YYYY/MM/DD
+__Date__ = "2026/12/11 19:46"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -3297,7 +3297,10 @@ def deepestPlanarFace(obj, sub, ref, picked=None, circle=None):
     plane = ref.findPlane()
     cur, cur_sub = obj, sub
     prev = getattr(cur, "BaseFeature", None)
-    while prev is not None:
+    group = obj.getParentGeoFeatureGroup()
+    # Pas au-delà du Body : la forme de base d'une pièce importée renvoie à
+    # l'objet importé, hors du Body, qu'un texte du Body ne peut pas viser
+    while prev is not None and prev.getParentGeoFeatureGroup() is group:
         found = None
         try:
             for i, f in enumerate(prev.Shape.Faces, 1):
@@ -3987,6 +3990,24 @@ class WrappedText:
                 obj.AnchorV = p["AnchorV"]
             why = None
             FreeCAD.Console.PrintMessage(tr("text_refitted").format(label=obj.Label))
+        if obj.FitsFace == 1 and isFreeForm(face.Surface) \
+                and sourceSketch(obj.Text) is not None:
+            # Face de forme libre rétrécie, où le dessin doit tenir (textOverflow
+            # ne la juge pas : fitFrozenToFace dit s'il faut réduire) : réduit
+            # juste assez, comme un texte figé. Seulement
+            # une esquisse, par sa propre hauteur : la taille d'un texte est
+            # celle de son ShapeString, qu'on ne recalcule pas d'ici
+            try:
+                resized = fitFrozenToFace(face, obj.Text, p, None)
+            except Exception:
+                resized = None
+            if resized:
+                obj.SketchHeight = p["SketchHeight"]
+                text_shape = flatTextShape(obj.Text, p["SketchHeight"])
+                why = textOverflow(face, text_shape, p["AnchorU"], p["AnchorV"],
+                                   p["UpAxis"], p["OffsetX"], p["OffsetY"],
+                                   p["TextAngle"], p["Mirror"])
+                FreeCAD.Console.PrintMessage(tr("text_refitted").format(label=obj.Label))
         # Tient : 1. Sort sans avoir tenu (posé ainsi) : -1. Sort alors qu'il
         # tenait et ne peut être ramené : reste 1, réessayé au prochain calcul
         state = 1 if not why else (-1 if obj.FitsFace != 1 else 1)
