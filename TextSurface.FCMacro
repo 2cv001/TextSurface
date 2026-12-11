@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/09 19:12"  # YYYY/MM/DD
+__Date__ = "2026/12/11 11:18"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -2583,6 +2583,15 @@ FROZEN_PROPS = [
     ("App::PropertyFloat", "Depth"),
     ("App::PropertyVector", "FacePoint"),
     ("App::PropertyVector", "FaceAxis"),
+    # Normale (vers l'extérieur) de la face au point d'ancrage : distingue deux
+    # faces voisines du même type (le chapeau et la tranche d'une révolution)
+    ("App::PropertyVector", "FaceNormal"),
+    # Haut des lettres au point d'ancrage : gardé si la surface change de
+    # paramétrage (pièce modifiée)
+    ("App::PropertyVector", "FaceUp"),
+    # Le texte tenait-il sur sa face quand il a été calculé ? S'il en sort
+    # ensuite (pièce raccourcie), il est à remettre en place
+    ("App::PropertyBool", "FitsFace"),
     ("App::PropertyString", "TextSignature"),
     # Texte en anneau : arête circulaire suivie (vide sinon), et sa mémoire
     ("App::PropertyString", "EdgeName"),
@@ -2598,6 +2607,8 @@ FROZEN_PROPS = [
     # FrameRef : position du repère quand le texte a été calculé.
     ("App::PropertyLink", "TextFrame"),
     ("App::PropertyPlacement", "FrameRef"),
+    # Rayon du cercle du repère : pour le retrouver si FreeCAD le perd
+    ("App::PropertyFloat", "FrameRadius"),
 ]
 
 
@@ -2750,6 +2761,12 @@ def flatTextBroken(ss):
         return True
 
 
+def flatFaceNormal(face):
+    """Normale d'une face plane, vers l'extérieur de la pièce."""
+    u0, u1, v0, v1 = face.ParameterRange
+    return faceNormalAt(face, 0.5 * (u0 + u1), 0.5 * (v0 + v1))
+
+
 def repairFlatTexts(doc):
     """Textes sur face plane dont FreeCAD a perdu la face (pièce modifiée en
     dessous, par exemple un texte figé recalculé) : la face est retrouvée sur
@@ -2770,7 +2787,13 @@ def repairFlatTexts(doc):
             point = pl.Base
             normal = pl.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
             lift = getattr(feat, "Lift", 0.0)
+            if getattr(ss, "MapReversed", False):
+                normal = normal * -1
             best = None
+            # Face déplacée (une cote agrandie la pousse plus loin) : même
+            # orientation, vers l'extérieur du même côté, et le texte, ramené
+            # sur son plan, tombe dessus
+            moved = []
             for i, f in enumerate(src.Shape.Faces, 1):
                 if not isPlanarFace(f):
                     continue
@@ -2779,15 +2802,32 @@ def repairFlatTexts(doc):
                 align = abs(nf.dot(normal))
                 if align < 0.999:
                     continue
-                dist = abs(abs((point - plane.Position).dot(nf)) - abs(lift))
+                offset = (point - plane.Position).dot(nf)
+                score = f.distToShape(Part.Vertex(point - nf * offset))[0]
+                dist = abs(abs(offset) - abs(lift))
                 if dist > 1e-3:
+                    if flatFaceNormal(f).dot(normal) > 0.999:
+                        moved.append((score, dist, "Face{}".format(i)))
                     continue
-                score = f.distToShape(Part.Vertex(point - nf * (point - plane.Position).dot(nf)))[0]
                 if best is None or score < best[0]:
                     best = (score, "Face{}".format(i))
+            if best is None and moved:
+                moved.sort()
+                inside = [m for m in moved if m[0] < 1e-3]
+                if inside:
+                    best = (inside[0][0], inside[0][2])  # la plus proche du texte
+                elif len(moved) == 1:
+                    best = (moved[0][0], moved[0][2])
             if best is None:
                 raise ValueError("face not found")
             setFlatSupport(ss, src, best[1])
+            # Accroché à la face d'origine (le Pad qui l'a créée) : son nom
+            # résiste mieux aux modifications suivantes. Le texte garde la
+            # place qu'il a sur la face retrouvée.
+            deep, deep_face = deepestPlanarFace(src, best[1], src.Shape.getElement(best[1]))
+            if deep is not src:
+                moveFlatSupport(ss, deep, deep_face)
+                src, best = deep, (best[0], deep_face)
             recomputeIfNeeded(ss)
             repaired.append("• {} : {}".format(
                 feat.Label, tr("fixed_reason_flat").format(face=best[1])))
@@ -2969,6 +3009,50 @@ def attachFrozenFrame(boolean, src, edge_name):
     return frame
 
 
+def repairFrame(boolean):
+    """Repère en erreur : FreeCAD a perdu son cercle (« ?Edge2 ») après une
+    modification de la pièce, alors que le cercle existe toujours. Le repère
+    resterait à son ancienne place : le texte ne saurait plus que la pièce a
+    bougé sous lui. Le cercle est retrouvé (même axe) par son rayon s'il est
+    seul à l'avoir, sinon par son ancien numéro, et le repère y est
+    réattaché. Retourne True si le repère a été réparé."""
+    frame = frozenFrame(boolean)
+    if frame is None:
+        return False
+    try:
+        if frame.isValid() or frame.MapMode != "Concentric":
+            return False
+        src, subs = frame.AttachmentSupport[0]
+        name = (list(subs) or [""])[0].lstrip("?")
+        axis = boolean.FrameRef.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+        radius = getattr(boolean, "FrameRadius", 0.0) or 0.0
+        cands = []
+        for i, e in enumerate(src.Shape.Edges, 1):
+            try:
+                c = circleOfEdge(e)
+            except Exception:
+                continue
+            if c is None or c.Radius < 1e-6 or abs(abs(c.Axis.dot(axis)) - 1.0) > 1e-6:
+                continue
+            cands.append(("Edge{}".format(i), c.Radius))
+        same_r = [n for n, r in cands if radius > 0 and abs(r - radius) < 1e-6]
+        if name in same_r:
+            pick = name
+        elif len(same_r) == 1:
+            pick = same_r[0]
+        elif name in [n for n, _ in cands]:
+            pick = name
+        else:
+            return False
+        frame.MapMode = "Deactivated"
+        frame.AttachmentSupport = [(src, pick)]
+        frame.MapMode = "Concentric"
+        frame.positionBySupport()
+        return frame.isValid()
+    except Exception:
+        return False
+
+
 def followFrame(boolean):
     """Le volume figé suit le repère du texte : son placement est donné par
     une expression (repère × FrameOffset), sans la macro. FrameOffset est
@@ -3128,7 +3212,7 @@ def _sameFaceOn(cand, ref, ref_area, samples):
     return None
 
 
-def deepestSupport(obj, sub):
+def deepestSupport(obj, sub, picked=None):
     """Support d'un nouveau texte : si la face cliquée est sur un texte de la
     macro et existait déjà telle quelle avant lui, on prend celle d'avant (et
     ainsi de suite). Un texte ne dépend alors pas d'un autre : en supprimer ou
@@ -3149,9 +3233,72 @@ def deepestSupport(obj, sub):
                 break
             cur, cur_sub = prev, name
             prev = getattr(prev, "BaseFeature", None)
+        if isPlanarFace(ref):
+            cur, cur_sub = deepestPlanarFace(cur, cur_sub, ref, picked)
         return cur, cur_sub
     except Exception:
         return obj, sub
+
+
+def deepestPlanarFace(obj, sub, ref, picked=None):
+    """Face plane : la même face sur la fonction la plus ancienne qui l'a
+    (le Pad qui l'a créée, plutôt que la Révolution fusionnée ensuite). Le
+    nom d'une face de Pad résiste bien aux modifications ; celui d'une face
+    issue d'une fusion se perd vite (« ?Face6 » après une cote agrandie), et
+    le texte ne suivrait plus sans relancer la macro. On descend tant qu'une
+    fonction plus ancienne a une face plane dans le même plan, tournée du
+    même côté, qui contient le point cliqué (picked, repère du Body), à
+    défaut un point intérieur de la face cliquée : c'est la même face, pas
+    une autre du même plan. Retourne (objet, face)."""
+    point = None
+    if picked is not None:
+        try:
+            if ref.distToShape(Part.Vertex(picked))[0] < 1e-4:
+                point = picked
+        except Exception:
+            point = None
+    if point is None:
+        point = interiorPoint(ref)
+    if point is None:
+        return obj, sub
+    normal = flatFaceNormal(ref)
+    plane = ref.findPlane()
+    cur, cur_sub = obj, sub
+    prev = getattr(cur, "BaseFeature", None)
+    while prev is not None:
+        found = None
+        try:
+            for i, f in enumerate(prev.Shape.Faces, 1):
+                if not isPlanarFace(f) or flatFaceNormal(f).dot(normal) < 1 - 1e-9:
+                    continue
+                if abs((f.findPlane().Position - plane.Position).dot(normal)) > 1e-6:
+                    continue
+                if f.distToShape(Part.Vertex(point))[0] < 1e-6:
+                    found = "Face{}".format(i)
+                    break
+        except Exception:
+            found = None
+        if found is None:
+            break
+        cur, cur_sub = prev, found
+        prev = getattr(prev, "BaseFeature", None)
+    return cur, cur_sub
+
+
+def interiorPoint(face):
+    """Un point à l'intérieur de la face (son centre s'il y est), ou None."""
+    try:
+        c = face.CenterOfMass
+        if face.isInside(c, 1e-6, True):
+            return c
+        pts, tris = face.tessellate(0.5)
+        for a, b, c in tris:
+            m = (pts[a] + pts[b] + pts[c]) * (1.0 / 3)
+            if face.isInside(m, 1e-6, True):
+                return m
+    except Exception:
+        pass
+    return None
 
 
 def lostFrozenSupport(boolean):
@@ -3178,6 +3325,8 @@ def lostFrozenSupport(boolean):
 def frozenFace(boolean):
     """Face support mémorisée d'un texte figé : (objet, face, nom, renommée)."""
     doc = boolean.Document
+    # Repère perdu par FreeCAD : réattaché d'abord, il dit où la pièce a bougé
+    repairFrame(boolean)
     src = doc.getObject(boolean.FaceObject)
     face_name = boolean.FaceName
     if src is None:
@@ -3192,16 +3341,199 @@ def frozenFace(boolean):
     changed = changed or face_name != boolean.FaceName
     if point is not None and not isFrozenRing(boolean) \
             and surfaceDistance(face.Surface, point) > 1e-4:
-        # Le numéro mémorisé désigne une autre face (un texte refait avant lui
-        # sur la même pièce ajoute ou retire des faces) : si une face passe
-        # encore par le point d'ancrage, c'est elle, seulement renumérotée
+        # La face de ce numéro ne passe plus par le point d'ancrage. Soit elle
+        # a seulement bougé (pièce modifiée), soit le numéro désigne une autre
+        # face : un texte refait avant lui ajoute ou retire des faces, une
+        # esquisse modifiée les renumérote (le chapeau d'une révolution devient
+        # le numéro de sa tranche). La face gardée est celle qui ressemble le
+        # plus à l'ancienne : la plus proche du point d'ancrage, tournée du
+        # même côté.
         try:
-            f2, n2, _ = locateFace(src, "", point, axis)
-            if surfaceDistance(f2.Surface, point) <= 1e-4:
+            raw = boolean.FacePoint
+            normal = getattr(boolean, "FaceNormal", None)
+            normal = frozenDir(boolean, normal) if normal is not None and normal.Length > 0 \
+                else None
+            f2, n2 = nearestFace(src, [point, raw], axis, normal, name)
+            if n2 != name:
                 return src, f2, n2, True
         except Exception:
             pass
     return src, face, name, changed
+
+
+def upTangent(face, u, v, up_axis):
+    """Direction du haut des lettres (±U, ±V) au point (u, v) de la face."""
+    try:
+        tu, tv = surfaceTangents(face.Surface, u, v)
+        return {"+U": tu, "-U": tu * -1, "+V": tv, "-V": tv * -1}[up_axis]
+    except Exception:
+        return FreeCAD.Vector()
+
+
+def reanchorFrozen(boolean, face, p):
+    """Pièce modifiée : le point d'ancrage est mémorisé en paramètres (u, v)
+    de la surface, qui peuvent désigner un autre endroit si le paramétrage de
+    la surface a changé (un cône dont un bord a bougé : v compte depuis un
+    autre cercle), voire un point hors de la face. Le texte est replacé au
+    point de la face le plus proche de son ancien point d'ancrage, haut des
+    lettres gardé. p est modifié. Retourne True si l'ancrage a changé."""
+    if boolean.FacePoint.Length == 0:
+        return False
+    point = frozenPoint(boolean, boolean.FacePoint)
+    surf = face.Surface
+    try:
+        if (surf.value(p["AnchorU"], p["AnchorV"]) - point).Length < 1e-6:
+            return False
+        pairs = face.distToShape(Part.Vertex(point))[1]
+        u, v = surf.parameter(pairs[0][0])
+    except Exception:
+        return False
+    up = getattr(boolean, "FaceUp", None)
+    if up is not None and up.Length > 0:
+        want = frozenDir(boolean, up)
+        p["UpAxis"] = max(UP_AXES, key=lambda k: upTangent(face, u, v, k).dot(want))
+    p["AnchorU"], p["AnchorV"] = u, v
+    return True
+
+
+def frozenOverflow(face, ss, p):
+    """Raison pour laquelle le texte (réglages p) sort de la face, ou None."""
+    try:
+        return textOverflow(face, flatTextShape(ss, p.get("SketchHeight", 0.0)),
+                            p["AnchorU"], p["AnchorV"], p["UpAxis"], p["OffsetX"],
+                            p["OffsetY"], p["TextAngle"], p["Mirror"])
+    except Exception:
+        return None
+
+
+def leftItsFace(boolean, face, ss):
+    """Texte figé (cylindre, cône…) qui sort maintenant de sa face, alors
+    qu'il y tenait : pièce raccourcie, ouverture réduite… Le point d'ancrage
+    reste sur la surface (infinie) : seule la face a rétréci. Pour un texte
+    d'avant la mémoire FitsFace, il faut en plus un signe que la pièce a
+    changé sous lui : point d'ancrage hors de la face, ou lettres détachées."""
+    fits = getattr(boolean, "FitsFace", None)
+    if fits is False:
+        return False  # posé tel quel par l'utilisateur
+    if fits is None:
+        try:
+            point = frozenPoint(boolean, boolean.FacePoint)
+            off = face.distToShape(Part.Vertex(point))[0] > 1e-4
+            base = getattr(boolean, "BaseFeature", None)
+            pieces = base is not None and \
+                len(boolean.Shape.Solids) > max(1, len(base.Shape.Solids))
+        except Exception:
+            return False
+        if not (off or pieces):
+            return False
+    return frozenOverflow(face, ss, frozenParams(boolean)) is not None
+
+
+def fitIntoFace(boolean, face, text_shape, p):
+    """Texte qui sort de sa face (pièce modifiée) : placé au point de la face
+    le plus proche de son ancien point d'ancrage, puis, s'il sort encore,
+    glissé juste assez pour tenir (slideIntoFace). p est modifié. Retourne
+    True si le texte tient."""
+    def fits(u, v):
+        try:
+            return not textOverflow(face, text_shape, u, v, p["UpAxis"], p["OffsetX"],
+                                    p["OffsetY"], p["TextAngle"], p["Mirror"])
+        except Exception:
+            return False
+    if boolean.FacePoint.Length > 0:
+        try:
+            point = frozenPoint(boolean, boolean.FacePoint)
+            q = face.distToShape(Part.Vertex(point))[1][0][0]
+            u, v = face.Surface.parameter(q)
+            if fits(u, v):
+                p["AnchorU"], p["AnchorV"] = u, v
+                return True
+            if (q - point).Length > 1e-6:
+                p["AnchorU"], p["AnchorV"] = u, v  # point de départ du glissement
+        except Exception:
+            pass
+    return slideIntoFace(face, text_shape, p)
+
+
+def slideIntoFace(face, text_shape, p, steps=24):
+    """Texte replacé qui sort d'une face rétrécie : l'ancrage glisse dans une
+    seule direction (le long de la face, ou autour), au plus près de sa
+    place, jusqu'à ce que le texte tienne. L'ancrage n'est pas le milieu du
+    texte : la bonne place peut être au-delà du milieu de la face. p est
+    modifié si une place convient. Retourne True si le texte tient."""
+    u0, v0 = p["AnchorU"], p["AnchorV"]
+    u_lo, u_hi, v_lo, v_hi = face.ParameterRange
+    cands = []
+    for k in range(steps + 1):
+        t = float(k) / steps
+        v = v_lo + (v_hi - v_lo) * t
+        u = u_lo + (u_hi - u_lo) * t
+        if v_hi > v_lo:
+            cands.append((abs(v - v0) / (v_hi - v_lo), u0, v))
+        if u_hi > u_lo:
+            cands.append((abs(u - u0) / (u_hi - u_lo), u, v0))
+    cands.sort(key=lambda c: c[0])
+    for _, u, v in cands:
+        try:
+            why = textOverflow(face, text_shape, u, v, p["UpAxis"], p["OffsetX"],
+                               p["OffsetY"], p["TextAngle"], p["Mirror"])
+        except Exception:
+            continue
+        if not why:
+            p["AnchorU"], p["AnchorV"] = u, v
+            return True
+    return False
+
+
+def faceNormalAt(face, u, v):
+    """Normale de la face (vers l'extérieur de la pièce) au point (u, v)."""
+    try:
+        n = face.normalAt(u, v)
+        return n.normalize() if n.Length > 1e-12 else FreeCAD.Vector()
+    except Exception:
+        return FreeCAD.Vector()
+
+
+def nearestFace(src, points, axis=None, normal=None, prefer=""):
+    """Face de src (cylindre, cône…) la plus semblable à une face disparue :
+    la plus proche d'un de ses points connus, au même axe et, si la normale
+    est connue, tournée du même côté. Une face déplacée perpendiculairement
+    à elle-même (diamètre changé, chapeau abaissé) reste la plus semblable :
+    l'écart le long de la face compte trois fois plus que l'écart selon sa
+    normale (arbre étagé : l'autre cylindre peut être plus proche du point,
+    mais à côté, pas en face). À égalité, la face prefer. Retourne
+    (face, nom)."""
+    best = None
+    for i, f in enumerate(src.Shape.Faces, 1):
+        if not isWrappable(f):
+            continue
+        try:
+            score = None
+            for pt in points:
+                d, pairs, _ = f.distToShape(Part.Vertex(pt))
+                q = pairs[0][0]
+                u, v = f.Surface.parameter(q)
+                nq = faceNormalAt(f, u, v)
+                gap = pt - q
+                across = abs(gap.dot(nq)) if nq.Length > 0 else d
+                along = math.sqrt(max(0.0, d * d - across * across))
+                s = across + 3.0 * along
+                if normal is not None:
+                    # Jusqu'à 10 mm de pénalité pour une face tournée à l'opposé
+                    s += 5.0 * (1.0 - nq.dot(normal))
+                if score is None or s < score:
+                    score = s
+            if axis is not None:
+                score += 100.0 * (1.0 - abs(surfaceAxis(f.Surface).dot(axis)))
+        except Exception:
+            continue
+        name = "Face{}".format(i)
+        if best is None or score < best[0] - 1e-9 or (abs(score - best[0]) <= 1e-9
+                                                      and name == prefer):
+            best = (score, f, name)
+    if best is None:
+        raise ValueError("no suitable face left on {}".format(src.Label))
+    return best[1], best[2]
 
 
 def isFrozenRing(boolean):
@@ -3242,20 +3574,28 @@ def buildFrozen(boolean, src, face_name, face, ss, p, additive, edge=None, edge_
     if tool_obj is not None:
         tool_obj.Shape = Part.Shape()
     # Repère : le cercle d'un texte en anneau, sinon le cercle du bas de la face
-    frame = attachFrozenFrame(boolean, src,
-                              edge_name if edge is not None else bottomCircleEdge(src, face))
+    frame_edge = edge_name if edge is not None else bottomCircleEdge(src, face)
+    frame = attachFrozenFrame(boolean, src, frame_edge)
+    try:
+        frame_radius = circleOfEdge(src.Shape.getElement(frame_edge)).Radius
+    except Exception:
+        frame_radius = 0.0
     values = dict(p)
     values.update(TSKind="frozen", ShapeString=ss, FaceObject=src.Name, ToolOffset=offset,
                   FaceName=face_name, TextSignature=textSignature(ss),
                   EdgeName=edge_name if edge is not None else "", TextFrame=frame,
-                  FrameRef=frame.Placement if frame is not None else FreeCAD.Placement())
+                  FrameRef=frame.Placement if frame is not None else FreeCAD.Placement(),
+                  FrameRadius=frame_radius if frame is not None else 0.0)
     if edge is not None:
         C, n, R, e1, e2 = ringFrame(face, edge)
         values.update(FacePoint=ringPoint(face, edge, p["AnchorU"], p["UpAxis"], p["OffsetY"]),
                       FaceAxis=n, RingCenter=C, RingRadius=R)
     else:
         values.update(FacePoint=face.Surface.value(p["AnchorU"], p["AnchorV"]),
-                      FaceAxis=surfaceAxis(face.Surface))
+                      FaceAxis=surfaceAxis(face.Surface),
+                      FaceNormal=faceNormalAt(face, p["AnchorU"], p["AnchorV"]),
+                      FaceUp=upTangent(face, p["AnchorU"], p["AnchorV"], p["UpAxis"]),
+                      FitsFace=frozenOverflow(face, ss, p) is None)
     storeProps(boolean, FROZEN_PROPS, values)
     setFrozenTool(boolean, tool)
     followFrame(boolean)
@@ -3318,6 +3658,41 @@ def rememberFaceName(boolean, name):
         boolean.FaceName = name
 
 
+def rememberFaceNormal(boolean, face):
+    """Texte figé d'avant la mémoire de la normale, encore sur sa face : la
+    normale au point d'ancrage est notée (repère du calcul du texte), simple
+    mémoire comme rememberFaceName. Elle aidera à retrouver la face si la
+    pièce est modifiée."""
+    n = getattr(boolean, "FaceNormal", None)
+    up = getattr(boolean, "FaceUp", None)
+    if n is not None and n.Length > 0 and up is not None and up.Length > 0:
+        return
+    try:
+        back = frozenMotion(boolean).Rotation.inverted()
+        u, v = face.Surface.parameter(frozenPoint(boolean, boolean.FacePoint))
+        values = {"FaceNormal": back.multVec(faceNormalAt(face, u, v))}
+        # Haut des lettres : le texte est encore sur sa face, son ancrage (u, v)
+        # désigne toujours son point
+        if (face.Surface.value(boolean.AnchorU, boolean.AnchorV)
+                - frozenPoint(boolean, boolean.FacePoint)).Length < 1e-6:
+            values["FaceUp"] = back.multVec(
+                upTangent(face, boolean.AnchorU, boolean.AnchorV, boolean.UpAxis))
+        values = {k: val for k, val in values.items() if val.Length > 1e-9}
+        if not values:
+            return
+        # Ajouter une propriété marque le Booléen « à recalculer » : la soudure
+        # serait refaite pour rien
+        touched = "Touched" in boolean.State
+        for name, val in values.items():
+            storeProps(boolean, [("App::PropertyVector", name)], {})
+            boolean.setPropertyStatus(name, "NoRecompute")
+            setattr(boolean, name, val)
+        if not touched:
+            boolean.purgeTouched()
+    except Exception:
+        pass
+
+
 def rememberFaceObject(boolean, name):
     """Support retrouvé sur un autre objet (le sien a été supprimé) : même
     surface au même point, simple mémoire comme rememberFaceName."""
@@ -3366,10 +3741,15 @@ def staleFrozenTexts(docs):
                 if surfaceDistance(face.Surface, frozenPoint(obj, obj.FacePoint)) > 1e-4:
                     out.append((obj, "face"))
                     continue
+                if not isFrozenRing(obj) and leftItsFace(obj, face, ss):
+                    out.append((obj, "face"))  # face raccourcie sous le texte
+                    continue
                 if src.Name != obj.FaceObject:
                     rememberFaceObject(obj, src.Name)
                 if changed and not isFrozenRing(obj):
                     rememberFaceName(obj, name)
+                if not isFrozenRing(obj):
+                    rememberFaceNormal(obj, face)
                 if isFrozenRing(obj):
                     edge, _, moved = frozenEdge(obj, src)
                     circ = circleOfEdge(edge)
@@ -3818,6 +4198,26 @@ def setFlatSupport(obj, src, face_name):
     pt.AttachmentSupport = [(src, face_name)]
     pt.recompute()  # sa forme (le point) sert à l'attache de obj
     obj.AttachmentSupport = [(src, face_name), (pt, "")]
+
+
+def moveFlatSupport(obj, src, face_name):
+    """Change la face d'un objet attaché au centre de sa face sans le faire
+    bouger : la même face plane, vue sur une fonction plus ancienne, n'a pas
+    forcément le même centre. Le décalage d'attache est recalculé."""
+    def place(o):
+        try:
+            o.positionBySupport()
+        except Exception:
+            o.recompute()
+    place(obj)
+    target = obj.Placement
+    offset = obj.AttachmentOffset
+    setFlatSupport(obj, src, face_name)
+    place(obj)
+    # placement = attache * décalage : nouveau décalage = attache⁻¹ * cible
+    attach = obj.Placement.multiply(offset.inverse())
+    obj.AttachmentOffset = attach.inverse().multiply(target)
+    place(obj)
 
 
 def attachAtFaceCentre(obj, body, point=None):
@@ -5349,7 +5749,7 @@ class TextSurfaceApp:
                 cur = self.currentSupport(rec)
                 if cur is None or cur[0] is not obj or cur[1] != sub:
                     # Autre face : celle d'avant les textes, si c'est la même
-                    self.selObj, self.nomFace = deepestSupport(obj, sub)
+                    self.selObj, self.nomFace = deepestSupport(obj, sub, self.bodyLocal(pt))
                 if pt is not None:
                     picked_local = globalPlacement(self.bodyOfFace).inverse().multVec(pt)
             elif rec["kind"] == "flat":
@@ -5583,7 +5983,11 @@ class TextSurfaceApp:
         progressStep("step_union")
         self.doc.recompute()
 
-    def run(self):
+    def run(self, after_update=False):
+        """after_update : la macro vient de remettre des textes à jour (et l'a
+        dit). Une esquisse sélectionnée seule est alors celle qu'on vient de
+        modifier, restée sélectionnée en quittant le Sketcher : pas une
+        demande de la poser."""
 
         # --- Déterminer la police par défaut selon OS ---
         if os.name == 'nt':
@@ -5608,7 +6012,8 @@ class TextSurfaceApp:
                 self.warn(tr("several_sketches_msg"))
                 return
             if not faces and not edges:
-                self.warn(tr("sketch_need_face_msg"))
+                if not after_update:
+                    self.warn(tr("sketch_need_face_msg"))
                 return
             # Même parcours qu'un texte (face, arête d'un anneau, question
             # pour une face ronde) ; l'esquisse est choisie dans la fenêtre
@@ -5666,13 +6071,24 @@ class TextSurfaceApp:
                     return
         self.start(faces[0], edges[0] if edges else None)
 
+    def bodyLocal(self, point):
+        """Point cliqué (repère du document) ramené dans le repère du Body de
+        la face, celui des formes des fonctions ; None s'il n'est pas connu."""
+        if point is None:
+            return None
+        try:
+            return globalPlacement(self.bodyOfFace).inverse().multVec(point)
+        except Exception:
+            return None
+
     def start(self, face_sel, edge_sel=None):
         """Crée le texte de travail et ouvre la fenêtre de réglages, pour la
         face (et l'arête circulaire d'un texte en anneau) choisies."""
         self.selObj, self.nomFace, picked_global = face_sel
         self.bodyOfFace = self.findBodyOf(self.selObj)
         # La face d'avant les textes déjà posés, si elle est la même
-        self.selObj, self.nomFace = deepestSupport(self.selObj, self.nomFace)
+        self.selObj, self.nomFace = deepestSupport(
+            self.selObj, self.nomFace, self.bodyLocal(picked_global))
         edges = [edge_sel] if edge_sel is not None else []
 
         # --- Sélection valide ---
@@ -7000,15 +7416,24 @@ def updateStaleFrozen():
                     recomputeIfNeeded(ss)
                     edge, edge_name, _ = frozenEdge(b, src)
                     p = frozenParams(b)
+                    # Ancrage gardé au même endroit de la face, même si son
+                    # paramétrage a changé
+                    if edge is None:
+                        reanchorFrozen(b, face, p)
                     # Face de forme libre rétrécie : le texte est réduit pour tenir
                     resized = fitFrozenToFace(face, ss, p, edge)
                     if edge is None:
                         # Texte qui sort de la face ou se recouvre : calcul très
-                        # long et pièce abîmée ; on conseille au lieu de calculer
-                        why = textOverflow(face, flatTextShape(ss, p.get("SketchHeight", 0.0)),
-                                           p["AnchorU"], p["AnchorV"], p["UpAxis"],
-                                           p["OffsetX"], p["OffsetY"], p["TextAngle"],
-                                           p["Mirror"])
+                        # long et pièce abîmée ; on conseille au lieu de calculer.
+                        # Face rétrécie sous le texte : il est d'abord ramené sur
+                        # la face, juste assez pour tenir.
+                        text_shape = flatTextShape(ss, p.get("SketchHeight", 0.0))
+                        why = textOverflow(face, text_shape, p["AnchorU"], p["AnchorV"],
+                                           p["UpAxis"], p["OffsetX"], p["OffsetY"],
+                                           p["TextAngle"], p["Mirror"])
+                        if why and getattr(b, "FitsFace", None) is not False \
+                                and fitIntoFace(b, face, text_shape, p):
+                            why = None
                         if why:
                             raise ValueError(tr("overflow_msg").format(why))
                     # De quoi rendre au texte ses anciennes lettres si l'union
@@ -7168,7 +7593,7 @@ def main():
         if not has_selection:
             return
     app = TextSurfaceApp()
-    app.run()
+    app.run(after_update=bool(fixed))
 
 
 if __name__ == "__main__":
