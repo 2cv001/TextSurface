@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/11 11:18"  # YYYY/MM/DD
+__Date__ = "2026/12/11 18:50"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -370,6 +370,8 @@ TRANSLATIONS = {
         # Texte attaché : face retrouvée
         "face_relinked": "TextSurface : {label} – erreur ci-dessus corrigée automatiquement, "
                          "la face support a été retrouvée ({face} de {src}). Rien à faire.\n",
+        "text_refitted": "TextSurface : {label} – la face a rétréci sous le texte : il a été "
+                         "ramené dessus, au plus près de sa place.\n",
         "wrap_fuse_failed": "le texte n'a pas pu être combiné avec la pièce. Il dépasse sans doute "
                             "largement de la face (texte trop grand ou trop long) : réduire la taille "
                             "du texte, ou le déplacer avec Offset X / Offset Y.",
@@ -683,6 +685,8 @@ TRANSLATIONS = {
         # Attached text: face found again
         "face_relinked": "TextSurface: {label} – error above fixed automatically, "
                          "the support face was found again ({face} of {src}). Nothing to do.\n",
+        "text_refitted": "TextSurface: {label} – the face shrank under the text: it was moved "
+                         "back onto it, as close as possible to its place.\n",
         "wrap_fuse_failed": "the text could not be combined with the part. It probably extends far "
                             "beyond the face (text too large or too long): reduce the text size, "
                             "or move it with Offset X / Offset Y.",
@@ -2502,6 +2506,25 @@ def combineWithBase(base, tool, additive, store=None, cleaned=False):
             continue
         if plausible(result):
             return result
+    # Pièce valide mais qu'OpenCascade refuse de combiner avec quoi que ce
+    # soit (« Null shape », vu sur une révolution unie à une protrusion après
+    # modification de son esquisse) : elle passe une fois reconstruite à
+    # partir de ses faces
+    try:
+        rebuilt = Part.Compound([Part.Solid(Part.Shell(s.Faces)) for s in base.Solids])
+        if len(rebuilt.Solids) == 1:
+            rebuilt = rebuilt.Solids[0]
+        if rebuilt.isValid() and abs(rebuilt.Volume - base_volume) <= tol:
+            base = rebuilt
+            for attempt in (lambda: direct(clean), lambda: oneByOne(clean)):
+                try:
+                    result = attempt()
+                except Exception:
+                    continue
+                if plausible(result):
+                    return result
+    except Exception:
+        pass
     raise ValueError(tr("wrap_fuse_failed"))
 
 
@@ -3212,12 +3235,14 @@ def _sameFaceOn(cand, ref, ref_area, samples):
     return None
 
 
-def deepestSupport(obj, sub, picked=None):
+def deepestSupport(obj, sub, picked=None, edge_sel=None):
     """Support d'un nouveau texte : si la face cliquée est sur un texte de la
     macro et existait déjà telle quelle avant lui, on prend celle d'avant (et
     ainsi de suite). Un texte ne dépend alors pas d'un autre : en supprimer ou
     en modifier un ne touche pas les suivants. Une face créée par un texte (le
-    dessus d'un logo en relief) reste sur ce texte. Retourne (objet, face)."""
+    dessus d'un logo en relief) reste sur ce texte. edge_sel : arête
+    circulaire cliquée d'un texte en anneau, (objet, nom, point), que la face
+    gardée doit encore border. Retourne (objet, face)."""
     try:
         ref = obj.Shape.getElement(sub)
         prev = getattr(obj, "BaseFeature", None)
@@ -3234,13 +3259,18 @@ def deepestSupport(obj, sub, picked=None):
             cur, cur_sub = prev, name
             prev = getattr(prev, "BaseFeature", None)
         if isPlanarFace(ref):
-            cur, cur_sub = deepestPlanarFace(cur, cur_sub, ref, picked)
+            circle = None
+            if edge_sel is not None:
+                circle = circleOfEdge(edge_sel[0].Shape.getElement(edge_sel[1]))
+                if circle is None:
+                    return cur, cur_sub
+            cur, cur_sub = deepestPlanarFace(cur, cur_sub, ref, picked, circle)
         return cur, cur_sub
     except Exception:
         return obj, sub
 
 
-def deepestPlanarFace(obj, sub, ref, picked=None):
+def deepestPlanarFace(obj, sub, ref, picked=None, circle=None):
     """Face plane : la même face sur la fonction la plus ancienne qui l'a
     (le Pad qui l'a créée, plutôt que la Révolution fusionnée ensuite). Le
     nom d'une face de Pad résiste bien aux modifications ; celui d'une face
@@ -3249,7 +3279,9 @@ def deepestPlanarFace(obj, sub, ref, picked=None):
     fonction plus ancienne a une face plane dans le même plan, tournée du
     même côté, qui contient le point cliqué (picked, repère du Body), à
     défaut un point intérieur de la face cliquée : c'est la même face, pas
-    une autre du même plan. Retourne (objet, face)."""
+    une autre du même plan. circle : cercle suivi par un texte en anneau ;
+    la face doit encore avoir une arête sur ce cercle (le pied d'un bossage
+    n'existe pas sur la plaque d'avant le bossage). Retourne (objet, face)."""
     point = None
     if picked is not None:
         try:
@@ -3273,7 +3305,8 @@ def deepestPlanarFace(obj, sub, ref, picked=None):
                     continue
                 if abs((f.findPlane().Position - plane.Position).dot(normal)) > 1e-6:
                     continue
-                if f.distToShape(Part.Vertex(point))[0] < 1e-6:
+                if f.distToShape(Part.Vertex(point))[0] < 1e-6 \
+                        and (circle is None or any(onCircle(e, circle) for e in f.Edges)):
                     found = "Face{}".format(i)
                     break
         except Exception:
@@ -3283,6 +3316,13 @@ def deepestPlanarFace(obj, sub, ref, picked=None):
         cur, cur_sub = prev, found
         prev = getattr(prev, "BaseFeature", None)
     return cur, cur_sub
+
+
+def onCircle(edge, circle):
+    """L'arête est-elle un arc du cercle donné (même centre, même rayon) ?"""
+    c = circleOfEdge(edge)
+    return c is not None and (c.Location - circle.Location).Length < 1e-6 \
+        and abs(c.Radius - circle.Radius) < 1e-6
 
 
 def interiorPoint(face):
@@ -3494,18 +3534,18 @@ def faceNormalAt(face, u, v):
         return FreeCAD.Vector()
 
 
-def nearestFace(src, points, axis=None, normal=None, prefer=""):
+def nearestFace(src, points, axis=None, normal=None, prefer="", only=None):
     """Face de src (cylindre, cône…) la plus semblable à une face disparue :
     la plus proche d'un de ses points connus, au même axe et, si la normale
     est connue, tournée du même côté. Une face déplacée perpendiculairement
     à elle-même (diamètre changé, chapeau abaissé) reste la plus semblable :
     l'écart le long de la face compte trois fois plus que l'écart selon sa
     normale (arbre étagé : l'autre cylindre peut être plus proche du point,
-    mais à côté, pas en face). À égalité, la face prefer. Retourne
-    (face, nom)."""
+    mais à côté, pas en face). À égalité, la face prefer. only : noms des
+    seules faces à considérer. Retourne (face, nom)."""
     best = None
     for i, f in enumerate(src.Shape.Faces, 1):
-        if not isWrappable(f):
+        if not isWrappable(f) or (only and "Face{}".format(i) not in only):
             continue
         try:
             score = None
@@ -3791,6 +3831,23 @@ class WrappedText:
             ("App::PropertyFloat", "RingRadius", "Circle radius (last recompute)"),
             # Esquisse enroulée : hauteur du dessin (0 : sa taille dans l'esquisse)
             ("App::PropertyLength", "SketchHeight", "Height of a wrapped sketch drawing (0: its size in the sketch)"),
+            # Normale de la face au point d'ancrage : distingue deux faces
+            # voisines du même type si la face doit être retrouvée
+            ("App::PropertyVector", "FaceNormal", "Face normal at the anchor point (last recompute)"),
+            # Le texte tenait-il sur sa face ? 1 : oui, -1 : non (posé ainsi),
+            # 0 : inconnu. S'il en sort ensuite (face raccourcie), il est
+            # ramené dessus
+            ("App::PropertyInteger", "FitsFace", "Text fitted on its face (last recompute)"),
+            # Texte et réglages au moment où FitsFace a été établi : s'ils ont
+            # changé depuis (texte allongé, décalage…), c'est un choix, le
+            # texte n'est pas déplacé
+            ("App::PropertyString", "FitKey", "Text and settings when FitsFace was set"),
+            # Nom de la face au dernier calcul, que FreeCAD ne renomme pas :
+            # après une modification de la pièce, FreeCAD renomme parfois le
+            # lien Face vers une face voisine (cône du bas d'un double cône,
+            # petit cylindre d'un arbre étagé) alors que l'ancien numéro est
+            # resté le bon
+            ("App::PropertyString", "FaceName", "Support face name at the last recompute"),
         ]
         for typ, name, doc in props:
             if not hasattr(obj, name):
@@ -3798,28 +3855,146 @@ class WrappedText:
                 if name == "UpAxis":
                     obj.UpAxis = UP_AXES + RING_AXES
                     obj.UpAxis = "+V"
-                if name in ("FacePoint", "FaceAxis", "RingCenter", "RingRadius"):
+                if name in ("FacePoint", "FaceAxis", "RingCenter", "RingRadius", "FaceNormal",
+                            "FitsFace", "FaceName", "FitKey"):
                     obj.setEditorMode(name, 2)  # caché
 
     def onDocumentRestored(self, obj):
         self.setProperties(obj)
+        # Texte fait avec une version qui ne mémorisait pas la normale ni le
+        # nom de sa face : relus sur la pièce telle qu'enregistrée, avant
+        # qu'une modification ne la change
+        try:
+            if not getattr(obj, "Edge", None) and obj.Face and obj.Face[1]:
+                src, subs = obj.Face
+                face = src.Shape.getElement(subs[0].lstrip("?"))
+                if obj.FaceNormal.Length == 0:
+                    obj.FaceNormal = faceNormalAt(face, obj.AnchorU, obj.AnchorV)
+                if not obj.FaceName and not subs[0].startswith("?"):
+                    obj.FaceName = subs[0]
+                if obj.FitsFace == 0 and obj.Text:
+                    why = textOverflow(
+                        face, flatTextShape(obj.Text, obj.SketchHeight.Value),
+                        obj.AnchorU, obj.AnchorV, obj.UpAxis, obj.OffsetX.Value,
+                        obj.OffsetY.Value, obj.TextAngle.Value, obj.Mirror)
+                    obj.FitsFace = -1 if why else 1
+                    obj.FitKey = self.fitKey(obj)
+        except Exception:
+            pass
 
     def findFace(self, obj):
         """Face support. Si FreeCAD a perdu sa référence, elle est retrouvée
         par sa position (voir locateFace) et le lien est mis à jour."""
         src, subs = obj.Face
         known = obj.FacePoint.Length > 0 or obj.FaceAxis.Length > 0
+        ring = bool(getattr(obj, "Edge", None))
+        axis = obj.FaceAxis if obj.FaceAxis.Length > 0 else None
         face, new_name, changed = locateFace(
             src, subs[0] if subs else "",
-            obj.FacePoint if known else None,
-            obj.FaceAxis if obj.FaceAxis.Length > 0 else None,
-            planar=bool(getattr(obj, "Edge", None)))
+            obj.FacePoint if known else None, axis, planar=ring)
+        n = getattr(obj, "FaceNormal", None)
+        n = n if n is not None and n.Length > 0 else None
+        if known and not ring and n is not None and obj.FacePoint.Length > 0 \
+                and surfaceDistance(face.Surface, obj.FacePoint) > 1e-4:
+            # La face de ce nom ne passe plus par le dernier point d'ancrage :
+            # elle a bougé, ou le nom désigne une autre face (FreeCAD renomme
+            # parfois le lien vers une voisine ; une esquisse modifiée
+            # renumérote les faces : le chapeau d'une révolution devient le
+            # numéro de sa tranche). Candidates : la face du lien et celle de
+            # l'ancien numéro, si elles sont tournées comme avant ; aucune :
+            # la face de la pièce qui ressemble le plus à l'ancienne.
+            try:
+                names = [new_name]
+                old = getattr(obj, "FaceName", "")
+                if old and old != new_name:
+                    names.append(old)
+                cands = []
+                for nm in names:
+                    try:
+                        f = src.Shape.getElement(nm)
+                    except Exception:
+                        continue
+                    if isWrappable(f) and self.sameFacing(f, obj.FacePoint, n):
+                        cands.append((nm, f))
+                if len(cands) == 1:
+                    n2, f2 = cands[0]
+                    f2 = src.Shape.getElement(n2)
+                else:
+                    f2, n2 = nearestFace(src, [obj.FacePoint], axis, n, new_name,
+                                         only=[nm for nm, f in cands] or None)
+                if n2 != new_name:
+                    face, new_name, changed = f2, n2, True
+            except Exception:
+                pass
         if changed:
             obj.Face = (src, [new_name])
             # Message simple (pas un avertissement) : le problème est réglé
             FreeCAD.Console.PrintMessage(tr("face_relinked").format(
                 label=obj.Label, face=new_name, src=src.Label))
         return face
+
+    @staticmethod
+    def sameFacing(face, point, normal):
+        """La face est-elle tournée comme avant (normale mémorisée) à son
+        point le plus proche de l'ancien point d'ancrage ?"""
+        try:
+            q = face.distToShape(Part.Vertex(point))[1][0][0]
+            u, v = face.Surface.parameter(q)
+            return faceNormalAt(face, u, v).dot(normal) > 0.995
+        except Exception:
+            return False
+
+    @staticmethod
+    def fitKey(obj):
+        """Empreinte du texte et de ses réglages de position."""
+        return repr((textSignature(obj.Text), round(obj.AnchorU, 9), round(obj.AnchorV, 9),
+                     obj.UpAxis, round(obj.OffsetX.Value, 6), round(obj.OffsetY.Value, 6),
+                     round(obj.TextAngle.Value, 6), bool(obj.Mirror),
+                     round(obj.SketchHeight.Value, 6)))
+
+    def keepOnFace(self, obj, face):
+        """Texte qui tenait sur sa face et qui en sort maintenant parce que la
+        face a changé (raccourcie, ou son paramétrage) : ramené sur la face, au
+        plus près de sa dernière place, juste assez pour tenir (fitIntoFace).
+        Un texte posé en dépassant (FitsFace = -1), ou qui sort parce que le
+        texte ou ses réglages ont changé (choix de l'utilisateur, la macro
+        l'en avertit), n'est pas touché. Tant que le texte tient, rien ne
+        change : il suit sa face."""
+        if not hasattr(obj, "FitsFace") or not hasattr(obj, "FitKey"):
+            return
+        try:
+            key = self.fitKey(obj)
+        except Exception:
+            return
+        if key != obj.FitKey:
+            # Texte ou réglages changés : l'état est refait, sans déplacer
+            obj.FitsFace = 0
+            obj.FitKey = key
+        p = dict(AnchorU=obj.AnchorU, AnchorV=obj.AnchorV, UpAxis=obj.UpAxis,
+                 OffsetX=obj.OffsetX.Value, OffsetY=obj.OffsetY.Value,
+                 TextAngle=obj.TextAngle.Value, Mirror=obj.Mirror,
+                 SketchHeight=obj.SketchHeight.Value)
+        try:
+            text_shape = flatTextShape(obj.Text, p["SketchHeight"])
+            why = textOverflow(face, text_shape, p["AnchorU"], p["AnchorV"], p["UpAxis"],
+                               p["OffsetX"], p["OffsetY"], p["TextAngle"], p["Mirror"])
+        except Exception:
+            return
+        if why and obj.FitsFace == 1 and fitIntoFace(obj, face, text_shape, p):
+            if abs(p["AnchorU"] - obj.AnchorU) > 1e-12:
+                obj.AnchorU = p["AnchorU"]
+            if abs(p["AnchorV"] - obj.AnchorV) > 1e-12:
+                obj.AnchorV = p["AnchorV"]
+            why = None
+            FreeCAD.Console.PrintMessage(tr("text_refitted").format(label=obj.Label))
+        # Tient : 1. Sort sans avoir tenu (posé ainsi) : -1. Sort alors qu'il
+        # tenait et ne peut être ramené : reste 1, réessayé au prochain calcul
+        state = 1 if not why else (-1 if obj.FitsFace != 1 else 1)
+        if obj.FitsFace != state:
+            obj.FitsFace = state
+        key = self.fitKey(obj)
+        if obj.FitKey != key:
+            obj.FitKey = key
 
     def findEdge(self, obj):
         """Arête circulaire d'un texte en anneau (None sinon), retrouvée par sa
@@ -3843,6 +4018,8 @@ class WrappedText:
             return
         face = self.findFace(obj)
         edge = self.findEdge(obj)
+        if edge is None:
+            self.keepOnFace(obj, face)
         try:
             if edge is not None:
                 C, n, R, e1, e2 = ringFrame(face, edge)
@@ -3854,6 +4031,12 @@ class WrappedText:
             else:
                 obj.FacePoint = face.valueAt(obj.AnchorU, obj.AnchorV)
                 obj.FaceAxis = surfaceAxis(face.Surface)
+                if hasattr(obj, "FaceNormal"):
+                    obj.FaceNormal = faceNormalAt(face, obj.AnchorU, obj.AnchorV)
+            name = obj.Face[1][0] if obj.Face[1] else ""
+            if hasattr(obj, "FaceName") and name and not name.startswith("?") \
+                    and obj.FaceName != name:
+                obj.FaceName = name
         except Exception:
             pass
         additive = "Additive" in obj.TypeId
@@ -5590,11 +5773,41 @@ class TextSurfaceApp:
         return offset if self.upAxis == band else -offset
 
 
-    def analyseSelection(self):
+    def relocatedElement(self, obj, sub, pt):
+        """Élément sélectionné (« FaceN », « EdgeN ») après une remise à jour
+        des textes par la macro : la pièce a été recalculée, ses faces ont pu
+        être renumérotées. Le nom gardé par la sélection peut ne plus exister,
+        ou désigner une autre face : l'élément est retrouvé par le point
+        cliqué (celui de ce genre le plus proche). None s'il est perdu."""
+        kind = "Face" if sub.startswith("Face") else "Edge"
+        try:
+            current = obj.Shape.getElement(sub)
+        except Exception:
+            current = None
+        if pt is None:
+            return sub if current is not None else None
+        try:
+            body = self.findBodyOf(obj)
+            local = globalPlacement(body).inverse().multVec(pt) if body is not None else pt
+            vertex = Part.Vertex(local)
+            items = obj.Shape.Faces if kind == "Face" else obj.Shape.Edges
+            dists = [(it.distToShape(vertex)[0], i) for i, it in enumerate(items, 1)]
+            if not dists:
+                return None
+            best = min(dists)
+            if current is not None and current.distToShape(vertex)[0] <= best[0] + 1e-6:
+                return sub
+            return "{}{}".format(kind, best[1])
+        except Exception:
+            return sub if current is not None else None
+
+    def analyseSelection(self, after_update=False):
         """Textes existants sélectionnés (dans l'arbre, ou par un clic sur leurs
         lettres), faces et arêtes sélectionnées : [(objet, élément, point
         cliqué global)], et esquisses (dans l'arbre ou par un clic sur un de
-        leurs traits)."""
+        leurs traits). after_update : la macro vient de recalculer des
+        textes, les éléments sélectionnés sont retrouvés par le point cliqué
+        (voir relocatedElement)."""
         texts, faces, edges, sketches = [], [], [], []
 
         def addText(rec):
@@ -5624,6 +5837,12 @@ class TextSurfaceApp:
             points = list(sel.PickedPoints)
             for i, sub in enumerate(subs):
                 pt = points[i] if i < len(points) else None
+                if after_update and sub.split(".")[-1].startswith(("Face", "Edge")):
+                    head, _, last = sub.rpartition(".")
+                    last = self.relocatedElement(obj, last, pt)
+                    if last is None:
+                        continue  # élément disparu : comme non sélectionné
+                    sub = head + "." + last if head else last
                 if sub.split(".")[-1].startswith("Edge"):
                     edges.append((obj, sub.split(".")[-1], pt))
                     continue
@@ -5749,7 +5968,8 @@ class TextSurfaceApp:
                 cur = self.currentSupport(rec)
                 if cur is None or cur[0] is not obj or cur[1] != sub:
                     # Autre face : celle d'avant les textes, si c'est la même
-                    self.selObj, self.nomFace = deepestSupport(obj, sub, self.bodyLocal(pt))
+                    self.selObj, self.nomFace = deepestSupport(obj, sub, self.bodyLocal(pt),
+                                                               edge_sel)
                 if pt is not None:
                     picked_local = globalPlacement(self.bodyOfFace).inverse().multVec(pt)
             elif rec["kind"] == "flat":
@@ -6000,7 +6220,7 @@ class TextSurfaceApp:
         self.FichierPoliceDeCaracteres = loadFontFromIni(DefaultFont)
 
         # --- Analyse de la sélection : faces, et texte existant éventuel ---
-        texts, faces, edges, sketches = self.analyseSelection()
+        texts, faces, edges, sketches = self.analyseSelection(after_update)
         if len(texts) > 1:
             self.warn(tr("several_texts_msg"))
             return
@@ -6088,7 +6308,7 @@ class TextSurfaceApp:
         self.bodyOfFace = self.findBodyOf(self.selObj)
         # La face d'avant les textes déjà posés, si elle est la même
         self.selObj, self.nomFace = deepestSupport(
-            self.selObj, self.nomFace, self.bodyLocal(picked_global))
+            self.selObj, self.nomFace, self.bodyLocal(picked_global), edge_sel)
         edges = [edge_sel] if edge_sel is not None else []
 
         # --- Sélection valide ---
