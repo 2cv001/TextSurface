@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/12 08:35"  # YYYY/MM/DD
+__Date__ = "2026/12/12 09:47"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -177,6 +177,15 @@ TRANSLATIONS = {
         "ring_center_sketch_msg": "le dessin passerait le centre du cercle (ses contours se "
                                    "croiseraient). Pour l'agrandir encore, rapprochez-le de "
                                    "l'arête (Offset Y).",
+        "path_tight_msg": "le tracé tourne trop serré pour la hauteur du texte (rayon de "
+                          "courbure {:.2f} mm sous le texte) : les lettres se replieraient. "
+                          "Réduisez la taille, rapprochez le texte du tracé (Offset Y) ou "
+                          "adoucissez la courbe.",
+        "path_corner_msg": "le tracé fait un angle vif sous le texte : les lettres s'y "
+                           "replieraient. Arrondissez l'angle dans l'esquisse ou déplacez "
+                           "le texte (Offset X).",
+        "path_open_msg": "le tracé doit être une seule ligne ouverte, continue, dans le plan "
+                         "de la face.",
         "limit_reached_msg": "Bloqué à la dernière valeur possible : au-delà, FreeCAD ne peut plus "
                               "construire le texte ou le dessin. {}",
         "tip_sketch_height_flat": "Taille du dessin, comme la taille d'un texte : la hauteur de ses "
@@ -467,6 +476,14 @@ TRANSLATIONS = {
         "ring_center_sketch_msg": "the drawing would go past the centre of the circle (its outlines "
                                    "would cross). To enlarge it further, move it closer to the edge "
                                    "(Offset Y).",
+        "path_tight_msg": "the path turns too tightly for the height of the text (radius of "
+                          "curvature {:.2f} mm under the text): the letters would fold. Reduce "
+                          "the size, move the text closer to the path (Offset Y) or smooth "
+                          "the curve.",
+        "path_corner_msg": "the path has a sharp corner under the text: the letters would fold "
+                           "there. Round the corner in the sketch or move the text (Offset X).",
+        "path_open_msg": "the path must be a single open, continuous line, in the plane of the "
+                         "face.",
         "limit_reached_msg": "Stopped at the last possible value: beyond it, FreeCAD can no "
                               "longer build the text or drawing. {}",
         "tip_sketch_height_flat": "Size of the drawing, like the size of a text: the height of its "
@@ -2209,6 +2226,269 @@ def ringTextSolid(face, edge, text_shape, anchor, up_axis="+R", offset_x=0.0,
             raise ValueError(tr("ring_center_sketch_msg"))
         t = t0 - s * (x + offset_x) / r_ref
         return origin + e1 * (r * math.cos(t)) + e2 * (r * math.sin(t))
+
+    solids = []
+    for f in text_shape.Faces:
+        try:
+            wires = [f.OuterWire] + [w for w in f.Wires if not w.isSame(f.OuterWire)]
+            loops = []
+            for w in wires:
+                edges = []
+                for pts in _chainLoop(w, text_shape.BoundBox.YLength):
+                    curve = Part.BSplineCurve()
+                    curve.interpolate([to3d(x, y) for (x, y) in pts])
+                    edges.append(curve.toShape())
+                loops.append(Part.Wire(edges))
+            glyph = Part.Face(loops, "Part::FaceMakerBullseye")
+            solid = glyph.extrude(n * (a1 - a0))
+            if solid.Volume < 0:
+                solid.reverse()
+            solids.append(solid)
+        except ValueError:
+            raise
+        except Exception as e:
+            FreeCAD.Console.PrintWarning("TextSurface : lettre ignorée ({})\n".format(e))
+    if not solids:
+        raise RuntimeError("Aucune lettre n'a pu être construite")
+    return Part.makeCompound(solids) if len(solids) > 1 else solids[0]
+
+
+# -----------------------------------------------------------------------------
+# Texte le long d'un tracé : sur une face plane, le long d'une ligne ouverte
+# -----------------------------------------------------------------------------
+#
+# Généralisation du texte en anneau : le dessin (texte ou esquisse) est plié le
+# long du tracé. Un point (x, y) du dessin à plat va à la distance x le long du
+# tracé, décalé de y selon la normale au tracé, dans le plan de la face. Le
+# dessin est déformé (pas des lettres rigides posées une à une).
+# Réglages propres au tracé, rangés dans les propriétés communes :
+#   AnchorU = distance (mm), le long du tracé, du milieu du texte ;
+#   UpAxis  = "+P" (texte lu dans le sens du tracé, haut des lettres à sa
+#             gauche, vu du côté de la normale de la face) ou "-P" (lu dans
+#             l'autre sens, haut des lettres de l'autre côté) ;
+#   OffsetY = distance (mm) du milieu des lettres au tracé, vers le haut des
+#             lettres ;
+#   OffsetX = glissement (mm) le long du tracé.
+
+PATH_AXES = ["+P", "-P"]
+
+# Au-delà de cet angle (°) entre deux morceaux du tracé, le coin est vif
+PATH_CORNER_DEG = 1.0
+
+
+def isPathAxis(up_axis):
+    return up_axis in PATH_AXES
+
+
+class PathFrame:
+    """Tracé (fil ouvert) projeté sur le plan d'une face : point et tangente à
+    une distance donnée depuis son début, normale de la face."""
+
+    def __init__(self, face, wire):
+        center, n = faceCenterAndNormal(face)
+        self.n = n
+        self.center = center
+        edges = list(wire.OrderedEdges) if hasattr(wire, "OrderedEdges") else list(wire.Edges)
+        if not edges or wire.isClosed():
+            raise ValueError(tr("path_open_msg"))
+        # Sens de parcours de chaque arête : la suivante part de la fin de la
+        # précédente
+        parts = []
+        end = None
+        for i, e in enumerate(edges):
+            a = e.valueAt(e.FirstParameter)
+            b = e.valueAt(e.LastParameter)
+            if end is None:
+                nxt = edges[1] if len(edges) > 1 else None
+                forward = True
+                if nxt is not None:
+                    da = min((a - v.Point).Length for v in nxt.Vertexes)
+                    db = min((b - v.Point).Length for v in nxt.Vertexes)
+                    forward = db <= da
+            else:
+                forward = (a - end).Length <= (b - end).Length
+                if min((a - end).Length, (b - end).Length) > 1e-4:
+                    raise ValueError(tr("path_open_msg"))
+            parts.append((e, forward, e.Length))
+            end = b if forward else a
+        self.parts = parts
+        self.length = sum(p[2] for p in parts)
+
+    def project(self, p):
+        return p - self.n * (p - self.center).dot(self.n)
+
+    def _locate(self, s):
+        """(arête, sens, distance dans l'arête) pour 0 <= s <= longueur."""
+        acc = 0.0
+        for e, forward, length in self.parts:
+            if s <= acc + length or e is self.parts[-1][0]:
+                return e, forward, min(max(s - acc, 0.0), length)
+            acc += length
+
+    def at(self, s):
+        """(point, tangente unitaire) à la distance s depuis le début, projetés
+        sur le plan de la face. Au-delà des bouts : prolongé en ligne droite."""
+        if s < 0.0 or s > self.length:
+            s_end = 0.0 if s < 0.0 else self.length
+            p, t = self.at(s_end)
+            return p + t * (s - s_end), t
+        e, forward, d = self._locate(s)
+        par = e.getParameterByLength(d if forward else e.Length - d)
+        p = self.project(e.valueAt(par))
+        t = e.tangentAt(par)
+        if not forward:
+            t = -t
+        t = t - self.n * t.dot(self.n)
+        if t.Length < 1e-12:
+            raise ValueError(tr("path_open_msg"))
+        t.normalize()
+        return p, t
+
+    def left(self, t):
+        """Normale au tracé dans le plan de la face, à sa gauche."""
+        return self.n.cross(t)
+
+    def offsetLengths(self, d, step=0.05):
+        """Table (s, longueur) de la courbe parallèle au tracé, à la distance d
+        à sa gauche : le texte y garde sa vraie longueur (comme l'anneau sur
+        le cercle du milieu des lettres). Au-delà des bouts, le tracé est
+        prolongé en ligne droite : même longueur des deux côtés."""
+        count = max(2, int(math.ceil(self.length / step)))
+        table = [(0.0, 0.0)]
+        p_prev, t_prev = self.at(0.0)
+        q_prev = p_prev + self.left(t_prev) * d
+        acc = 0.0
+        for k in range(1, count + 1):
+            s = self.length * k / count
+            p, t = self.at(s)
+            q = p + self.left(t) * d
+            acc += (q - q_prev).Length
+            table.append((s, acc))
+            q_prev = q
+        return table
+
+    @staticmethod
+    def sAtLength(table, length):
+        """Distance le long du tracé pour une longueur prise sur la courbe
+        parallèle (interpolation de la table ; prolongement droit aux bouts)."""
+        if length <= 0.0:
+            return length
+        last_s, last_l = table[-1]
+        if length >= last_l:
+            return last_s + (length - last_l)
+        lo, hi = 0, len(table) - 1
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if table[mid][1] <= length:
+                lo = mid
+            else:
+                hi = mid
+        (s0, l0), (s1, l1) = table[lo], table[hi]
+        return s0 + (s1 - s0) * (length - l0) / (l1 - l0) if l1 > l0 else s0
+
+    @staticmethod
+    def lengthAtS(table, s):
+        if s <= 0.0:
+            return s
+        last_s, last_l = table[-1]
+        if s >= last_s:
+            return last_l + (s - last_s)
+        lo, hi = 0, len(table) - 1
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if table[mid][0] <= s:
+                lo = mid
+            else:
+                hi = mid
+        (s0, l0), (s1, l1) = table[lo], table[hi]
+        return l0 + (l1 - l0) * (s - s0) / (s1 - s0) if s1 > s0 else l0
+
+    def bendRadius(self, s0, s1, side):
+        """Plus petit rayon de courbure du tracé entre s0 et s1 du côté side
+        (+1 : à gauche, -1 : à droite), None si le tracé y est droit ou tourne
+        de l'autre côté. Lève ValueError sur un angle vif."""
+        lo, hi = max(min(s0, s1), 0.0), min(max(s0, s1), self.length)
+        if hi <= lo:
+            return None
+        best = None
+        acc = 0.0
+        prev_t = None
+        for e, forward, length in self.parts:
+            a, b = acc, acc + length
+            acc = b
+            if b < lo or a > hi:
+                prev_t = None
+                continue
+            # Coin à l'entrée de cette arête, s'il est sous le texte
+            if prev_t is not None and lo < a < hi:
+                cos_a = max(-1.0, min(1.0, prev_t.dot(self.at(a + 1e-9)[1])))
+                if math.degrees(math.acos(cos_a)) > PATH_CORNER_DEG:
+                    raise ValueError(tr("path_corner_msg"))
+            prev_t = self.at(min(b - 1e-9, hi))[1]
+            if isinstance(e.Curve, Part.Line) or e.Curve.__class__.__name__ in ("Line", "LineSegment"):
+                continue
+            n = max(16, int(32 * (min(b, hi) - max(a, lo)) / max(length, 1e-9)))
+            for k in range(n + 1):
+                s = max(a, lo) + (min(b, hi) - max(a, lo)) * k / n
+                ds = min(1e-3, length / 1000.0)
+                p1, t1 = self.at(max(s - ds, a))
+                p2, t2 = self.at(min(s + ds, b))
+                turn = t1.cross(t2).dot(self.n)  # > 0 : tourne à gauche
+                step = (p2 - p1).Length
+                if step < 1e-12 or abs(turn) < 1e-12:
+                    continue
+                kappa = math.asin(max(-1.0, min(1.0, turn))) / step
+                if kappa * side > 0:
+                    r = 1.0 / abs(kappa)
+                    if best is None or r < best:
+                        best = r
+        return best
+
+
+def pathTextSolid(face, wire, text_shape, anchor, up_axis="+P", offset_x=0.0,
+                  offset_y=0.0, lift=0.0, angle=0.0, mirror=False, depth=1.0,
+                  additive=True):
+    """Volume du dessin plié le long du tracé wire (repère de la forme de la
+    face). Chaque lettre est dessinée à plat dans le plan de la face, puis
+    extrudée le long de la normale. angle : sans effet ici (le tracé donne
+    l'orientation)."""
+    if not isPlanarFace(face):
+        raise ValueError(tr("path_open_msg"))
+    frame = PathFrame(face, wire)
+    n = frame.n
+    sgn = -1.0 if up_axis == "-P" else 1.0
+    bb = text_shape.BoundBox
+    # Vérification : courbure sous le texte, du côté où se trouve chaque bord
+    # des lettres (le côté intérieur d'un virage replie le dessin)
+    d_chk = sgn * offset_y
+    tbl = frame.offsetLengths(d_chk, step=0.5) if abs(d_chk) > 1e-9 else None
+    l0 = PathFrame.lengthAtS(tbl, anchor) if tbl else anchor
+    s_a = PathFrame.sAtLength(tbl, l0 + sgn * (bb.XMin + offset_x)) if tbl else l0 + sgn * (bb.XMin + offset_x)
+    s_b = PathFrame.sAtLength(tbl, l0 + sgn * (bb.XMax + offset_x)) if tbl else l0 + sgn * (bb.XMax + offset_x)
+    for y in (bb.YMin + offset_y, bb.YMax + offset_y):
+        if abs(y) < 1e-9:
+            continue
+        side = sgn * (1.0 if y > 0 else -1.0)
+        r = frame.bendRadius(s_a, s_b, side)
+        if r is not None and abs(y) >= 0.98 * r:
+            raise ValueError(tr("path_tight_msg").format(r))
+    if additive:
+        a0, a1 = lift - OVERLAP, lift + depth
+    else:
+        a0, a1 = lift + OVERLAP, lift - depth
+    lift_vec = n * a0
+    # Longueurs prises sur la courbe parallèle au milieu des lettres
+    d_mid = sgn * offset_y
+    table = frame.offsetLengths(d_mid) if abs(d_mid) > 1e-9 else None
+    l_anchor = PathFrame.lengthAtS(table, anchor) if table else anchor
+
+    def to3d(x, y):
+        if mirror:
+            x = -x
+        length = l_anchor + sgn * (x + offset_x)
+        s = PathFrame.sAtLength(table, length) if table else length
+        p, t = frame.at(s)
+        return p + frame.left(t) * (sgn * (y + offset_y)) + lift_vec
 
     solids = []
     for f in text_shape.Faces:
