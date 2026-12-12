@@ -4431,9 +4431,37 @@ class WrappedTextShape(WrappedText):
                 and "Restore" not in obj.State:
             obj.touch()  # défigé : les lettres rejoignent la pièce
 
+    # Propriétés connues de cette version (WrappedText et WrappedTextShape)
+    KNOWN_PROPS = {"Face", "Text", "AnchorU", "AnchorV", "UpAxis", "OffsetX", "OffsetY", "Lift",
+                   "TextAngle", "Mirror", "Depth", "FacePoint", "FaceAxis", "Edge", "RingCenter",
+                   "RingRadius", "SketchHeight", "FaceNormal", "FitsFace", "FitKey", "FaceName",
+                   "Additive", "Frozen", "SourceKey", "Path"}
+
+    def unknownProps(self, obj):
+        """Propriétés TextSurface que cette version ne connaît pas : texte fait
+        avec une version plus récente de la macro (texte le long d'un tracé…).
+        Elle ne saurait pas le recalculer : il garde sa forme enregistrée."""
+        try:
+            return [p for p in obj.PropertiesList
+                    if obj.getGroupOfProperty(p) == "TextSurface" and p not in self.KNOWN_PROPS]
+        except Exception:
+            return []
+
+    def newerVersion(self, obj):
+        unknown = self.unknownProps(obj)
+        if unknown and obj.Name not in NEWER_WARNED:
+            NEWER_WARNED.add(obj.Name)
+            FreeCAD.Console.PrintWarning(
+                "TextSurface : {} a été fait avec une version plus récente de la macro "
+                "(propriété {}) : laissé tel quel. Lance cette version pour le modifier.\n"
+                .format(obj.Label, ", ".join(unknown)))
+        return bool(unknown)
+
     def execute(self, obj):
         if getattr(obj, "Frozen", False) or not obj.Face or not obj.Text:
             return  # figé : la forme enregistrée reste
+        if self.newerVersion(obj):
+            return  # version plus récente : la forme enregistrée reste
         if getattr(obj, "Path", None) is not None:
             obj.Shape = self.pathLetters(obj)
         else:
@@ -4488,6 +4516,8 @@ class WrappedTextShape(WrappedText):
         modifié sans la macro) ? Une lettre figée ne l'est jamais."""
         if getattr(obj, "Frozen", False) or not obj.Face or not obj.Text:
             return False
+        if self.newerVersion(obj):
+            return False  # pas compris par cette version : pas de rattrapage
         try:
             if obj.SourceKey and obj.SourceKey != self.sourceKey(obj):
                 return True
@@ -4508,6 +4538,7 @@ class WrappedTextShape(WrappedText):
 
 
 CATCH_UP_DOCS = set()
+NEWER_WARNED = set()  # objets d'une version plus récente déjà signalés
 
 
 def scheduleCatchUp(doc):
