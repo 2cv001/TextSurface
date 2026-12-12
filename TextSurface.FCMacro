@@ -2445,6 +2445,42 @@ class PathFrame:
         return best
 
 
+def pathWire(path_obj, face_src):
+    """Fil du tracé (esquisse de lignes ouvertes), dans le repère de la forme
+    de face_src. Lève ValueError s'il n'est pas une seule ligne ouverte."""
+    shape = path_obj.Shape.copy()
+    body_p = path_obj.getParentGeoFeatureGroup() if hasattr(path_obj, "getParentGeoFeatureGroup") else None
+    body_f = face_src.getParentGeoFeatureGroup() if hasattr(face_src, "getParentGeoFeatureGroup") else None
+    if body_p is not body_f:
+        # Esquisse hors du Body de la face : ramenée dans son repère
+        to_global = globalPlacement(body_p) if body_p is not None else FreeCAD.Placement()
+        to_local = globalPlacement(body_f).inverse() if body_f is not None else FreeCAD.Placement()
+        shape.Placement = to_local.multiply(to_global).multiply(shape.Placement)
+    edges = shape.Edges
+    if not edges:
+        raise ValueError(tr("path_open_msg"))
+    try:
+        groups = Part.sortEdges(edges)
+    except Exception:
+        groups = [edges]
+    if len(groups) != 1:
+        raise ValueError(tr("path_open_msg"))
+    wire = Part.Wire(groups[0])
+    if wire.isClosed():
+        raise ValueError(tr("path_open_msg"))
+    return wire
+
+
+def pathSignature(path_obj):
+    """Empreinte du tracé : change si sa forme ou sa place changent."""
+    try:
+        sh = path_obj.Shape
+        bb = sh.BoundBox
+        return "{:.6f}|{:.4f}|{:.4f}|{:.4f}|{:.4f}".format(sh.Length, bb.XMin, bb.YMin, bb.XMax, bb.YMax)
+    except Exception:
+        return ""
+
+
 def pathTextSolid(face, wire, text_shape, anchor, up_axis="+P", offset_x=0.0,
                   offset_y=0.0, lift=0.0, angle=0.0, mirror=False, depth=1.0,
                   additive=True):
@@ -4119,7 +4155,7 @@ class WrappedText:
         par sa position (voir locateFace) et le lien est mis à jour."""
         src, subs = obj.Face
         known = obj.FacePoint.Length > 0 or obj.FaceAxis.Length > 0
-        ring = bool(getattr(obj, "Edge", None))
+        ring = bool(getattr(obj, "Edge", None)) or getattr(obj, "Path", None) is not None
         axis = obj.FaceAxis if obj.FaceAxis.Length > 0 else None
         face, new_name, changed = locateFace(
             src, subs[0] if subs else "",
@@ -4362,6 +4398,9 @@ class WrappedTextShape(WrappedText):
             # Texte et réglages du dernier calcul : à l'ouverture d'un fichier
             # modifié ailleurs (sans la macro), les lettres en retard sont refaites
             ("App::PropertyString", "SourceKey", "Text and settings at the last recompute"),
+            # Texte le long d'un tracé (face plane) : AnchorU = place du milieu du
+            # texte, en fraction de la longueur du tracé (0.5 : au milieu)
+            ("App::PropertyXLink", "Path", "Sketch of open lines followed by the text (planar face)"),
         ]
         for typ, name, doc in props:
             if not hasattr(obj, name):
@@ -4377,6 +4416,15 @@ class WrappedTextShape(WrappedText):
         except Exception:
             pass
         WrappedText.setProperties(self, obj)
+        # Haut des lettres le long d'un tracé : « +P » / « -P »
+        try:
+            axes = obj.getEnumerationsOfProperty("UpAxis")
+            if "+P" not in axes:
+                current = obj.UpAxis
+                obj.UpAxis = list(axes) + [a for a in PATH_AXES if a not in axes]
+                obj.UpAxis = current
+        except Exception:
+            pass
 
     def onChanged(self, obj, prop):
         if prop == "Frozen" and not getattr(obj, "Frozen", True) \
@@ -4386,7 +4434,10 @@ class WrappedTextShape(WrappedText):
     def execute(self, obj):
         if getattr(obj, "Frozen", False) or not obj.Face or not obj.Text:
             return  # figé : la forme enregistrée reste
-        obj.Shape = self.letters(obj, obj.Additive)
+        if getattr(obj, "Path", None) is not None:
+            obj.Shape = self.pathLetters(obj)
+        else:
+            obj.Shape = self.letters(obj, obj.Additive)
         key = self.sourceKey(obj)
         if obj.SourceKey != key:
             obj.SourceKey = key
@@ -4395,11 +4446,36 @@ class WrappedTextShape(WrappedText):
         WrappedText.onDocumentRestored(self, obj)
         scheduleCatchUp(obj.Document)
 
+    def pathLetters(self, obj):
+        """Lettres le long du tracé, sur la face plane retrouvée."""
+        face = self.findFace(obj)
+        src = obj.Face[0]
+        wire = pathWire(obj.Path, src)
+        frame = PathFrame(face, wire)
+        anchor = obj.AnchorU * frame.length
+        try:
+            p, t = frame.at(anchor)
+            if (obj.FacePoint - p).Length > 1e-9:
+                obj.FacePoint = p
+            if (obj.FaceAxis - frame.n).Length > 1e-9:
+                obj.FaceAxis = frame.n
+            name = obj.Face[1][0] if obj.Face[1] else ""
+            if name and not name.startswith("?") and obj.FaceName != name:
+                obj.FaceName = name
+        except Exception:
+            pass
+        up = obj.UpAxis if isPathAxis(obj.UpAxis) else "+P"
+        return pathTextSolid(face, wire, flatTextShape(obj.Text, obj.SketchHeight.Value), anchor,
+                             up, obj.OffsetX.Value, obj.OffsetY.Value, obj.Lift.Value,
+                             obj.TextAngle.Value, obj.Mirror, obj.Depth.Value, obj.Additive)
+
     @staticmethod
     def sourceKey(obj):
         """Ce qui détermine les lettres, hors de la pièce : forme du texte et
         réglages."""
         values = [textSignature(obj.Text)]
+        if getattr(obj, "Path", None) is not None:
+            values.append(pathSignature(obj.Path))
         for name in ("AnchorU", "AnchorV", "UpAxis", "OffsetX", "OffsetY", "Lift", "TextAngle",
                      "Mirror", "Depth", "SketchHeight", "Additive"):
             value = getattr(obj, name)
@@ -4417,6 +4493,10 @@ class WrappedTextShape(WrappedText):
                 return True
             src, subs = obj.Face
             face = src.Shape.getElement((subs[0] if subs else "").lstrip("?"))
+            if getattr(obj, "Path", None) is not None:
+                frame = PathFrame(face, pathWire(obj.Path, src))
+                p = frame.at(obj.AnchorU * frame.length)[0]
+                return (p - obj.FacePoint).Length > 1e-6
             if getattr(obj, "Edge", None):
                 link = obj.Edge
                 edge = link[0].Shape.getElement(link[1][0].lstrip("?"))
@@ -4460,7 +4540,7 @@ def catchUpTextShapes(name):
 
 
 def makeTextShape(doc, name, additive, face_obj, face_name, text_obj, edge_name=None,
-                  module=None, **params):
+                  module=None, path_obj=None, **params):
     """Lettres d'un texte enroulé (WrappedTextShape), à ranger dans un Booléen.
     module : la copie de la macro, d'où vient la classe (pour que FreeCAD la
     retrouve à la réouverture du fichier)."""
@@ -4473,6 +4553,8 @@ def makeTextShape(doc, name, additive, face_obj, face_name, text_obj, edge_name=
         obj.Edge = (face_obj, [edge_name])
     obj.Text = text_obj
     obj.Additive = additive
+    if path_obj is not None:
+        obj.Path = path_obj
     for key, val in params.items():
         setattr(obj, key, val)
     return obj
