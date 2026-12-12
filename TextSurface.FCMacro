@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/11 19:46"  # YYYY/MM/DD
+__Date__ = "2026/12/12 08:35"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -146,10 +146,8 @@ TRANSLATIONS = {
                       "Face plane : l'esquisse (ou un clone, si elle sert déjà, vient d'un "
                       "autre Body ou change de taille) est attachée à la face, puis un Pad ou une Cavité "
                       "FreeCAD la prend comme profil.\nFace courbe, ou anneau : "
-                      "elle est enroulée comme un texte (figée ou attachée).\nOn la modifie "
-                      "ensuite dans le Sketcher ; sur face courbe, le résultat ne suit que si "
-                      "« Texte attaché à la face » est coché. Sinon, il suffit de relancer "
-                      "la macro pour que la nouvelle esquisse soit replacée.",
+                      "elle est enroulée comme un texte.\nOn la modifie ensuite dans le "
+                      "Sketcher : le résultat suit, sauf si « Figé » est coché.",
         "tip_source_edit": "La source d'un texte existant ne se change pas.",
         "several_sketches_msg": "Sélectionnez une seule esquisse (et la face où la poser).",
         "sketch_need_face_msg": "Sélectionnez aussi la face où poser l'esquisse.",
@@ -207,47 +205,19 @@ TRANSLATIONS = {
         "step_text": "Calcul du texte",
         "step_overlap": "Recherche des lettres qui se chevauchent",
         "step_union": "Union avec la pièce",
-        "parametric_checkbox": "Texte attaché à la face (suit les modifications de la pièce)",
-        "parametric_tooltip": "Décoché : le texte est figé. Il suit la pièce déplacée ou tournée, mais "
-                              "pas un changement de forme de la face (rayon…), du texte ou de "
-                              "l'esquisse : il suffit de relancer la macro pour le remettre à jour. "
-                              "Le fichier fonctionne sur n'importe quel ordinateur.\n"
-                              "Coché : le texte reste attaché à la face et suit la pièce tout de suite, "
-                              "mais le fichier dépend de cette macro.",
-        "parametric_warn_title": "Attention : texte attaché à la face",
-        "parametric_warn_text":
-            "<b>Texte attaché (case cochée)</b><br>"
-            "Le texte reste lié à la face choisie. Si vous modifiez la pièce (rayon, hauteur, "
-            "position…), il se recalcule et suit la surface. Vous pouvez aussi modifier plus tard "
-            "son contenu, sa profondeur ou sa position dans les propriétés.<br>"
-            "Pour cela, la macro dépose le fichier <i>{file}</i> dans le dossier "
-            "<i>{folder}</i>.<br><br>"
-            "<b>Texte figé (case décochée, recommandé)</b><br>"
-            "Le texte est calculé une seule fois, au moment où vous validez. Il suit la pièce "
-            "déplacée ou tournée (sauf sur une surface de forme libre), mais pas un changement "
-            "de forme de la face (rayon, angle du cône…) : il reste alors où il était, et peut "
-            "flotter au-dessus de la surface ou s'y enfoncer. Pour le remettre en place, "
-            "relancez la macro : elle recalcule les textes figés qui ne sont plus à jour. "
-            "En contrepartie, le fichier fonctionne sur "
-            "n'importe quel ordinateur.<br><br>"
-            "<b>Le risque du texte attaché</b><br>"
-            "Le recalcul du texte attaché dépend du code de cette macro. Sur un ordinateur où "
-            "la macro n'a jamais été lancée :<br>"
-            "&nbsp;&nbsp;• le texte ne sera PAS recalculé ;<br>"
-            "&nbsp;&nbsp;• toute modification faite AVANT le texte (rayon, hauteur…) sera PERDUE "
-            "dans la pièce finale, SANS AUCUN message d'erreur ;<br>"
-            "&nbsp;&nbsp;• les fonctions placées APRÈS le texte seront calculées sur une pièce "
-            "périmée ;<br>"
-            "&nbsp;&nbsp;• la pièce semblera correcte, mais elle sera fausse.<br><br>"
-            "N'attachez le texte que si vous ne partagez pas ce fichier, ou si chaque personne "
-            "qui le reçoit lance la macro une fois avant de modifier la pièce (l'ouvrir puis "
-            "la fermer suffit).",
-        "parametric_warn_question": "Attacher quand même le texte à la face ?",
-        "parametric_warn_yes": "J'ai compris, attacher le texte",
-        "parametric_warn_no": "Non, garder le texte figé",
+        "frozen_checkbox": "Figé (calcul plus rapide, le texte ne suit plus la pièce)",
+        "frozen_tooltip": "Décoché (par défaut) : le texte suit tout de suite les modifications de "
+                          "la pièce, du texte et de ses réglages.\n"
+                          "Coché : les lettres ne sont plus recalculées ; la pièce se recalcule plus "
+                          "vite, mais le texte reste où il est.\n"
+                          "Dans les deux cas, le fichier fonctionne sur n'importe quel ordinateur : "
+                          "sans la macro, le texte reste simplement où il est (comme figé), et la "
+                          "pièce reste juste. La case est aussi la propriété Frozen des lettres "
+                          "(Shape_…), modifiable à tout moment.",
         "repaired_title": "Textes réactivés",
-        "repaired_msg": "{} texte(s) (attachés ou sur plusieurs lignes) ont été réactivés. Ils sont "
-                        "de nouveau recalculés, sur cet ordinateur et aux prochaines ouvertures.",
+        "repaired_msg": "{} texte(s) ont été réactivés (fichier enregistré sur un ordinateur "
+                        "sans la macro). Ils suivent de nouveau la pièce, sur cet ordinateur et "
+                        "aux prochaines ouvertures.",
 
         # Boutons
         "btn_apply": "Aperçu",
@@ -468,9 +438,8 @@ TRANSLATIONS = {
                       "(or a clone, if it is already used, in another Body or resized) is attached "
                       "to the face, then a FreeCAD Pad or Pocket uses it as its profile.\n"
                       "Curved face, or ring: it is wrapped like a text "
-                      "(frozen or attached).\nEdit it afterwards in the Sketcher; on a curved "
-                      "face, the result follows only if \"Text attached to the face\" is checked. "
-                      "Otherwise, just run the macro again to put the new sketch back in place.",
+                      ".\nEdit it afterwards in the Sketcher: the result follows, unless "
+                      "\"Frozen\" is checked.",
         "tip_source_edit": "The source of an existing text cannot be changed.",
         "several_sketches_msg": "Select a single sketch (and the face to put it on).",
         "sketch_need_face_msg": "Also select the face to put the sketch on.",
@@ -526,46 +495,19 @@ TRANSLATIONS = {
         "step_text": "Computing the text",
         "step_overlap": "Looking for overlapping letters",
         "step_union": "Union with the part",
-        "parametric_checkbox": "Text attached to the face (follows changes to the part)",
-        "parametric_tooltip": "Unchecked: the text is frozen. It follows the part when it is moved or "
-                              "turned, but not a change of shape of the face (radius…), of the text "
-                              "or of the sketch: just run the macro again to update it. The file "
-                              "works on any computer.\n"
-                              "Checked: the text stays attached to the face and follows the part at "
-                              "once, but the file depends on this macro.",
-        "parametric_warn_title": "Warning: text attached to the face",
-        "parametric_warn_text":
-            "<b>Attached text (box checked)</b><br>"
-            "The text stays linked to the chosen face. If you modify the part (radius, height, "
-            "position…), it is recomputed and follows the surface. You can also change its "
-            "content, depth or position later in the properties.<br>"
-            "To do so, the macro places the file <i>{file}</i> in the folder "
-            "<i>{folder}</i>.<br><br>"
-            "<b>Frozen text (box unchecked, recommended)</b><br>"
-            "The text is computed only once, when you click OK. It follows the part when it is "
-            "moved or turned (except on a free-form surface), but not a change of shape of the "
-            "face (radius, cone angle…): it then stays where it was, and may float above the "
-            "surface or sink into it. To put it back, run the macro again: it "
-            "recomputes the frozen texts that are out of date. In return, the file works "
-            "on any computer.<br><br>"
-            "<b>The risk of attached text</b><br>"
-            "Recomputing attached text depends on the code of this macro. On a computer where "
-            "the macro has never been run:<br>"
-            "&nbsp;&nbsp;• the text will NOT be recomputed;<br>"
-            "&nbsp;&nbsp;• any change made BEFORE the text (radius, height…) will be LOST "
-            "in the final part, WITHOUT ANY error message;<br>"
-            "&nbsp;&nbsp;• features placed AFTER the text will be computed on an outdated "
-            "part;<br>"
-            "&nbsp;&nbsp;• the part will look right, but it will be wrong.<br><br>"
-            "Only attach the text if you do not share this file, or if everyone who receives "
-            "it runs the macro once before modifying the part (opening and closing it is "
-            "enough).",
-        "parametric_warn_question": "Attach the text to the face anyway?",
-        "parametric_warn_yes": "I understand, attach the text",
-        "parametric_warn_no": "No, keep frozen text",
+        "frozen_checkbox": "Frozen (faster computing, the text no longer follows the part)",
+        "frozen_tooltip": "Unchecked (default): the text follows changes to the part, to the text "
+                          "and to its settings at once.\n"
+                          "Checked: the letters are no longer recomputed; the part recomputes "
+                          "faster, but the text stays where it is.\n"
+                          "Either way, the file works on any computer: without the macro, the "
+                          "text just stays where it is (as if frozen), and the part stays right. "
+                          "The box is also the Frozen property of the letters (Shape_…), which "
+                          "can be changed at any time.",
         "repaired_title": "Texts reactivated",
-        "repaired_msg": "{} text(s) (attached or multi-line) have been reactivated. They are "
-                        "recomputed again, on this computer and the next time the file is opened.",
+        "repaired_msg": "{} text(s) have been reactivated (file saved on a computer without "
+                        "the macro). They follow the part again, on this computer and the next "
+                        "time the file is opened.",
 
         # Buttons
         "btn_apply": "Preview",
@@ -3160,6 +3102,11 @@ def findTextRecord(obj):
             return dict(kind="flat", feature=obj, ss=ss, additive=obj.TypeId == "PartDesign::Pad")
         return None
     if obj.TypeId == "PartDesign::Boolean":
+        letters = textShapeOf(obj)
+        if letters is not None:
+            # Réglages dans les lettres (tool) ; la fonction du Body : le Booléen
+            return dict(kind="shape", feature=obj, tool=letters, ss=letters.Text,
+                        additive=obj.Type == "Fuse")
         if getattr(obj, "TSKind", "") == "frozen":
             return dict(kind="frozen", feature=obj, ss=frozenShapeString(obj),
                         additive=obj.Type == "Fuse")
@@ -3169,11 +3116,11 @@ def findTextRecord(obj):
         return None
     # ShapeString ou forme d'un texte figé : remonter d'un niveau à la fonction
     # (pas plus : une face support sélectionnée n'est pas le texte)
-    if not (isShapeString(obj) or obj.TypeId == "Part::Feature"):
+    if not (isShapeString(obj) or obj.TypeId == "Part::Feature" or isTextShape(obj)):
         return None
     for parent in obj.InList:
         if parent.TypeId in ("PartDesign::Pad", "PartDesign::Pocket", "PartDesign::Boolean") \
-                or isAttachedText(parent):
+                or isAttachedText(parent) or isTextShape(parent):
             rec = findTextRecord(parent)
             if rec:
                 return rec
@@ -3200,6 +3147,8 @@ def textToolShape(rec):
     try:
         if rec["kind"] == "frozen":
             return frozenToolShape(f)
+        if rec["kind"] == "shape":
+            return rec["tool"].Shape.copy()
         # Pad / Cavité : FreeCAD garde la forme des lettres dans le repère de
         # la fonction (tourné pour un texte sur une face verticale, par
         # exemple) ; on la ramène dans le repère du Body.
@@ -3252,7 +3201,7 @@ def deepestSupport(obj, sub, picked=None, edge_sel=None):
         samples = [Part.Vertex(pt) for pt in ref.OuterWire.discretize(8)]
         cur, cur_sub = obj, sub
         while prev is not None and (findTextRecord(cur) or {}).get("kind") in \
-                ("frozen", "attached", "flat"):
+                ("frozen", "attached", "flat", "shape"):
             name = _sameFaceOn(prev, ref, ref_area, samples)
             if name is None:
                 break
@@ -4037,6 +3986,25 @@ class WrappedText:
     def execute(self, obj):
         if not obj.Face or not obj.Text:
             return
+        additive = "Additive" in obj.TypeId
+        tool = self.letters(obj, additive)
+        obj.AddSubShape = tool
+        base = obj.BaseFeature.Shape if obj.BaseFeature else None
+        if base is None or base.isNull():
+            result = tool
+        else:
+            def store(shape):
+                obj.AddSubShape = shape
+                return obj.AddSubShape
+            result = combineWithBase(base, tool, additive, store)
+            obj.AddSubShape = tool
+        if len(result.Solids) == 1:
+            result = result.Solids[0]
+        obj.Shape = result
+
+    def letters(self, obj, additive):
+        """Volume des lettres (repère du Body), sur la face retrouvée ; met à
+        jour la mémoire de la face (point, axe, normale, nom)."""
         face = self.findFace(obj)
         edge = self.findEdge(obj)
         if edge is None:
@@ -4060,24 +4028,10 @@ class WrappedText:
                 obj.FaceName = name
         except Exception:
             pass
-        additive = "Additive" in obj.TypeId
-        tool = wrappedTextSolid(
+        return wrappedTextSolid(
             face, flatTextShape(obj.Text, obj.SketchHeight.Value), obj.AnchorU, obj.AnchorV, obj.UpAxis,
             obj.OffsetX.Value, obj.OffsetY.Value, obj.Lift.Value,
             obj.TextAngle.Value, obj.Mirror, obj.Depth.Value, additive, edge)
-        obj.AddSubShape = tool
-        base = obj.BaseFeature.Shape if obj.BaseFeature else None
-        if base is None or base.isNull():
-            result = tool
-        else:
-            def store(shape):
-                obj.AddSubShape = shape
-                return obj.AddSubShape
-            result = combineWithBase(base, tool, additive, store)
-            obj.AddSubShape = tool
-        if len(result.Solids) == 1:
-            result = result.Solids[0]
-        obj.Shape = result
 
     # Sérialisation (rien à stocker : tout est dans les propriétés)
     def dumps(self):
@@ -4100,6 +4054,145 @@ def makeWrappedText(body, name, additive, face_obj, face_name, text_obj, edge_na
     if edge_name:
         obj.Edge = (face_obj, [edge_name])
     obj.Text = text_obj
+    for key, val in params.items():
+        setattr(obj, key, val)
+    return obj
+
+
+class WrappedTextShape(WrappedText):
+    """Proxy des objets Part::FeaturePython « lettres d'un texte enroulé »,
+    rangés dans un Booléen PartDesign qui les ajoute à la pièce (ou les en
+    retire). Avec la copie de la macro, les lettres suivent la face, le texte
+    et leurs réglages (propriétés). Sans elle (autre ordinateur), FreeCAD
+    garde leur dernière forme, enregistrée dans le fichier : le Booléen, objet
+    standard, se recalcule, et le texte se comporte comme un texte figé, sans
+    rien abîmer. Le nom de cette classe est enregistré dans les fichiers : il
+    ne doit jamais changer."""
+
+    def setProperties(self, obj):
+        # Liens XLink : depuis l'intérieur du Booléen, un lien ordinaire vers
+        # la pièce le met en erreur dans FreeCAD 1.1 (« Null shape »)
+        props = [
+            ("App::PropertyXLinkSub", "Face", "Support face"),
+            ("App::PropertyXLink", "Text", "ShapeString or sketch to wrap"),
+            ("App::PropertyXLinkSub", "Edge", "Circular edge followed by a ring text (planar face)"),
+            ("App::PropertyBool", "Additive", "Raised text (true) or engraved text (false)"),
+            ("App::PropertyBool", "Frozen", "Do not recompute the letters: faster, but the text no "
+                                            "longer follows the part, the text or its settings"),
+            # Texte et réglages du dernier calcul : à l'ouverture d'un fichier
+            # modifié ailleurs (sans la macro), les lettres en retard sont refaites
+            ("App::PropertyString", "SourceKey", "Text and settings at the last recompute"),
+        ]
+        for typ, name, doc in props:
+            if not hasattr(obj, name):
+                obj.addProperty(typ, name, "TextSurface", doc)
+                if name == "Additive":
+                    obj.setEditorMode(name, 1)  # lecture seule : le Booléen décide
+                if name == "SourceKey":
+                    obj.setEditorMode(name, 2)  # caché
+        # Figer ne demande pas de recalcul (la forme reste) ; défiger, si
+        # (voir onChanged)
+        try:
+            obj.setPropertyStatus("Frozen", "NoRecompute")
+        except Exception:
+            pass
+        WrappedText.setProperties(self, obj)
+
+    def onChanged(self, obj, prop):
+        if prop == "Frozen" and not getattr(obj, "Frozen", True) \
+                and "Restore" not in obj.State:
+            obj.touch()  # défigé : les lettres rejoignent la pièce
+
+    def execute(self, obj):
+        if getattr(obj, "Frozen", False) or not obj.Face or not obj.Text:
+            return  # figé : la forme enregistrée reste
+        obj.Shape = self.letters(obj, obj.Additive)
+        key = self.sourceKey(obj)
+        if obj.SourceKey != key:
+            obj.SourceKey = key
+
+    def onDocumentRestored(self, obj):
+        WrappedText.onDocumentRestored(self, obj)
+        scheduleCatchUp(obj.Document)
+
+    @staticmethod
+    def sourceKey(obj):
+        """Ce qui détermine les lettres, hors de la pièce : forme du texte et
+        réglages."""
+        values = [textSignature(obj.Text)]
+        for name in ("AnchorU", "AnchorV", "UpAxis", "OffsetX", "OffsetY", "Lift", "TextAngle",
+                     "Mirror", "Depth", "SketchHeight", "Additive"):
+            value = getattr(obj, name)
+            value = getattr(value, "Value", value)
+            values.append("{:.9g}".format(value) if isinstance(value, float) else str(value))
+        return "|".join(values)
+
+    def isStale(self, obj):
+        """Lettres en retard sur la pièce, le texte ou les réglages (fichier
+        modifié sans la macro) ? Une lettre figée ne l'est jamais."""
+        if getattr(obj, "Frozen", False) or not obj.Face or not obj.Text:
+            return False
+        try:
+            if obj.SourceKey and obj.SourceKey != self.sourceKey(obj):
+                return True
+            src, subs = obj.Face
+            face = src.Shape.getElement((subs[0] if subs else "").lstrip("?"))
+            if getattr(obj, "Edge", None):
+                link = obj.Edge
+                edge = link[0].Shape.getElement(link[1][0].lstrip("?"))
+                C, n, R, e1, e2 = ringFrame(face, edge)
+                return (C - obj.RingCenter).Length > 1e-6 or abs(R - obj.RingRadius) > 1e-6
+            return (face.valueAt(obj.AnchorU, obj.AnchorV) - obj.FacePoint).Length > 1e-6
+        except Exception:
+            return True  # face introuvable : le calcul la retrouvera
+
+
+CATCH_UP_DOCS = set()
+
+
+def scheduleCatchUp(doc):
+    """Rattrapage des lettres en retard, une fois le document entièrement
+    ouvert (pendant l'ouverture, la pièce n'est pas encore lue)."""
+    if not FreeCAD.GuiUp or doc.Name in CATCH_UP_DOCS:
+        return
+    CATCH_UP_DOCS.add(doc.Name)
+    name = doc.Name
+    QtCore.QTimer.singleShot(0, lambda: catchUpTextShapes(name))
+
+
+def catchUpTextShapes(name):
+    """Lettres en retard (fichier modifié sur un ordinateur sans la macro) :
+    refaites, puis la pièce est recalculée. Retourne leur nombre."""
+    CATCH_UP_DOCS.discard(name)
+    doc = FreeCAD.listDocuments().get(name)
+    if doc is None:
+        return 0
+    stale = [o for o in doc.Objects if isTextShape(o) and hasattr(o.Proxy, "isStale")
+             and o.Proxy.isStale(o)]
+    if not stale:
+        return 0
+    for obj in stale:
+        obj.touch()
+    doc.recompute()
+    FreeCAD.Console.PrintMessage(
+        "TextSurface : {} texte(s) remis à jour à l'ouverture\n".format(len(stale)))
+    return len(stale)
+
+
+def makeTextShape(doc, name, additive, face_obj, face_name, text_obj, edge_name=None,
+                  module=None, **params):
+    """Lettres d'un texte enroulé (WrappedTextShape), à ranger dans un Booléen.
+    module : la copie de la macro, d'où vient la classe (pour que FreeCAD la
+    retrouve à la réouverture du fichier)."""
+    obj = doc.addObject("Part::FeaturePython", name)
+    (module.WrappedTextShape if module is not None else WrappedTextShape)(obj)
+    if FreeCAD.GuiUp:
+        obj.ViewObject.Proxy = 0
+    obj.Face = (face_obj, [face_name])
+    if edge_name:
+        obj.Edge = (face_obj, [edge_name])
+    obj.Text = text_obj
+    obj.Additive = additive
     for key, val in params.items():
         setattr(obj, key, val)
     return obj
@@ -4947,8 +5040,8 @@ class EdgePicker(QtGui.QDialog):
 
 def isRingRecord(rec):
     """Texte en anneau (face plane + arête circulaire) ?"""
-    feat = rec.get("feature")
-    if rec["kind"] == "attached":
+    feat = rec.get("tool") or rec.get("feature")
+    if rec["kind"] in ("attached", "shape"):
         return bool(getattr(feat, "Edge", None))
     if rec["kind"] == "frozen":
         return isFrozenRing(feat)
@@ -4957,8 +5050,8 @@ def isRingRecord(rec):
 
 def storedRingEdge(rec, src):
     """Nom actuel, sur src, de l'arête suivie par un texte en anneau."""
-    feat = rec["feature"]
-    if rec["kind"] == "attached":
+    feat = rec.get("tool") or rec["feature"]
+    if rec["kind"] in ("attached", "shape"):
         link = feat.Edge
         known = feat.RingRadius > 0
         return locateCircleEdge(src, link[1][0] if link[1] else "",
@@ -5508,17 +5601,7 @@ class TextSurfaceApp:
         if self.curved:
             p, additive = self.wrapParams()
             labels = useLabels(self.doc, TEXT_SOURCE_LABEL, additive)
-            module = loadWrapModule() if self.dlg.parametricCheck.isChecked() else None
-            if module is not None:
-                # Paramétrique : suit les modifications de la pièce
-                feat = module.makeWrappedText(
-                    self.bodyOfFace, "Wrap", additive, self.selObj, self.nomFace, ss,
-                    edge_name=self.ringEdge, **p)
-                feat.Label = labels["wrap"]
-                ss.Label = labels["text"]
-                ss.Visibility = False
-            else:
-                self.makeFrozenText(labels, additive, p)
+            self.makeShapeText(labels, additive, p)
 
         else:
             feat = None
@@ -5545,6 +5628,7 @@ class TextSurfaceApp:
 
         progressStep("step_union")
         self.doc.recompute()
+        self.applyPendingFrozen()
 
     def startSketchTransaction(self):
         """Aperçu et texte de travail (non enregistrés pour Annuler) retirés,
@@ -5577,7 +5661,6 @@ class TextSurfaceApp:
         sk = self.sketch
         p, additive = self.wrapParams()
         labels = useLabels(self.doc, sk.Label, additive)
-        module = loadWrapModule() if self.dlg.parametricCheck.isChecked() else None
         self.startSketchTransaction()
         if needsSketchCopy(sk, self.bodyOfFace, curved=True):
             src = makeSketchCopy(sk, self.bodyOfFace, labels["copy"])
@@ -5588,16 +5671,12 @@ class TextSurfaceApp:
                 # FreeCAD) ; son placement ne compte pas pour un dessin enroulé.
                 sk.MapMode = "Deactivated"
                 sk.AttachmentSupport = None
-        if module is not None:
-            feat = module.makeWrappedText(self.bodyOfFace, "Wrap", additive, self.selObj,
-                                          self.nomFace, src, edge_name=self.ringEdge, **p)
-            feat.Label = labels["wrap"]
-        else:
-            self.makeFrozenText(labels, additive, p, src=src)
+        self.makeShapeText(labels, additive, p, src=src)
         # L'esquisse reste comme elle était (visible ou non) : à plat, elle ne
         # se confond pas avec le dessin enroulé, et l'utilisateur la retrouve
         progressStep("step_union")
         self.doc.recompute()
+        self.applyPendingFrozen()
 
     def placeFlatSketch(self, feat, holder):
         """Modification d'une esquisse posée à plat : son profil (l'esquisse ou
@@ -5683,6 +5762,45 @@ class TextSurfaceApp:
         values.update(TSKind="sketch", BaseOffset=base, SketchCenter=self.sketchCenter)
         storeProps(feat, SKETCH_PROPS, values)
         self.doc.recompute()
+
+    def makeShapeText(self, labels, additive, p, src=None):
+        """Texte enroulé : lettres calculées par un objet Python
+        (WrappedTextShape), ajoutées à la pièce (ou retirées) par un Booléen
+        PartDesign. Avec la macro, elles suivent la face, le texte et leurs
+        réglages ; sans elle, le texte reste où il est, comme figé, sans rien
+        abîmer. Si la copie de la macro ne peut pas être installée : texte figé
+        d'avant."""
+        module = loadWrapModule()
+        if module is None:
+            return self.makeFrozenText(labels, additive, p, src=src)
+        ss = src if src is not None else self.nouvelleShapeString
+        recomputeIfNeeded(ss)
+        self.takeCheckedTool()  # volume de vérification : l'objet le refait
+        letters = makeTextShape(self.doc, "Shape", additive, self.selObj, self.nomFace, ss,
+                                edge_name=self.ringEdge, module=module, **p)
+        letters.Label = labels["shape"]
+        letters.Visibility = False
+        boolean = self.bodyOfFace.newObject("PartDesign::Boolean", "Boolean")
+        boolean.Label = labels["frozen"]
+        boolean.Type = "Fuse" if additive else "Cut"
+        useBodyFrame(boolean)
+        if getattr(boolean, "Refine", False):
+            boolean.Refine = False
+        boolean.addObjects([letters])
+        self.pendingFrozen = (letters, self.dlg.frozenCheck.isChecked())
+        if isShapeString(ss):
+            ss.Label = labels["text"]
+        if ss is not self.sketch:
+            ss.Visibility = False  # ShapeString ou clone : cachés ; l'esquisse, non
+        return boolean
+
+    def applyPendingFrozen(self):
+        """Case Figé, posée après le premier calcul des lettres (figées
+        d'emblée, elles n'auraient jamais été calculées)."""
+        pending, self.pendingFrozen = getattr(self, "pendingFrozen", None), None
+        if pending is not None and pending[1] and not pending[0].Frozen:
+            pending[0].Frozen = True
+            pending[0].purgeTouched()  # forme à jour : rien à recalculer
 
     def makeFrozenText(self, labels, additive, p, src=None):
         """Texte figé : volume calculé une fois, ajouté par un Booléen PartDesign.
@@ -5996,8 +6114,9 @@ class TextSurfaceApp:
             elif rec["kind"] == "flat":
                 sup = ss.AttachmentSupport
                 self.selObj, self.nomFace = sup[0][0], sup[0][1][0]
-            elif rec["kind"] == "attached":
-                self.selObj, self.nomFace = feat.Face[0], feat.Face[1][0]
+            elif rec["kind"] in ("attached", "shape"):
+                holder = rec.get("tool") or feat
+                self.selObj, self.nomFace = holder.Face[0], holder.Face[1][0]
             else:
                 src, face, name, changed = frozenFace(feat)
                 self.selObj, self.nomFace = src, name
@@ -6112,8 +6231,9 @@ class TextSurfaceApp:
             if rec["kind"] == "flat":
                 sup = ss.AttachmentSupport
                 return sup[0][0], sup[0][1][0]
-            if rec["kind"] == "attached":
-                return feat.Face[0], feat.Face[1][0]
+            if rec["kind"] in ("attached", "shape"):
+                holder = rec.get("tool") or feat
+                return holder.Face[0], holder.Face[1][0]
             return feat.Document.getObject(feat.FaceObject), feat.FaceName
         except Exception:
             return None
@@ -6142,7 +6262,8 @@ class TextSurfaceApp:
                          TextAngle=0.0, Mirror=mirror)
             v["Depth"] = feat.Length.Value
             return v
-        if rec["kind"] == "attached":
+        if rec["kind"] in ("attached", "shape"):
+            feat = rec.get("tool") or feat
             return dict(AnchorU=feat.AnchorU, AnchorV=feat.AnchorV, UpAxis=feat.UpAxis,
                         OffsetX=feat.OffsetX.Value, OffsetY=feat.OffsetY.Value,
                         Lift=feat.Lift.Value, TextAngle=feat.TextAngle.Value,
@@ -6207,7 +6328,14 @@ class TextSurfaceApp:
             storeProps(feat, spec, params)
         else:
             p, _ = self.wrapParams()
-            if rec["kind"] == "attached":
+            if rec["kind"] in ("attached", "shape"):
+                if rec["kind"] == "shape":
+                    feat = rec["tool"]
+                    # Lettres recalculées avec les nouveaux réglages, même si
+                    # elles étaient figées ; la case Figé est reposée après
+                    self.pendingFrozen = (feat, self.dlg.frozenCheck.isChecked())
+                    if feat.Frozen:
+                        feat.Frozen = False
                 if feat.Face[0] is not self.selObj or feat.Face[1][0] != self.nomFace:
                     feat.Face = (self.selObj, [self.nomFace])
                 if self.ringEdge:
@@ -6223,6 +6351,7 @@ class TextSurfaceApp:
                             self.ringEdgeShape(), self.ringEdge or "")
         progressStep("step_union")
         self.doc.recompute()
+        self.applyPendingFrozen()
 
     def run(self, after_update=False):
         """after_update : la macro vient de remettre des textes à jour (et l'a
@@ -6721,13 +6850,12 @@ class TextAdjustDialog(QtGui.QDialog):
         cavityLayout.addWidget(self.cavityCheck)
         layout.addRow(tr("cavity_label"), cavityLayout)
 
-        # --- Texte paramétrique (faces courbes uniquement) ---
-        self.parametricCheck = QtGui.QCheckBox(tr("parametric_checkbox"))
-        self.parametricCheck.setChecked(False)
-        self.parametricCheck.toggled.connect(self.onParametricToggled)
-        layout.addRow(self.parametricCheck)
-        # Sur une face plane, le Pad PartDesign est toujours paramétrique
-        self.parametricCheck.setVisible(app.curved)
+        # --- Texte figé (faces courbes uniquement) : décoché, il suit la pièce ---
+        self.frozenCheck = QtGui.QCheckBox(tr("frozen_checkbox"))
+        self.frozenCheck.setChecked(False)
+        layout.addRow(self.frozenCheck)
+        # Sur une face plane, le Pad PartDesign suit toujours la pièce
+        self.frozenCheck.setVisible(app.curved)
 
         # --- Raison d'un aperçu impossible (cachée tant que tout va bien) ---
         self.errorLabel = QtGui.QLabel()
@@ -6797,7 +6925,7 @@ class TextAdjustDialog(QtGui.QDialog):
         self.setWindowTitle(tr("edit_window_title"))
         widgets = (self.mirrorCheck, self.xSpin, self.ySpin, self.zSpin, self.rotSpin,
                    self.padSpin, self.cavitySpin, self.padCheck, self.cavityCheck,
-                   self.parametricCheck)
+                   self.frozenCheck)
         for w in widgets:
             w.blockSignals(True)
         self.mirrorCheck.setChecked(bool(values["Mirror"]))
@@ -6809,17 +6937,20 @@ class TextAdjustDialog(QtGui.QDialog):
         self.padCheck.setChecked(additive)
         self.cavityCheck.setChecked(not additive)
         (self.padSpin if additive else self.cavitySpin).setValue(values["Depth"])
-        self.parametricCheck.setChecked(rec["kind"] == "attached")
+        self.frozenCheck.setChecked(rec["kind"] == "frozen"
+                                    or bool(getattr(rec.get("tool"), "Frozen", False)))
         for w in widgets:
             w.blockSignals(False)
         if self.app.sketch is not None:
             self.app.sketchHeight = values.get("SketchHeight", 0.0) or 0.0
-        # Le type de texte ne change pas en modification
-        for w in (self.padCheck, self.cavityCheck, self.parametricCheck):
+        # Le type de texte ne change pas en modification ; Figé, si (nouveau
+        # type de texte seulement)
+        for w in (self.padCheck, self.cavityCheck):
             w.setEnabled(False)
+        self.frozenCheck.setEnabled(rec["kind"] == "shape")
 
         # Réglages pilotés par une expression : affichés, mais pas modifiables ici
-        feat, ss = rec["feature"], rec["ss"]
+        feat, ss = rec.get("tool") or rec["feature"], rec["ss"]
         depth_prop = "Length" if rec["kind"] == "flat" else "Depth"
         bound = [(ss, "String", (self.textEdit,)),
                  (ss, "FontFile", (self.fontEdit, self.fontBtn)),
@@ -6830,9 +6961,9 @@ class TextAdjustDialog(QtGui.QDialog):
         if self.app.sketch is not None:
             # Esquisse enroulée : la hauteur du dessin remplace la taille du texte
             bound = [b for b in bound if b[1] != "Size"]
-            if rec["kind"] == "attached":
+            if rec["kind"] in ("attached", "shape"):
                 bound.append((feat, "SketchHeight", (self.sizeSpin,)))
-        if rec["kind"] == "attached":
+        if rec["kind"] in ("attached", "shape"):
             bound += [(feat, "OffsetX", (self.xSpin,)), (feat, "OffsetY", (self.ySpin,)),
                       (feat, "Lift", (self.zSpin,)), (feat, "TextAngle", (self.rotSpin,)),
                       (feat, "Mirror", (self.mirrorCheck,)),
@@ -6872,7 +7003,7 @@ class TextAdjustDialog(QtGui.QDialog):
             self.padCheck: "tip_pad",
             self.cavitySpin: "tip_cavity_depth",
             self.cavityCheck: "tip_cavity",
-            self.parametricCheck: "parametric_tooltip",
+            self.frozenCheck: "frozen_tooltip",
             self.inwardCheck: "tip_ring_inward",
             self.livePreviewCheck: "tip_live",
             self.helpBtn: "tip_help",
@@ -6897,27 +7028,6 @@ class TextAdjustDialog(QtGui.QDialog):
             self.app.finish(accepted=False)
         self.close()
         self.deleteLater()
-
-    def onParametricToggled(self, checked):
-        if not checked:
-            return
-        box = QtGui.QMessageBox(self)
-        box.setIcon(QtGui.QMessageBox.Warning)
-        box.setWindowTitle(tr("parametric_warn_title"))
-        box.setTextFormat(QtCore.Qt.RichText)
-        box.setText(tr("parametric_warn_text").format(
-            file=WRAP_MODULE + ".py", folder=wrapModuleDir()))
-        box.setInformativeText(tr("parametric_warn_question"))
-        yes = box.addButton(tr("parametric_warn_yes"), QtGui.QMessageBox.AcceptRole)
-        no = box.addButton(tr("parametric_warn_no"), QtGui.QMessageBox.RejectRole)
-        box.setDefaultButton(no)
-        box.setEscapeButton(no)
-        # exec() avec PySide6 (FreeCAD 1.2+), exec_() avec PySide2
-        (getattr(box, "exec", None) or box.exec_)()
-        if box.clickedButton() is not yes:
-            self.parametricCheck.blockSignals(True)
-            self.parametricCheck.setChecked(False)
-            self.parametricCheck.blockSignals(False)
 
     def onAccept(self):
         sketch = self.app.sketch is not None
@@ -7567,6 +7677,19 @@ def showHelp():
     QtGui.QDesktopServices.openUrl(QtCore.QUrl(README_URL))
 
 
+def isTextShape(obj):
+    """Lettres d'un texte enroulé (WrappedTextShape), repérables par leurs
+    propriétés, même si leur code n'est pas chargé."""
+    return (obj.TypeId == "Part::FeaturePython" and hasattr(obj, "AnchorU")
+            and hasattr(obj, "Additive") and hasattr(obj, "Face"))
+
+
+def textShapeOf(boolean):
+    """Lettres (WrappedTextShape) rangées dans un Booléen, ou None."""
+    tool = frozenToolObject(boolean)
+    return tool if tool is not None and isTextShape(tool) else None
+
+
 def isAttachedText(obj):
     """Texte attaché créé par cette macro (repérable par ses propriétés)."""
     return (obj.TypeId in ("PartDesign::FeatureAdditivePython",
@@ -7584,6 +7707,10 @@ def repairAttachedTexts():
         for obj in doc.Objects:
             if isAttachedText(obj) and type(obj.Proxy).__name__ != "WrappedText":
                 broken.append(obj)
+            elif isTextShape(obj) and type(obj.Proxy).__name__ != "WrappedTextShape":
+                # Fichier enregistré sur un ordinateur sans la macro : les
+                # lettres ont perdu leur classe, leurs réglages sont intacts
+                broken.append(obj)
     if not broken:
         return 0
     module = loadWrapModule()
@@ -7591,7 +7718,7 @@ def repairAttachedTexts():
         return 0
     docs = set()
     for obj in broken:
-        module.WrappedText(obj)
+        (module.WrappedTextShape if isTextShape(obj) else module.WrappedText)(obj)
         if FreeCAD.GuiUp and obj.ViewObject and obj.ViewObject.Proxy is None:
             obj.ViewObject.Proxy = 0
         obj.touch()
@@ -7805,8 +7932,15 @@ def main():
             None, tr("repaired_title"), tr("repaired_msg").format(repaired))
         return
     fixed = []
+    recomputed = False
     if FreeCAD.ActiveDocument is not None:
         doc = FreeCAD.ActiveDocument
+        if any("Touched" in o.State for o in doc.Objects):
+            # Pièce modifiée mais pas encore recalculée (esquisse changée…) :
+            # le texte serait calculé sur l'ancienne forme, et son point de
+            # centre sur la nouvelle (texte décalé hors de la face)
+            doc.recompute()
+            recomputed = True
         migrateTexts(doc)
         if any(flatTextBroken(r["ss"]) for r in
                (findTextRecord(o) for o in doc.Objects
@@ -7834,7 +7968,9 @@ def main():
         if not has_selection:
             return
     app = TextSurfaceApp()
-    app.run(after_update=bool(fixed))
+    # Après un recalcul, les éléments sélectionnés sont retrouvés par le point
+    # cliqué (leur nom a pu changer)
+    app.run(after_update=bool(fixed) or recomputed)
 
 
 if __name__ == "__main__":
