@@ -41,8 +41,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 ## 2. Usage
 
 1. In a PartDesign Body, click the face to write on: a planar face, or a curved face (cylinder, cone, torus, sphere, surface of revolution, free-form surface).
-   - On a planar face, the text is centred on the face, wherever you click.
-   - On a curved face, the text is centred **where you click**.
+   - The text is centred **where you click**.
    - To write **in a ring** on a planar face, also select (Ctrl+click) one of its circular edges, or click only that edge: see [Text in a ring](#text-in-a-ring-along-a-circular-edge). On a round face (disc, ring), the macro asks anyway.
    - To put a **sketch** on the face instead of a text, choose it in the **Source** list of the window, or also select it (Ctrl+click): see [A sketch instead of a text](#a-sketch-instead-of-a-text).
 2. Run the macro. The text (or its preview on a curved face) appears, together with the settings window.
@@ -142,8 +141,7 @@ If the view had been rotated (for example to look at the part from the right), t
 
 ### Centre of the text
 
-- **Planar face**: the text is centred on the centre of the face (its centre of mass), wherever you click. For an L- or U-shaped face, this point may fall outside the face: use Offset X and Y.
-- **Curved face**: the text is centred **on the clicked point**. Without a click (face selected in the tree), it is centred in the middle of the face.
+The text is centred **on the clicked point**. Without a click (face selected in the tree), it is centred in the middle of the face.
 
 ## 5. Planar faces
 
@@ -170,7 +168,7 @@ The **Source** list offers the sketches made only of closed outlines; on a curve
 Once the sketch is chosen:
 
 - the Text, Font and Size fields are greyed out: the drawing is changed in the Sketcher;
-- the centre of the drawing (centre of its bounding box) goes where a text would go (centre of a planar face, clicked point of a curved face), at scale 1:1, with the top of the drawing chosen from the view;
+- the centre of the drawing (centre of its bounding box) goes where a text would go (clicked point), at scale 1:1, with the top of the drawing chosen from the view;
 - Offset X / Y / Z, Rotation, Mirror, Pad and Pocket work as for a text, with the same preview;
 - choosing **Text** again in the list brings the text back with its settings.
 
@@ -318,7 +316,7 @@ Pad or Pocket, frozen or attached text: these choices do not change when editing
 
 ### Moving a text to another face
 
-Select the text (click its letters) **and** the new face, then run the macro. The text is placed on the new face like a new text: centred on the face (planar face) or on the clicked point (curved face), oriented from the view. Its other settings are kept.
+Select the text (click its letters) **and** the new face, then run the macro. The text is placed on the new face like a new text: centred on the clicked point, oriented from the view. Its other settings are kept.
 
 A text can only be moved to a face of the same type:
 
@@ -414,8 +412,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 ## 2. Utilisation
 
 1. Dans un Body PartDesign, cliquer sur la face où écrire : une face plane, ou une face courbe (cylindre, cône, tore, sphère, surface de révolution, surface libre).
-   - Sur une face plane, le texte est centré sur la face, quel que soit l'endroit du clic.
-   - Sur une face courbe, le texte est centré **à l'endroit du clic**.
+   - Le texte est centré **à l'endroit du clic**.
    - Pour écrire **en anneau** sur une face plane, sélectionner aussi (Ctrl+clic) une de ses arêtes circulaires, ou cliquer seulement cette arête : voir [Texte en anneau](#texte-en-anneau-le-long-dune-arête-circulaire). Sur une face ronde (disque, anneau), la macro pose de toute façon la question.
    - Pour poser une **esquisse** sur la face à la place d'un texte, la choisir dans la liste **Source** de la fenêtre, ou la sélectionner aussi (Ctrl+clic) : voir [Une esquisse à la place du texte](#une-esquisse-à-la-place-du-texte).
 2. Lancer la macro. Le texte (ou son aperçu sur une face courbe) apparaît, avec la fenêtre de réglages.
@@ -515,8 +512,7 @@ Si la vue avait été tournée (par exemple pour regarder la pièce depuis la dr
 
 ### Le centre du texte
 
-- **Face plane** : le texte est centré sur le centre de la face (son centre de gravité), quel que soit l'endroit du clic. Pour une face en L ou en U, ce point peut tomber hors de la face : utiliser alors Offset X et Y.
-- **Face courbe** : le texte est centré **sur le point cliqué**. Sans clic (face sélectionnée dans l'arborescence), il est centré au milieu de la face.
+Le texte est centré **sur le point cliqué**. Sans clic (face sélectionnée dans l'arborescence), il est centré au milieu de la face.
 
 ## 5. Faces planes
 
@@ -543,7 +539,7 @@ La liste **Source** propose les esquisses faites uniquement de contours fermés 
 Une fois l'esquisse choisie :
 
 - les champs Texte, Police et Taille sont grisés : le dessin se modifie dans le Sketcher ;
-- le centre du dessin (centre de son encombrement) va là où irait un texte (centre d'une face plane, point cliqué d'une face courbe), à l'échelle 1:1, avec le haut du dessin choisi d'après la vue ;
+- le centre du dessin (centre de son encombrement) va là où irait un texte (point cliqué), à l'échelle 1:1, avec le haut du dessin choisi d'après la vue ;
 - Offset X / Y / Z, Rotation, Miroir, Pad et Cavité fonctionnent comme pour un texte, avec le même aperçu ;
 - revenir à **Texte** dans la liste fait réapparaître le texte avec ses réglages.
 
@@ -691,7 +687,7 @@ Pad ou Cavité, texte figé ou attaché : ces choix ne changent pas en modificat
 
 ### Déplacer un texte sur une autre face
 
-Sélectionner le texte (clic sur ses lettres) **et** la nouvelle face, puis lancer la macro. Le texte se place sur la nouvelle face comme un nouveau texte : centré sur la face (face plane) ou sur le point cliqué (face courbe), orienté d'après la vue. Ses autres réglages sont gardés.
+Sélectionner le texte (clic sur ses lettres) **et** la nouvelle face, puis lancer la macro. Le texte se place sur la nouvelle face comme un nouveau texte : centré sur le point cliqué, orienté d'après la vue. Ses autres réglages sont gardés.
 
 Le déplacement n'est possible que vers une face du même type :
 
