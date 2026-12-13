@@ -6,7 +6,7 @@
 
 > ⚠️ **Beta version**: it works well in our tests, but it is still young. Save a copy of your file before trying it, and tell us what goes wrong ([Issues](https://github.com/2cv001/TextSurface/issues)): every report helps make it better. Thank you!
 
-FreeCAD macro that writes raised or engraved text, on one or several lines, on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere, a surface of revolution or a free-form surface (loft, imported B-spline). On a planar face, the text can also follow a circle, in a ring. On any of these faces, the text can be replaced by a sketch (logo, shapes, Sketcher text).
+FreeCAD macro that writes raised or engraved text, on one or several lines, on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere, a surface of revolution or a free-form surface (loft, imported B-spline). On a planar face, the text can also follow a circle, in a ring, or a line drawn in a sketch. On any of these faces, the text can be replaced by a sketch (logo, shapes, Sketcher text).
 
 Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
 
@@ -43,6 +43,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 1. In a PartDesign Body, click the face to write on: a planar face, or a curved face (cylinder, cone, torus, sphere, surface of revolution, free-form surface).
    - The text is centred **where you click**.
    - To write **in a ring** on a planar face, also select (Ctrl+click) one of its circular edges, or click only that edge: see [Text in a ring](#text-in-a-ring-along-a-circular-edge). On a round face (disc, ring), the macro asks anyway.
+   - To write **along a line** drawn in a sketch, click that line: see [Text along a path](#text-along-a-path-sketch-line).
    - To put a **sketch** on the face instead of a text, choose it in the **Source** list of the window, or also select it (Ctrl+click): see [A sketch instead of a text](#a-sketch-instead-of-a-text).
 2. Run the macro. The text (or its preview on a curved face) appears, together with the settings window.
 3. Type the text (**Enter** starts a new line), choose the font, the size, Pad (raised) or Pocket (engraved)…
@@ -216,6 +217,22 @@ In this mode, the settings follow the circle:
 
 As on a cylinder, the text is **frozen** or **attached** (see [section 7](#7-frozen-text-or-text-attached-to-the-face)): the macro stores the face and the edge, and finds them again if FreeCAD renames them. If the circle changes (radius, position), an attached text follows it at once, a frozen text the next time the macro is run.
 
+### Text along a path (sketch line)
+
+On a planar face, the text can follow a line drawn in a sketch: straight lines, arcs, B-splines, joined end to end. Draw the line in a sketch of the part's Body. The line must lie **within the face** when the face is seen from the front: the sketch is in the plane of the face or parallel to it, or the line lies in the plane of a side face, inside its outline. Click the line in the 3D view (or in the Sketcher), then run the macro. The face can also be selected with it (Ctrl+click). The same sketch can hold several lines, for several texts: the text follows the line of the clicked segment, up to the first sharp corner.
+
+If several faces can receive the text, they are shown in colour: click the one to write on. To click the line more easily, hide the part: the macro shows it again.
+
+The text is placed where you click, on the line. In this mode:
+
+| Setting | Purpose |
+|---|---|
+| Offset X | Slides the text along the line (mm). |
+| Offset Y | Distance from the line to the middle of the letters (mm). It follows the text size until you change it. |
+| Flip the text | Puts the text on the other side of the line: it then reads the other way. |
+
+As in a ring, the text is **frozen** or **attached** (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). A red message warns when the text goes off the face.
+
 ## 6. Curved faces
 
 A PartDesign Pad can only push a flat profile in a straight line. On a curved surface, the macro **wraps** the text:
@@ -377,7 +394,7 @@ Frozen texts created with a version of the macro older than this feature did not
 
 > ⚠️ **Version bêta** : elle fonctionne bien dans nos essais, mais elle est encore jeune. Gardez une copie de votre fichier avant de l'essayer, et dites-nous ce qui ne va pas ([Issues](https://github.com/2cv001/TextSurface/issues)) : chaque retour aide à l'améliorer. Merci !
 
-Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère, surface de révolution ou surface libre (lissage, B-spline importée). Sur une face plane, le texte peut aussi suivre un cercle, en anneau. Sur toutes ces faces, le texte peut être remplacé par une esquisse (logo, formes, texte du Sketcher).
+Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère, surface de révolution ou surface libre (lissage, B-spline importée). Sur une face plane, le texte peut aussi suivre un cercle, en anneau, ou un trait dessiné dans une esquisse. Sur toutes ces faces, le texte peut être remplacé par une esquisse (logo, formes, texte du Sketcher).
 
 On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide.
 
@@ -414,6 +431,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 1. Dans un Body PartDesign, cliquer sur la face où écrire : une face plane, ou une face courbe (cylindre, cône, tore, sphère, surface de révolution, surface libre).
    - Le texte est centré **à l'endroit du clic**.
    - Pour écrire **en anneau** sur une face plane, sélectionner aussi (Ctrl+clic) une de ses arêtes circulaires, ou cliquer seulement cette arête : voir [Texte en anneau](#texte-en-anneau-le-long-dune-arête-circulaire). Sur une face ronde (disque, anneau), la macro pose de toute façon la question.
+   - Pour écrire **le long d'un trait** dessiné dans une esquisse, cliquer ce trait : voir [Texte le long d'un tracé](#texte-le-long-dun-tracé-trait-desquisse).
    - Pour poser une **esquisse** sur la face à la place d'un texte, la choisir dans la liste **Source** de la fenêtre, ou la sélectionner aussi (Ctrl+clic) : voir [Une esquisse à la place du texte](#une-esquisse-à-la-place-du-texte).
 2. Lancer la macro. Le texte (ou son aperçu sur une face courbe) apparaît, avec la fenêtre de réglages.
 3. Saisir le texte (**Entrée** passe à la ligne), choisir la police, la taille, Pad (relief) ou Cavité (gravure)…
@@ -586,6 +604,22 @@ Dans ce mode, les réglages suivent le cercle :
 | Haut des lettres vers le centre | Cochée : haut des lettres vers le centre (texte lu dans le sens inverse des aiguilles d'une montre) ; décochée : vers l'extérieur. |
 
 Comme sur un cylindre, le texte est **figé** ou **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)) : la macro mémorise la face et l'arête, et les retrouve si FreeCAD les renomme. Si le cercle change (rayon, position), un texte attaché le suit aussitôt, un texte figé au prochain lancement de la macro.
+
+### Texte le long d'un tracé (trait d'esquisse)
+
+Sur une face plane, le texte peut suivre un trait dessiné dans une esquisse : droites, arcs, B-splines, mis bout à bout. Dessiner le trait dans une esquisse du Body de la pièce. Le trait doit se trouver **à l'intérieur de la face** quand on regarde la face de face : l'esquisse est dans le plan de la face ou parallèle à lui, ou bien le trait est dans le plan d'une face de côté, à l'intérieur de son contour. Cliquer le trait dans la vue 3D (ou dans le Sketcher), puis lancer la macro. On peut aussi sélectionner la face avec (Ctrl+clic). Une même esquisse peut contenir plusieurs traits, pour plusieurs textes : le texte suit la ligne du segment cliqué, jusqu'au premier angle vif.
+
+Si plusieurs faces peuvent recevoir le texte, elles s'affichent en couleur : cliquer celle où écrire. Pour cliquer le trait plus facilement, masquer la pièce : la macro la réaffiche.
+
+Le texte est placé à l'endroit du clic, sur le trait. Dans ce mode :
+
+| Réglage | Rôle |
+|---|---|
+| Offset X | Fait glisser le texte le long du trait (mm). |
+| Offset Y | Distance entre le trait et le milieu des lettres (mm). Elle suit la taille du texte tant qu'on ne la change pas. |
+| Retourner le texte | Fait passer le texte de l'autre côté du trait : il se lit alors dans l'autre sens. |
+
+Comme en anneau, le texte est **figé** ou **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). Un message rouge prévient quand le texte sort de la face.
 
 ## 6. Faces courbes
 
