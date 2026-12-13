@@ -11,7 +11,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/13 13:09"  # YYYY/MM/DD
+__Date__ = "2026/12/13 14:14"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -2786,13 +2786,16 @@ def planarFaceUnderPath(sketch, body, subs=None):
     return (found[0][0], found[0][1], None) if found else None
 
 
-def planarFacesUnderPath(sketch, body, subs=None):
+def planarFacesUnderPath(sketch, body, subs=None, view_dir=None):
     """Faces planes de la pièce (Tip du Body) sous la ligne suivie :
     parallèles à l'esquisse (ou contenant toute la ligne dans leur plan, une
     face perpendiculaire le long d'un bord), avec un point de la ligne au-dessus d'elles, et
     tournées vers elle (l'esquisse est sur leur plan ou à l'extérieur ; s'il
-    n'y en a aucune, toutes comptent). Triées de la plus proche à la plus
-    lointaine : [(objet, « FaceN », distance)]."""
+    n'y en a aucune, toutes comptent). view_dir (direction de la vue, repère
+    du document) : une face qui tourne le dos à l'esquisse compte aussi si
+    elle est tournée vers l'écran (dessus d'un Pad dont l'esquisse est le
+    profil). Triées de la plus proche à la plus lointaine :
+    [(objet, « FaceN », distance)]."""
     tip = getattr(body, "Tip", None)
     if tip is None:
         return []
@@ -2845,7 +2848,14 @@ def planarFacesUnderPath(sketch, body, subs=None):
                 break  # un point au-dessus de la face suffit
         if not inside:
             continue
-        found.append((side >= -1e-6, round(dist, 6), -inside, "Face{}".format(i)))
+        facing = side >= -1e-6
+        if not facing and view_dir is not None:
+            try:
+                n_g = globalPlacement(body).Rotation.multVec(n)
+                facing = n_g.dot(view_dir) < -0.05  # vue de face par l'écran
+            except Exception:
+                pass
+        found.append((facing, round(dist, 6), -inside, "Face{}".format(i)))
     outside = [x for x in found if x[0]]
     found = sorted(outside or found, key=lambda x: (x[1], x[2]))
     return [(tip, x[3], x[1]) for x in found]
@@ -7532,7 +7542,11 @@ class TextSurfaceApp:
             face_sel = faces[0]
         else:
             body = self.findBodyOf(sketch)
-            candidates = planarFacesUnderPath(sketch, body, subs) if body is not None else []
+            try:
+                view_dir = FreeCADGui.ActiveDocument.ActiveView.getViewDirection()
+            except Exception:
+                view_dir = None
+            candidates = planarFacesUnderPath(sketch, body, subs, view_dir) if body is not None else []
             if len(candidates) > 1 and picks and picks[0][2] is not None:
                 # Proposée en premier : la face sous le point cliqué du trait
                 p = globalPlacement(body).inverse().multVec(picks[0][2])
@@ -7541,7 +7555,9 @@ class TextSurfaceApp:
                     f = c[0].Shape.getElement(c[1])
                     cf, nf = faceCenterAndNormal(f)
                     return f.isInside(p - nf * (p - cf).dot(nf), 1e-4, True)
-                candidates.sort(key=lambda c: not under(c))
+                # La plus proche de l'esquisse d'abord (annoncé dans la fenêtre de
+                # choix) ; à distance égale, celle sous le point cliqué
+                candidates.sort(key=lambda c: (round(c[2], 4), not under(c)))
             on = [c for c in candidates if c[2] <= 1e-6]  # esquisse sur une face : celle-là
             first = on[0] if on else (candidates[0] if candidates else None)
             face_sel = (first[0], first[1], None) if first else None
@@ -7556,14 +7572,15 @@ class TextSurfaceApp:
             return
         self.pathSel = (sketch, subs)
         self.pathPick = picks[0][2] if picks else None
-        on = [c for c in candidates if c[2] <= 1e-6]
-        normals = [faceCenterAndNormal(c[0].Shape.getElement(c[1]))[1] for c in on]
-        coplanar = all(abs(n.dot(normals[0])) > 0.999 for n in normals)
-        if (len(on) > 1 and not coplanar) or (len(candidates) > 1 and not on):
-            # Plusieurs faces possibles (ligne sur le bord commun de deux
-            # faces, ou esquisse sur aucune face) : on les montre
-            if on:
-                candidates = on
+        planes = [faceCenterAndNormal(c[0].Shape.getElement(c[1])) for c in candidates]
+
+        def same_plane(a, b):
+            return abs(a[1].dot(b[1])) > 0.999 and abs((b[0] - a[0]).dot(a[1])) < 1e-4
+
+        if len(candidates) > 1 and not all(same_plane(planes[0], q) for q in planes[1:]):
+            # Plusieurs faces possibles, pas toutes dans un même plan (dessus
+            # d'un Pad et face où il est posé, ligne sur le bord commun de
+            # deux faces…) : on les montre, la plus probable en premier
             global textsurfpicker
             textsurfpicker = FacePicker(self, candidates, FreeCADGui.getMainWindow())
             textsurfpicker.show()
@@ -7601,10 +7618,38 @@ class TextSurfaceApp:
         except Exception:
             height = 4.0
         offset = 0.5 * height + 0.5
-        # Tracé au bord de la face : le texte se met du côté de la face
-        side = frame.left(t) * (offset if self.upAxis == "+P" else -offset)
+        # Le texte se met du côté où il se voit : le milieu du texte, d'un côté
+        # puis de l'autre. Caché (bossage, mur) ou hors de la face du côté
+        # choisi d'après la vue, et visible de l'autre : retourné. Un texte
+        # visible, même en partie, se corrige au besoin avec « Retourner ».
         try:
-            if not face.isInside(p + side, 1e-4, True) and face.isInside(p - side, 1e-4, True):
+            c_f, n_f = faceCenterAndNormal(face)
+            tip = getattr(getattr(self, "bodyOfFace", None), "Tip", None)
+            tip_faces = tip.Shape.Faces if tip is not None else [face]
+
+            def seen(q):
+                """Point du plan de la face à découvert dans la pièce actuelle
+                (la face retenue peut être celle d'une fonction plus ancienne,
+                sans les bossages posés dessus depuis)."""
+                for f in tip_faces:
+                    bb = f.BoundBox
+                    bb.enlarge(1e-3)
+                    if not bb.isInside(q) or not isPlanarFace(f):
+                        continue
+                    c, n = faceCenterAndNormal(f)
+                    if n.dot(n_f) < 0.999 or abs((c - c_f).dot(n_f)) > 1e-4:
+                        continue
+                    try:
+                        u, v = f.Surface.parameter(q)
+                        if f.isPartOfDomain(u, v):
+                            return True
+                    except Exception:
+                        if f.isInside(q, 1e-4, True):
+                            return True
+                return False
+
+            cur = 1.0 if self.upAxis == "+P" else -1.0
+            if not seen(p + frame.left(t) * (cur * offset)) and seen(p - frame.left(t) * (cur * offset)):
                 self.upAxis = "-P" if self.upAxis == "+P" else "+P"
         except Exception:
             pass
