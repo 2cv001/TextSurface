@@ -24,7 +24,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 4. [How the direction and position of the text are chosen](#4-how-the-direction-and-position-of-the-text-are-chosen)
 5. [Planar faces](#5-planar-faces)
 6. [Curved faces](#6-curved-faces)
-7. [Frozen text or text attached to the face](#7-frozen-text-or-text-attached-to-the-face)
+7. [Text that follows the part, or frozen text](#7-text-that-follows-the-part-or-frozen-text)
 8. [Editing, moving or putting back a text](#8-editing-moving-or-putting-back-a-text)
 9. [Sending a file to someone](#9-sending-a-file-to-someone)
 10. [Known limitations](#10-known-limitations)
@@ -71,7 +71,7 @@ Every box and button of the window has a tooltip (hover the mouse over it).
 | Rotation | Rotates the text on the face, in degrees. Used to correct the automatically chosen direction (90°, 180°…). |
 | Pad | Raised text, with its height in mm. Checked by default. |
 | Pocket | Engraved text, with its depth in mm. |
-| Text attached to the face | Curved faces and text in a ring only. See [section 7](#7-frozen-text-or-text-attached-to-the-face). |
+| Frozen | Curved faces, ring and path only: the letters are no longer recomputed. See [section 7](#7-text-that-follows-the-part-or-frozen-text). |
 | Live preview | Updates the preview as soon as you stop typing or changing a setting (pause of 1.5 s in the Text box, 1 s for the other settings), and as soon as you leave the Text box. |
 
 ### Text on several lines
@@ -81,9 +81,9 @@ In the **Text** box, **Enter** starts a new line. As soon as the text has two li
 - **Lines**: aligned left, centered or aligned right, relative to each other. Whatever the choice, the block of lines stays centred at the text position; Offset X and Y move it as a whole.
 - **Line spacing**: distance from one line to the next, as a multiple of the text size. With 1.6 (the default) and a 4 mm text, the lines are 6.4 mm apart.
 
-Blank lines in the middle of the text are kept (they add space); those at the start and at the end are removed. This works everywhere: planar face (Pad or Pocket), curved face, frozen or attached text.
+Blank lines in the middle of the text are kept (they add space); those at the start and at the end are removed. This works everywhere: planar face (Pad or Pocket), curved face, ring, path.
 
-FreeCAD's ShapeString only writes on one line. For a multi-line text, the ShapeString is therefore computed by the macro, from the same `TextSurfaceWrap.py` file as attached text (see [section 7](#attached-text-box-checked)). Its alignment and spacing are in its properties (group *TextSurface*: `LineAlignment`, `LineSpacing`). A one-line text stays a standard FreeCAD ShapeString.
+FreeCAD's ShapeString only writes on one line. For a multi-line text, the ShapeString is therefore computed by the macro, from the same `TextSurfaceWrap.py` file as the text on a curved face (see [section 7](#7-text-that-follows-the-part-or-frozen-text)). Its alignment and spacing are in its properties (group *TextSurface*: `LineAlignment`, `LineSpacing`). A one-line text stays a standard FreeCAD ShapeString.
 
 <img src="images/multiline.png" width="400" alt="Text on three lines on a cylinder">
 
@@ -181,10 +181,9 @@ The **Drawing size** box resizes the drawing. If the sketch is already used, bel
 
 #### On a curved face or in a ring
 
-On a cylinder, a cone, a torus, a sphere or a surface of revolution, or [in a ring](#text-in-a-ring-along-a-circular-edge) along a circular edge of a planar face, the sketch is **wrapped** on the face, exactly like a text, with the same settings and the same choice between **frozen** (default) and **attached** text (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). The macro moves the sketch into the Body if needed and hides it; its position does not matter (if it was attached to an object outside the Body, this attachment is removed, as FreeCAD would refuse it). A sketch of another Body, or already used outside a Body, stays where it is: the wrapped text reads a clone of it (`Clone_Pad_Logo`). The **Drawing size** box scales the drawing without changing the sketch.
+On a cylinder, a cone, a torus, a sphere or a surface of revolution, or [in a ring](#text-in-a-ring-along-a-circular-edge) along a circular edge of a planar face, the sketch is **wrapped** on the face, exactly like a text, with the same settings (see [section 7](#7-text-that-follows-the-part-or-frozen-text)). The macro moves the sketch into the Body if needed and hides it; its position does not matter (if it was attached to an object outside the Body, this attachment is removed, as FreeCAD would refuse it). A sketch of another Body, or already used outside a Body, stays where it is: the wrapped text reads a clone of it (`Clone_Pad_Logo`). The **Drawing size** box scales the drawing without changing the sketch.
 
-- **Frozen**: change the drawing in the Sketcher, then run the macro again: the text is put back with the new drawing (see [Putting back a frozen text](#putting-back-a-frozen-text)).
-- **Attached**: the wrapped drawing follows the sketch at once.
+The wrapped drawing follows the sketch at once, unless **Frozen** is checked.
 
 To edit a wrapped sketch (offsets, rotation, depth, another face…), select it and run the macro, as for a text (see [section 8](#8-editing-moving-or-putting-back-a-text)): the **Source** list shows the sketch, greyed out.
 
@@ -215,7 +214,7 @@ In this mode, the settings follow the circle:
 | Rotation | Turns the text around the centre of the circle, in degrees. |
 | Top of the letters towards the centre | Checked: top of the letters towards the centre (text read anticlockwise); unchecked: towards the outside. |
 
-As on a cylinder, the text is **frozen** or **attached** (see [section 7](#7-frozen-text-or-text-attached-to-the-face)): the macro stores the face and the edge, and finds them again if FreeCAD renames them. If the circle changes (radius, position), an attached text follows it at once, a frozen text the next time the macro is run.
+The macro stores the face and the edge, and finds them again if FreeCAD renames them: if the circle changes (radius, position), the text follows it, unless **Frozen** is checked (see [section 7](#7-text-that-follows-the-part-or-frozen-text)).
 
 ### Text along a path (sketch line)
 
@@ -231,7 +230,9 @@ The text is placed where you click, on the line. In this mode:
 | Offset Y | Distance from the line to the middle of the letters (mm). It follows the text size until you change it. |
 | Flip the text | Puts the text on the other side of the line: it then reads the other way. |
 
-As in a ring, the text is **frozen** or **attached** (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). A red message warns when the text goes off the face.
+The text follows the line and the face when they change, unless **Frozen** is checked (see [section 7](#7-text-that-follows-the-part-or-frozen-text)). A red message warns when the text goes off the face.
+
+<img src="images/path.png" width="400" alt="Text along a wavy sketch line on a plate">
 
 ## 6. Curved faces
 
@@ -272,9 +273,9 @@ Away from these two lines, the letters get slightly wider where the surface move
 
 A free-form surface (loft, imported B-spline surface) is accepted too: the text is made smaller if needed to stay on the clicked face.
 
-## 7. Frozen text or text attached to the face
+## 7. Text that follows the part, or frozen text
 
-On a planar face, the text is always attached to its face: if the part changes, it follows, without running the macro again. There is no box to check: it is an ordinary PartDesign Pad or Pocket, and the file works everywhere.
+On a planar face, the text is an ordinary PartDesign Pad or Pocket: if the part changes, it follows, and the file works everywhere.
 
 <table>
   <tr>
@@ -285,39 +286,24 @@ On a planar face, the text is always attached to its face: if the part changes, 
   </tr>
 </table>
 
-On a curved face or for a [text in a ring](#text-in-a-ring-along-a-circular-edge), the **Text attached to the face** box chooses how the text is linked to the part. It is unchecked by default.
+On a curved face, in a ring or along a path, the macro creates:
+
+- `Shape_Pad_Text` (or `Shape_Pocket_Text`): the letters, hidden. Their settings are in its properties (group *TextSurface*);
+- `Fuse_Pad_Text` (or `Cut_Pocket_Text`): a PartDesign **Boolean** that adds them to the part (or removes them);
+- `ShapeString_Pad_Text`: the ShapeString of the text, hidden. It keeps the content, the font and the size, with their possible links (spreadsheet cell…).
+
+The letters are recomputed as soon as the part, the text or their settings change. If the **Frozen** box is checked, they are no longer recomputed: the part recomputes faster, but the text stays where it is. The box is also the `Frozen` property of `Shape_Pad_Text`: uncheck it at any time and the text catches up with the part.
 
 <table>
   <tr>
-    <td width="25%" align="center"><img src="images/attach_1.png" width="190" alt="Frozen and attached texts"><br>3. Two texts on a cylinder: the top one frozen, the bottom one attached.</td>
-    <td width="25%" align="center"><img src="images/attach_2.png" width="190" alt="Radius reduced"><br>4. The radius is reduced (view turned): the attached text follows, the frozen text stays where it was, in the void.</td>
-    <td width="25%" align="center"><img src="images/attach_3.png" width="190" alt="Radius increased"><br>5. The radius is increased: the attached text follows, the frozen text has sunk into the part.</td>
-    <td width="25%" align="center"><img src="images/attach_4.png" width="190" alt="Frozen text recomputed"><br>6. The macro is run again (even with nothing selected): the frozen text is recomputed and back on the surface. A window lists the texts put back.</td>
+    <td width="25%" align="center"><img src="images/follow_1.png" width="190" alt="Two texts on a cylinder"><br>3. Two texts on a cylinder: "Frozen" with the box checked, "Follows" without.</td>
+    <td width="25%" align="center"><img src="images/follow_2.png" width="190" alt="Radius reduced"><br>4. The radius is reduced: "Follows" follows the surface, "Frozen" stays where it was, in the void.</td>
+    <td width="25%"></td>
+    <td width="25%"></td>
   </tr>
 </table>
 
-### Frozen text (box unchecked, recommended)
-
-The text is computed only once, when you click OK. The macro creates:
-
-- `Shape_Pad_Text` (or `Shape_Pocket_Text`): the shape of the letters, hidden;
-- `Fuse_Pad_Text` (or `Cut_Pocket_Text`): a PartDesign **Boolean** that adds it to the part (or removes it);
-- `ShapeString_Pad_Text` (or `ShapeString_Pocket_Text`): the ShapeString of the text, hidden, just before the Boolean in the tree. It keeps the content, the font and the size, with their possible links (spreadsheet cell…). Its attachment and placement are not used: the position of the text comes from the macro settings;
-- `Fuse_Pad_Text_Frame`: a hidden coordinate system on the bottom circle of the face (on the circle of a text in a ring, on the seam of a sphere): the letters follow it when the part is moved or turned.
-
-The text settings (face, position, direction, depth…) are stored in the properties of the Boolean (group *TextSurface*, read-only).
-
-These are standard FreeCAD objects: **the file works on any computer**. On the other hand, the text no longer reads the face: if its shape changes afterwards (radius, cone angle…), the text stays where it was. It may then float above the surface or sink into it. Likewise, changing the ShapeString (text, size, for example from a cell) does not change the letters. To update the text, just run the macro again (see [section 8](#8-editing-moving-or-putting-back-a-text)).
-
-### Attached text (box checked)
-
-The text stays linked to the face. If the part is modified, it is recomputed and follows the surface. Its settings can also be changed later in the property panel (group *TextSurface*), or by changing the content of the hidden ShapeString it is built from.
-
-The object created is a PartDesign feature written in Python (`PartDesign::FeatureAdditivePython` or `FeatureSubtractivePython`). It sits in the Body like a Pad, but **its computation lives in the macro code**.
-
-A FreeCAD file does not store this code: only the computed shape and the name of the module that computes it. For security reasons, when opening a file FreeCAD only loads code from FreeCAD itself or from an installed addon. This is why, when an attached text is validated, the macro **copies the file `TextSurfaceWrap.py` into the `Mod/TextSurfaceWrap` folder of the FreeCAD profile** (on Windows: `%APPDATA%\FreeCAD\v1-1\Mod\TextSurfaceWrap`, the number depending on the FreeCAD version). This file is a copy of the macro, updated automatically when the macro changes.
-
-When the box is checked, a warning window explains these two modes and the risk described in [section 9](#9-sending-a-file-to-someone). The default button is to refuse.
+The computation of the letters lives in the macro code, which a FreeCAD file does not store. The macro therefore copies itself as `TextSurfaceWrap.py` into the `Mod/TextSurfaceWrap` folder of the FreeCAD profile (on Windows: `%APPDATA%\FreeCAD\v1-1\Mod\TextSurfaceWrap`, the number depending on the FreeCAD version), and updates this copy when the macro changes. Without it, the text simply stays where it is: see [section 9](#9-sending-a-file-to-someone).
 
 ## 8. Editing, moving or putting back a text
 
@@ -329,7 +315,7 @@ The window opens, titled **Edit text**, with the current settings of the text: c
 
 The existing text is modified in place, it is not recreated: **its links are kept**. If the size or the content is driven by an expression (a spreadsheet cell, for example), the corresponding field is greyed out in the window, and its tooltip shows the expression: it is the source (the cell) that must be changed.
 
-Pad or Pocket, frozen or attached text: these choices do not change when editing. To change type, create a new text.
+Pad or Pocket: this choice does not change when editing; to change it, create a new text. The **Frozen** box can be changed.
 
 ### Moving a text to another face
 
@@ -347,36 +333,24 @@ The new face must exist before the text in the Body tree (otherwise the text wou
 
 Tip: in the tree, clicking an object and then a face of that same object in the 3D view keeps only the face. To select the text and its new face, click the letters of the text in the 3D view instead.
 
-### Putting back a frozen text
+### Putting back texts
 
-A frozen text does not follow changes of shape of its face (see [section 7](#7-frozen-text-or-text-attached-to-the-face)). Every time the macro is run, it checks the frozen texts of the active document and recomputes, without asking, those that are out of date:
+Every time the macro is run, it checks the texts of the active document and puts back, without asking, those that need it: a text on a planar face whose face FreeCAD renamed, or a frozen text made by an older version of the macro that is out of date. A window lists them, with the reason for each, and a single Undo (Ctrl+Z) reverts this update. If nothing was selected, the macro stops there.
 
-- **text, size or font changed**: the ShapeString has changed, for example because a spreadsheet cell has changed;
-- **no longer on its face**: the part has been modified under the text (radius, height…).
-
-The letters are recomputed with the stored settings and laid back on their face (found again by its position if FreeCAD renamed it). The Report view lists the recomputed texts, and a single Undo (Ctrl+Z) reverts this update. A window then lists the texts put back (frozen texts recomputed, and texts on a planar face whose face was found again), with the reason for each. If a face or a text was selected, the macro then carries on as usual; if nothing was selected, it stops there: running the macro with nothing selected is therefore a way to update the texts.
-
-If the face of a frozen text cannot be found, a window says so: then select the text and its new face, and run the macro again.
-
-If FreeCAD loses the circle of a frame (`…_Frame` in error), run the macro again: it attaches it again.
+If the face of a text cannot be found, a window says so: then select the text and its new face, and run the macro again.
 
 Each new text is laid on the selected part, not on the texts already there: deleting or editing a text does not affect the others.
 
-Frozen texts created with a version of the macro older than this feature did not store their settings: they cannot be edited and must be recreated once.
-
 ## 9. Sending a file to someone
 
-- **Planar faces and frozen text**: no precaution needed, the file works everywhere.
-- **Multi-line text on a planar face**: on a computer where the macro has never been run, the text is displayed and still follows changes to the part, but its content (text, size, font, alignment, spacing) can no longer be changed: the macro computes it. Running the macro once is enough to make it editable again (see below).
-- **Attached text**: on a computer where the macro has never been run,
-  - the text will **not** be recomputed;
-  - any change made **before** the text (radius, height…) will be **lost** in the final part, **without any error message**;
-  - the features placed **after** the text will be computed on an outdated part;
-  - the part will look correct, but it will be wrong.
+The file works on any computer, even without the macro:
 
-  Only a message in the Report view, when the file is opened, reports the problem (*blocked import of module 'TextSurfaceWrap'*).
+- **Planar face**: nothing changes, the text keeps following the part.
+- **Curved face, ring, path, multi-line text**: the text is displayed and the part stays right, but the text no longer follows changes (as if frozen), and its content can no longer be changed.
 
-**To repair**, the person who receives the file runs the macro once, **with the file open**: opening it and closing it is enough. The macro detects the attached and multi-line texts that lost their computation, copies `TextSurfaceWrap.py` into the folder given in [section 7](#attached-text-box-checked), reactivates the texts and recomputes the part, without reopening the file. If no face is selected, it simply shows the number of reactivated texts. Later openings work normally.
+To get everything back, the person who receives the file runs the macro once, **with the file open**: opening it and closing it is enough. The macro reactivates the texts and recomputes the part. Later openings work normally.
+
+Texts **attached** with older versions of the macro (`Wrap_Pad_Text`) are the exception: without the macro, the changes made before them are lost in the final part, without any error message. Running the macro once repairs them in the same way.
 
 ## 10. Known limitations
 
@@ -412,7 +386,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 4. [Comment choisir la direction et l'emplacement du texte](#4-comment-choisir-la-direction-et-lemplacement-du-texte)
 5. [Faces planes](#5-faces-planes)
 6. [Faces courbes](#6-faces-courbes)
-7. [Texte figé ou texte attaché à la face](#7-texte-figé-ou-texte-attaché-à-la-face)
+7. [Texte qui suit la pièce, ou texte figé](#7-texte-qui-suit-la-pièce-ou-texte-figé)
 8. [Modifier, déplacer ou remettre en place un texte](#8-modifier-déplacer-ou-remettre-en-place-un-texte)
 9. [Envoyer un fichier à quelqu'un](#9-envoyer-un-fichier-à-quelquun)
 10. [Limites connues](#10-limites-connues)
@@ -459,7 +433,7 @@ Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souri
 | Rotation | Fait tourner le texte sur la face, en degrés. Sert à corriger le sens choisi automatiquement (90°, 180°…). |
 | Pad | Texte en relief, avec sa hauteur en mm. Coché par défaut. |
 | Cavité | Texte gravé, avec sa profondeur en mm. |
-| Texte attaché à la face | Faces courbes et texte en anneau uniquement. Voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face). |
+| Figé | Faces courbes, anneau et tracé uniquement : les lettres ne sont plus recalculées. Voir la [section 7](#7-texte-qui-suit-la-pièce-ou-texte-figé). |
 | Aperçu en temps réel | Met l'aperçu à jour dès qu'on s'arrête de taper ou de changer un réglage (pause de 1,5 s dans la case Texte, 1 s pour les autres réglages), et dès qu'on quitte la case Texte. |
 
 ### Texte sur plusieurs lignes
@@ -469,9 +443,9 @@ Dans la case **Texte**, **Entrée** passe à la ligne. Dès que le texte a au mo
 - **Lignes** : alignées à gauche, centrées ou alignées à droite, les unes par rapport aux autres. Quel que soit le choix, le bloc de lignes reste centré à l'endroit du texte ; Offset X et Y le déplacent en entier.
 - **Interligne** : distance d'une ligne à la suivante, en multiple de la taille du texte. Avec 1,6 (la valeur par défaut) et un texte de 4 mm, les lignes sont espacées de 6,4 mm.
 
-Les lignes vides au milieu du texte sont gardées (elles ajoutent de l'espace) ; celles du début et de la fin sont retirées. Cela fonctionne partout : face plane (Pad ou Cavité), face courbe, texte figé ou attaché.
+Les lignes vides au milieu du texte sont gardées (elles ajoutent de l'espace) ; celles du début et de la fin sont retirées. Cela fonctionne partout : face plane (Pad ou Cavité), face courbe, anneau, tracé.
 
-Le ShapeString de FreeCAD n'écrit que sur une ligne. Pour un texte sur plusieurs lignes, le ShapeString est donc calculé par la macro, depuis le même fichier `TextSurfaceWrap.py` que le texte attaché (voir la [section 7](#texte-attaché-case-cochée)). Son alignement et son interligne sont dans ses propriétés (groupe *TextSurface* : `LineAlignment`, `LineSpacing`). Un texte d'une seule ligne reste un ShapeString FreeCAD standard.
+Le ShapeString de FreeCAD n'écrit que sur une ligne. Pour un texte sur plusieurs lignes, le ShapeString est donc calculé par la macro, depuis le même fichier `TextSurfaceWrap.py` que le texte sur une face courbe (voir la [section 7](#7-texte-qui-suit-la-pièce-ou-texte-figé)). Son alignement et son interligne sont dans ses propriétés (groupe *TextSurface* : `LineAlignment`, `LineSpacing`). Un texte d'une seule ligne reste un ShapeString FreeCAD standard.
 
 <img src="images/multiline.png" width="400" alt="Texte sur trois lignes sur un cylindre">
 
@@ -569,10 +543,9 @@ La case **Taille du dessin** change la taille du dessin. Si l'esquisse sert déj
 
 #### Sur une face courbe ou en anneau
 
-Sur un cylindre, un cône, un tore, une sphère ou une surface de révolution, ou [en anneau](#texte-en-anneau-le-long-dune-arête-circulaire) le long d'une arête circulaire d'une face plane, l'esquisse est **enroulée** sur la face, exactement comme un texte, avec les mêmes réglages et le même choix entre texte **figé** (par défaut) et texte **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). La macro range l'esquisse dans le Body si besoin et la cache ; sa position ne compte pas (si elle était attachée à un objet hors du Body, cette attache est retirée, car FreeCAD la refuserait). Une esquisse d'un autre Body, ou déjà utilisée hors d'un Body, reste où elle est : le texte enroulé lit un clone de l'esquisse (`Clone_Pad_Logo`). La case **Taille du dessin** met le dessin à l'échelle sans modifier l'esquisse.
+Sur un cylindre, un cône, un tore, une sphère ou une surface de révolution, ou [en anneau](#texte-en-anneau-le-long-dune-arête-circulaire) le long d'une arête circulaire d'une face plane, l'esquisse est **enroulée** sur la face, exactement comme un texte, avec les mêmes réglages (voir la [section 7](#7-texte-qui-suit-la-pièce-ou-texte-figé)). La macro range l'esquisse dans le Body si besoin et la cache ; sa position ne compte pas (si elle était attachée à un objet hors du Body, cette attache est retirée, car FreeCAD la refuserait). Une esquisse d'un autre Body, ou déjà utilisée hors d'un Body, reste où elle est : le texte enroulé lit un clone de l'esquisse (`Clone_Pad_Logo`). La case **Taille du dessin** met le dessin à l'échelle sans modifier l'esquisse.
 
-- **Figé** : on modifie le dessin dans le Sketcher, puis on relance la macro : le texte est remis en place avec le nouveau dessin (voir [Remettre en place un texte figé](#remettre-en-place-un-texte-figé)).
-- **Attaché** : le dessin enroulé suit tout de suite l'esquisse.
+Le dessin enroulé suit tout de suite l'esquisse, sauf si **Figé** est coché.
 
 Pour modifier une esquisse enroulée (décalages, rotation, profondeur, autre face…), la sélectionner et lancer la macro, comme pour un texte (voir la [section 8](#8-modifier-déplacer-ou-remettre-en-place-un-texte)) : la liste **Source** montre l'esquisse, grisée.
 
@@ -603,7 +576,7 @@ Dans ce mode, les réglages suivent le cercle :
 | Rotation | Fait tourner le texte autour du centre du cercle, en degrés. |
 | Haut des lettres vers le centre | Cochée : haut des lettres vers le centre (texte lu dans le sens inverse des aiguilles d'une montre) ; décochée : vers l'extérieur. |
 
-Comme sur un cylindre, le texte est **figé** ou **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)) : la macro mémorise la face et l'arête, et les retrouve si FreeCAD les renomme. Si le cercle change (rayon, position), un texte attaché le suit aussitôt, un texte figé au prochain lancement de la macro.
+La macro mémorise la face et l'arête, et les retrouve si FreeCAD les renomme : si le cercle change (rayon, position), le texte le suit, sauf si **Figé** est coché (voir la [section 7](#7-texte-qui-suit-la-pièce-ou-texte-figé)).
 
 ### Texte le long d'un tracé (trait d'esquisse)
 
@@ -619,7 +592,9 @@ Le texte est placé à l'endroit du clic, sur le trait. Dans ce mode :
 | Offset Y | Distance entre le trait et le milieu des lettres (mm). Elle suit la taille du texte tant qu'on ne la change pas. |
 | Retourner le texte | Fait passer le texte de l'autre côté du trait : il se lit alors dans l'autre sens. |
 
-Comme en anneau, le texte est **figé** ou **attaché** (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). Un message rouge prévient quand le texte sort de la face.
+Le texte suit le trait et la face quand ils changent, sauf si **Figé** est coché (voir la [section 7](#7-texte-qui-suit-la-pièce-ou-texte-figé)). Un message rouge prévient quand le texte sort de la face.
+
+<img src="images/path.png" width="400" alt="Texte le long d'un trait d'esquisse ondulé sur une plaque">
 
 ## 6. Faces courbes
 
@@ -660,9 +635,9 @@ En s'éloignant de ces deux lignes, les lettres s'élargissent un peu là où la
 
 Une surface libre (lissage, surface B-spline importée) est aussi acceptée : le texte est réduit si besoin pour rester sur la face cliquée.
 
-## 7. Texte figé ou texte attaché à la face
+## 7. Texte qui suit la pièce, ou texte figé
 
-Sur une face plane, le texte est toujours attaché à sa face : si la pièce change, il suit, sans relancer la macro. Aucune case à cocher : c'est un Pad ou une Cavité PartDesign ordinaire, et le fichier fonctionne partout.
+Sur une face plane, le texte est un Pad ou une Cavité PartDesign ordinaire : si la pièce change, il suit, et le fichier fonctionne partout.
 
 <table>
   <tr>
@@ -673,39 +648,24 @@ Sur une face plane, le texte est toujours attaché à sa face : si la pièce cha
   </tr>
 </table>
 
-Sur une face courbe ou pour un [texte en anneau](#texte-en-anneau-le-long-dune-arête-circulaire), la case **Texte attaché à la face** permet de choisir comment le texte est lié à la pièce. Elle est décochée par défaut.
+Sur une face courbe, en anneau ou le long d'un tracé, la macro crée :
+
+- `Shape_Pad_Text` (ou `Shape_Pocket_Text`) : les lettres, cachées. Leurs réglages sont dans ses propriétés (groupe *TextSurface*) ;
+- `Fuse_Pad_Text` (ou `Cut_Pocket_Text`) : un **Booléen** PartDesign qui les ajoute à la pièce (ou les en retire) ;
+- `ShapeString_Pad_Text` : le ShapeString du texte, caché. Il garde le contenu, la police et la taille, avec leurs éventuels liens (cellule de tableur…).
+
+Les lettres sont recalculées dès que la pièce, le texte ou leurs réglages changent. Si la case **Figé** est cochée, elles ne sont plus recalculées : la pièce se recalcule plus vite, mais le texte reste où il est. La case est aussi la propriété `Frozen` de `Shape_Pad_Text` : on peut la décocher à tout moment, et le texte rattrape la pièce.
 
 <table>
   <tr>
-    <td width="25%" align="center"><img src="images/attach_1.png" width="190" alt="Textes figé et attaché"><br>3. Deux textes sur un cylindre : celui du haut figé, celui du bas attaché.</td>
-    <td width="25%" align="center"><img src="images/attach_2.png" width="190" alt="Rayon réduit"><br>4. Le rayon est réduit (vue tournée) : le texte attaché suit, le texte figé reste où il était, dans le vide.</td>
-    <td width="25%" align="center"><img src="images/attach_3.png" width="190" alt="Rayon agrandi"><br>5. Le rayon est agrandi : le texte attaché suit, le texte figé s'est enfoncé dans la pièce.</td>
-    <td width="25%" align="center"><img src="images/attach_4.png" width="190" alt="Texte figé recalculé"><br>6. La macro est relancée (même sans rien sélectionner) : le texte figé est recalculé et revient sur la surface. Une fenêtre liste les textes remis en place.</td>
+    <td width="25%" align="center"><img src="images/follow_1.png" width="190" alt="Deux textes sur un cylindre"><br>3. Deux textes sur un cylindre : « Frozen » avec la case cochée, « Follows » sans.</td>
+    <td width="25%" align="center"><img src="images/follow_2.png" width="190" alt="Rayon réduit"><br>4. Le rayon est réduit : « Follows » suit la surface, « Frozen » reste où il était, dans le vide.</td>
+    <td width="25%"></td>
+    <td width="25%"></td>
   </tr>
 </table>
 
-### Texte figé (case décochée, recommandé)
-
-Le texte est calculé une seule fois, au moment où l'on valide. La macro crée :
-
-- `Shape_Pad_Text` (ou `Shape_Pocket_Text`) : la forme des lettres, cachée ;
-- `Fuse_Pad_Text` (ou `Cut_Pocket_Text`) : un **Booléen** PartDesign qui l'ajoute à la pièce (ou l'en retire) ;
-- `ShapeString_Pad_Text` (ou `ShapeString_Pocket_Text`) : le ShapeString du texte, caché, juste avant le Booléen dans l'arbre. Il garde le contenu, la police et la taille, avec leurs éventuels liens (cellule de tableur…). Son accroche et son placement ne servent pas : la position du texte vient des réglages de la macro ;
-- `Fuse_Pad_Text_Frame` : un système de coordonnées caché, sur le cercle du bas de la face (sur le cercle d'un texte en anneau, sur la couture d'une sphère) : les lettres le suivent quand la pièce est déplacée ou tournée.
-
-Les réglages du texte (face, position, sens, profondeur…) sont notés dans les propriétés du Booléen (groupe *TextSurface*, en lecture seule).
-
-Ce sont des objets FreeCAD standard : **le fichier fonctionne sur n'importe quel ordinateur**. En contrepartie, le texte ne lit plus la face : si sa forme change ensuite (rayon, angle du cône…), le texte reste où il était. Il peut alors flotter au-dessus de la surface ou s'y enfoncer. De même, changer le ShapeString (texte, taille, par exemple depuis une cellule) ne modifie pas les lettres. Pour remettre le texte à jour, il suffit de relancer la macro (voir la [section 8](#8-modifier-déplacer-ou-remettre-en-place-un-texte)).
-
-### Texte attaché (case cochée)
-
-Le texte reste lié à la face. Si l'on modifie la pièce, il se recalcule et suit la surface. On peut aussi modifier plus tard ses réglages dans le panneau des propriétés (groupe *TextSurface*), ou changer le contenu du ShapeString caché qui lui sert de source.
-
-L'objet créé est une fonction PartDesign écrite en Python (`PartDesign::FeatureAdditivePython` ou `FeatureSubtractivePython`). Elle se place dans le Body comme un Pad, mais **son calcul est dans le code de la macro**.
-
-Un fichier FreeCAD n'enregistre pas ce code : seulement la forme calculée et le nom du module qui la calcule. Par sécurité, FreeCAD n'accepte de charger à l'ouverture d'un fichier que du code de FreeCAD ou d'un addon installé. C'est pourquoi, en validant un texte attaché, la macro **dépose le fichier `TextSurfaceWrap.py` dans le dossier `Mod/TextSurfaceWrap` du profil FreeCAD** (sous Windows : `%APPDATA%\FreeCAD\v1-1\Mod\TextSurfaceWrap`, le numéro dépendant de la version de FreeCAD). Ce fichier est une copie de la macro, mise à jour automatiquement si la macro change.
-
-Quand on coche la case, une fenêtre d'avertissement explique ces deux modes et le risque décrit à la [section 9](#9-envoyer-un-fichier-à-quelquun). Le bouton par défaut est le refus.
+Le calcul des lettres est dans le code de la macro, qu'un fichier FreeCAD n'enregistre pas. La macro se recopie donc sous le nom `TextSurfaceWrap.py` dans le dossier `Mod/TextSurfaceWrap` du profil FreeCAD (sous Windows : `%APPDATA%\FreeCAD\v1-1\Mod\TextSurfaceWrap`, le numéro dépendant de la version de FreeCAD), et met cette copie à jour quand la macro change. Sans elle, le texte reste simplement où il est : voir la [section 9](#9-envoyer-un-fichier-à-quelquun).
 
 ## 8. Modifier, déplacer ou remettre en place un texte
 
@@ -717,7 +677,7 @@ La fenêtre s'ouvre, intitulée **Modifier le texte**, avec les réglages actuel
 
 Le texte existant est modifié sur place, il n'est pas recréé : **ses liens sont conservés**. Si la taille ou le contenu est piloté par une expression (une cellule de tableur, par exemple), le champ correspondant est grisé dans la fenêtre, et sa bulle d'aide indique l'expression : c'est la source (la cellule) qu'il faut modifier.
 
-Pad ou Cavité, texte figé ou attaché : ces choix ne changent pas en modification. Pour changer de type, il faut créer un nouveau texte.
+Pad ou Cavité : ce choix ne change pas en modification ; pour le changer, il faut créer un nouveau texte. La case **Figé** peut être changée.
 
 ### Déplacer un texte sur une autre face
 
@@ -735,36 +695,24 @@ La nouvelle face doit exister avant le texte dans l'arborescence du Body (sinon 
 
 Astuce : dans l'arborescence, cliquer sur un objet puis sur une face de ce même objet dans la vue 3D ne garde que la face. Pour sélectionner le texte et sa nouvelle face, cliquer plutôt sur les lettres du texte dans la vue 3D.
 
-### Remettre en place un texte figé
+### Remettre en place les textes
 
-Un texte figé ne suit pas les changements de forme de sa face (voir la [section 7](#7-texte-figé-ou-texte-attaché-à-la-face)). Chaque fois qu'on lance la macro, elle vérifie les textes figés du document actif et recalcule, sans rien demander, ceux qui ne sont plus à jour :
+Chaque fois qu'on lance la macro, elle vérifie les textes du document actif et remet en place, sans rien demander, ceux qui en ont besoin : un texte sur face plane dont FreeCAD a renommé la face, ou un texte figé fait par une ancienne version de la macro qui n'est plus à jour. Une fenêtre les liste, avec la raison pour chacun, et un seul Annuler (Ctrl+Z) défait cette mise à jour. Si rien n'était sélectionné, la macro s'arrête là.
 
-- **texte, taille ou police modifiés** : le ShapeString a changé, par exemple parce qu'une cellule du tableur a changé ;
-- **n'est plus sur sa face** : la pièce a été modifiée sous le texte (rayon, hauteur…).
-
-Les lettres sont recalculées avec les réglages mémorisés et reposées sur leur face (retrouvée par sa position si FreeCAD l'a renommée). La Vue rapport liste les textes recalculés, et un seul Annuler (Ctrl+Z) défait cette mise à jour. Une fenêtre liste alors les textes remis en place (textes figés recalculés, et textes sur face plane dont la face a été retrouvée), avec la raison pour chacun. Si une face ou un texte était sélectionné, la macro continue ensuite normalement ; si rien n'était sélectionné, elle s'arrête là : lancer la macro sans sélection sert donc à mettre à jour les textes.
-
-Si la face d'un texte figé ne peut pas être retrouvée, une fenêtre le signale : sélectionner alors le texte et sa nouvelle face, puis relancer la macro.
-
-Si FreeCAD perd le cercle d'un repère (`…_Frame` en erreur), relancer la macro : elle le réattache.
+Si la face d'un texte ne peut pas être retrouvée, une fenêtre le signale : sélectionner alors le texte et sa nouvelle face, puis relancer la macro.
 
 Chaque nouveau texte est posé sur la pièce sélectionnée, et non sur les textes déjà présents : supprimer ou modifier un texte ne touche pas les autres.
 
-Les textes figés créés avec une version de la macro antérieure à cette fonction n'ont pas mémorisé leurs réglages : ils ne peuvent pas être modifiés et doivent être recréés une fois.
-
 ## 9. Envoyer un fichier à quelqu'un
 
-- **Faces planes et texte figé** : aucune précaution, le fichier fonctionne partout.
-- **Texte sur plusieurs lignes sur une face plane** : sur un ordinateur où la macro n'a jamais été lancée, le texte s'affiche et suit toujours les modifications de la pièce, mais son contenu (texte, taille, police, alignement, interligne) ne peut plus changer : c'est la macro qui le calcule. Lancer la macro une fois suffit à le rendre de nouveau modifiable (voir ci-dessous).
-- **Texte attaché** : sur un ordinateur où la macro n'a jamais été lancée,
-  - le texte ne sera **pas** recalculé ;
-  - toute modification faite **avant** le texte (rayon, hauteur…) sera **perdue** dans la pièce finale, **sans aucun message d'erreur** ;
-  - les fonctions placées **après** le texte seront calculées sur une pièce périmée ;
-  - la pièce semblera correcte, mais elle sera fausse.
+Le fichier fonctionne sur n'importe quel ordinateur, même sans la macro :
 
-  Seul un message dans la Vue rapport, à l'ouverture du fichier, signale le problème (*blocked import of module 'TextSurfaceWrap'*).
+- **Face plane** : rien ne change, le texte suit toujours la pièce.
+- **Face courbe, anneau, tracé, texte sur plusieurs lignes** : le texte s'affiche et la pièce reste juste, mais le texte ne suit plus les modifications (comme figé), et son contenu ne peut plus être changé.
 
-**Pour réparer**, la personne qui reçoit le fichier lance la macro une fois, **le fichier étant ouvert** : l'ouvrir puis la fermer suffit. La macro détecte les textes attachés et les textes sur plusieurs lignes privés de leur calcul, dépose `TextSurfaceWrap.py` dans le dossier indiqué à la [section 7](#texte-attaché-case-cochée), réactive les textes et recalcule la pièce, sans avoir à rouvrir le fichier. Si aucune face n'est sélectionnée, elle affiche simplement le nombre de textes réactivés. Les ouvertures suivantes fonctionnent normalement.
+Pour tout retrouver, la personne qui reçoit le fichier lance la macro une fois, **le fichier étant ouvert** : l'ouvrir puis la fermer suffit. La macro réactive les textes et recalcule la pièce. Les ouvertures suivantes fonctionnent normalement.
+
+Les textes **attachés** avec les anciennes versions de la macro (`Wrap_Pad_Text`) font exception : sans la macro, les modifications faites avant eux sont perdues dans la pièce finale, sans aucun message d'erreur. Lancer la macro une fois les répare de la même façon.
 
 ## 10. Limites connues
 
