@@ -1,5 +1,5 @@
 # TextSurface.FCMacro
-#
+#claude
 # Beta version: it works well in our tests, but it is still young. Save a copy
 # of your file before trying it, and tell us what goes wrong (GitHub Issues):
 # every report helps make it better. Thank you!
@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/12 15:42"  # YYYY/MM/DD
+__Date__ = "2026/12/13 09:17"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -119,6 +119,10 @@ TRANSLATIONS = {
         "need_operation_result_msg": "Cochez Pad ou Cavité pour voir le résultat.",
         "final_error_msg": "Le texte n'a pas pu être créé ; la pièce n'a pas été modifiée.",
         "overflow_out": "le texte sort de la face",
+        "overflow_recompute_msg": "{} : {} ; les lettres hors de la face ne tiennent pas à la "
+                                  "pièce. Réduisez sa taille, raccourcissez-le ou déplacez-le.",
+        "overflow_sketch_msg": "Attention, le dessin sort de la face : la pièce pourrait être "
+                               "abîmée. Réduisez sa taille ou déplacez-le (Offset X / Offset Y).",
         "overflow_turns": "le texte fait {:.1f} tours de la face : ses lettres se recouvrent",
         "overflow_msg": "Attention, {} : le calcul peut être très long et la pièce abîmée. "
                         "Raccourcissez le texte, réduisez sa taille ou déplacez-le "
@@ -161,6 +165,12 @@ TRANSLATIONS = {
                               "la face plane où écrire (l'esquisse du tracé doit être dans le "
                               "Body de la pièce, ou la face sélectionnée avec elle).",
         "path_reverse_checkbox": "Retourner le texte",
+        "pick_face_title": "Texte le long d'un tracé",
+        "pick_face_msg": "Plusieurs faces planes peuvent recevoir le texte. Elles sont en "
+                         "couleur dans la vue 3D (la plus vive est la plus proche de "
+                         "l'esquisse).\nCliquez celle où écrire.",
+        "pick_face_btn": "Prendre la face proposée",
+        "pick_face_wrong": "Cette face ne convient pas : cliquez une face en couleur.",
         "path_overflow_msg": "Attention, le texte sort de la face : les lettres hors de la face "
                              "seront à part de la pièce. Déplacez-le (Offset X), réduisez sa "
                              "taille ou raccourcissez-le.",
@@ -444,6 +454,10 @@ TRANSLATIONS = {
         "need_operation_result_msg": "Tick Pad or Pocket to see the result.",
         "final_error_msg": "The text could not be created; the part was not changed.",
         "overflow_out": "the text goes off the face",
+        "overflow_recompute_msg": "{}: {}; the letters off the face do not hold to the part. "
+                                  "Reduce its size, shorten it or move it.",
+        "overflow_sketch_msg": "Warning, the drawing goes off the face: the part could be "
+                               "damaged. Reduce its size or move it (Offset X / Offset Y).",
         "overflow_turns": "the text goes {:.1f} times around the face: its letters overlap",
         "overflow_msg": "Warning, {}: the computation can be very long and the part damaged. "
                         "Shorten the text, reduce its size or move it (Offset X / Offset Y).",
@@ -484,6 +498,12 @@ TRANSLATIONS = {
                               "planar face to write on (the path sketch must be in the Body of "
                               "the part, or the face selected with it).",
         "path_reverse_checkbox": "Flip the text",
+        "pick_face_title": "Text along a path",
+        "pick_face_msg": "Several planar faces can receive the text. They are coloured in the "
+                         "3D view (the brightest one is the closest to the sketch).\nClick the "
+                         "one to write on.",
+        "pick_face_btn": "Take the proposed face",
+        "pick_face_wrong": "This face does not fit: click a coloured face.",
         "path_overflow_msg": "Warning, the text goes off the face: the letters off the face will "
                              "be apart from the part. Move it (Offset X), reduce its size or "
                              "shorten it.",
@@ -870,10 +890,18 @@ def chooseUpDirection(normal, view_up=None):
     return best
 
 
-def computeTextPlacement(face, view_up=None):
-    """Placement voulu du texte : origine au centre de la face, Z = normale
-    sortante, Y = haut de lecture, X = sens de lecture."""
+def computeTextPlacement(face, view_up=None, point=None):
+    """Placement voulu du texte : origine au point cliqué (point, ramené sur
+    le plan de la face), sinon au centre de la face ; Z = normale sortante,
+    Y = haut de lecture, X = sens de lecture."""
     center, n = faceCenterAndNormal(face)
+    if point is not None:
+        p = point - n * (point - center).dot(n)
+        try:
+            if face.isInside(p, 1e-4, True):
+                center = p
+        except Exception:
+            pass
     up = chooseUpDirection(n, view_up)
     x = up.cross(n)
     x.normalize()
@@ -2521,6 +2549,60 @@ def pathLink(obj):
     return value, []
 
 
+PATH_CORNER_DEG = 1.0  # au-delà, un angle entre deux traits arrête la ligne
+
+
+def splitAtCorners(groups):
+    """Lignes (groupes d'arêtes reliées) coupées aux angles vifs : le texte ne
+    peut pas les prendre, une ligne suivie va d'un angle vif au suivant. Un
+    contour fermé sans angle vif reste entier (refusé ensuite comme fermé)."""
+    out = []
+    for g in groups:
+        try:
+            ordered = list(Part.Wire(g).OrderedEdges)
+        except Exception:
+            out.append(g)
+            continue
+        if len(ordered) < 2:
+            out.append(ordered or g)
+            continue
+
+        def ends(e):
+            a = e.valueAt(e.FirstParameter)
+            b = e.valueAt(e.LastParameter)
+            ta = e.tangentAt(e.FirstParameter)
+            tb = e.tangentAt(e.LastParameter)
+            return a, b, ta, tb
+
+        def smooth(e1, e2):
+            a1, b1, ta1, tb1 = ends(e1)
+            a2, b2, ta2, tb2 = ends(e2)
+            # Sommet commun ; tangente qui arrive (e1) et qui part (e2)
+            best = None
+            for p1, t1, s1 in ((a1, ta1, -1.0), (b1, tb1, 1.0)):
+                for p2, t2, s2 in ((a2, ta2, 1.0), (b2, tb2, -1.0)):
+                    d = (p1 - p2).Length
+                    if best is None or d < best[0]:
+                        best = (d, t1 * s1, t2 * s2)
+            _, t_in, t_out = best
+            if t_in.Length < 1e-12 or t_out.Length < 1e-12:
+                return False
+            c = t_in.dot(t_out) / (t_in.Length * t_out.Length)
+            return c > math.cos(math.radians(PATH_CORNER_DEG))
+
+        runs = [[ordered[0]]]
+        for e in ordered[1:]:
+            if smooth(runs[-1][-1], e):
+                runs[-1].append(e)
+            else:
+                runs.append([e])
+        closed = Part.Wire(g).isClosed()
+        if closed and len(runs) > 1 and smooth(ordered[-1], ordered[0]):
+            runs[0] = runs.pop() + runs[0]  # le contour se referme sans angle
+        out.extend(runs)
+    return out
+
+
 def pathWire(path_obj, face_src, subs=None, near=None):
     """Fil du tracé (esquisse de lignes ouvertes), dans le repère de la forme
     de face_src, et numéro (à partir de 1) d'un de ses segments. L'esquisse
@@ -2556,6 +2638,7 @@ def pathWire(path_obj, face_src, subs=None, near=None):
                    + edges[i].distToShape(Part.Vertex(mid))[0])
         return best
 
+    groups = splitAtCorners(groups)
     group_ids = [[origin(e) for e in g] for g in groups]
     chosen = []
     for name in subs or []:
@@ -2624,21 +2707,34 @@ def sketchEditEdge(sketch, name):
 
 
 def planarFaceUnderPath(sketch, body, subs=None):
-    """Face plane de la pièce (Tip du Body) sous la ligne suivie : parallèle
-    au tracé, la plus proche de lui parmi celles qui ont un de ses points
-    au-dessus d'elles. Retourne (objet, « FaceN », None) ou None."""
+    """Face plane de la pièce la plus proche sous la ligne suivie (voir
+    planarFacesUnderPath) : (objet, « FaceN », None) ou None."""
+    found = planarFacesUnderPath(sketch, body, subs)
+    return (found[0][0], found[0][1], None) if found else None
+
+
+def planarFacesUnderPath(sketch, body, subs=None):
+    """Faces planes de la pièce (Tip du Body) sous la ligne suivie :
+    parallèles à l'esquisse (ou contenant toute la ligne dans leur plan, une
+    face perpendiculaire le long d'un bord), avec un point de la ligne au-dessus d'elles, et
+    tournées vers elle (l'esquisse est sur leur plan ou à l'extérieur ; s'il
+    n'y en a aucune, toutes comptent). Triées de la plus proche à la plus
+    lointaine : [(objet, « FaceN », distance)]."""
     tip = getattr(body, "Tip", None)
     if tip is None:
-        return None
+        return []
     try:
         wire = pathWire(sketch, tip, subs, None)[0]
         faces = tip.Shape.Faces
     except Exception:
-        return None
+        return []
     pts = []
     for e in wire.Edges:
-        for k in range(1, 8):
-            pts.append(e.valueAt(e.FirstParameter + k / 8.0 * (e.LastParameter - e.FirstParameter)))
+        # Assez de points pour qu'un petit morceau de la ligne au-dessus d'une
+        # face compte (ligne qui passe juste au-dessus d'un coin)
+        n_pts = max(8, min(200, int(e.Length / 0.5)))
+        for k in range(1, n_pts):
+            pts.append(e.valueAt(e.getParameterByLength(e.Length * k / n_pts)))
     try:
         # Plan de l'esquisse (une ligne droite seule n'en définit pas), dans le
         # repère de la forme de la pièce
@@ -2646,25 +2742,40 @@ def planarFaceUnderPath(sketch, body, subs=None):
         n_s = globalPlacement(body).Rotation.inverted().multVec(n_s)
     except Exception:
         n_s = None
-    best = None
+    found = []
     for i, f in enumerate(faces, 1):
         if not isPlanarFace(f):
             continue
         c, n = faceCenterAndNormal(f)
-        if n_s is not None and abs(n.dot(n_s)) < 0.999:
-            continue
-        inside, dist = 0, None
+        if n_s is not None and abs(n.dot(n_s)) < 0.999 \
+                and any(abs((p - c).dot(n)) > 1e-6 for p in pts):
+            continue  # ni parallèle à l'esquisse, ni contenant toute la ligne
+        inside, dist, side = 0, None, 0.0
+        fb = f.BoundBox
+        fb.enlarge(1e-3)
         for p in pts:
             d = (p - c).dot(n)
-            if f.isInside(p - n * d, 1e-4, True):
+            q = p - n * d
+            if not fb.isInside(q):
+                continue  # filtre rapide : hors de la boîte de la face
+            try:
+                # Test dans les coordonnées de la face : bien plus rapide que
+                # Shape.isInside sur une face percée de nombreux trous
+                u, v = f.Surface.parameter(q)
+                hit = f.isPartOfDomain(u, v)
+            except Exception:
+                hit = f.isInside(q, 1e-4, True)
+            if hit:
                 inside += 1
                 dist = abs(d) if dist is None else min(dist, abs(d))
+                side = d
+                break  # un point au-dessus de la face suffit
         if not inside:
             continue
-        key = (round(dist, 6), -inside)
-        if best is None or key < best[0]:
-            best = (key, "Face{}".format(i))
-    return (tip, best[1], None) if best else None
+        found.append((side >= -1e-6, round(dist, 6), -inside, "Face{}".format(i)))
+    outside = [x for x in found if x[0]]
+    found = sorted(outside or found, key=lambda x: (x[1], x[2]))
+    return [(tip, x[3], x[1]) for x in found]
 
 
 def pathFractionAt(frame, point):
@@ -4634,6 +4745,9 @@ def makeWrappedText(body, name, additive, face_obj, face_name, text_obj, edge_na
     return obj
 
 
+_overflowWarned = {}  # textes déjà signalés hors de la face (voir warnOverflow)
+
+
 class WrappedTextShape(WrappedText):
     """Proxy des objets Part::FeaturePython « lettres d'un texte enroulé »,
     rangés dans un Booléen PartDesign qui les ajoute à la pièce (ou les en
@@ -4736,6 +4850,36 @@ class WrappedTextShape(WrappedText):
         key = self.sourceKey(obj)
         if obj.SourceKey != key:
             obj.SourceKey = key
+        self.warnOverflow(obj)
+
+    def warnOverflow(self, obj):
+        """Texte sorti de la face après un recalcul (texte agrandi par le
+        tableur…) : avertissement dans la console, une fois tant qu'il dure."""
+        why = None
+        try:
+            face = self.findFace(obj)
+            text_shape = flatTextShape(obj.Text, obj.SketchHeight.Value)
+            sketch, subs = pathLink(obj)
+            if sketch is not None:
+                p = dict(AnchorU=obj.AnchorU, UpAxis=obj.UpAxis, OffsetX=obj.OffsetX.Value,
+                         OffsetY=obj.OffsetY.Value)
+                if pathOverflows(face, obj.Face[0], sketch, subs, text_shape, p):
+                    why = tr("overflow_out")
+            elif not getattr(obj, "Edge", None):
+                why = textOverflow(face, text_shape, obj.AnchorU, obj.AnchorV, obj.UpAxis,
+                                   obj.OffsetX.Value, obj.OffsetY.Value, obj.TextAngle.Value,
+                                   obj.Mirror)
+        except Exception:
+            why = None
+        name = obj.Document.Name + "#" + obj.Name
+        if why and _overflowWarned.get(name) != why:
+            label = obj.InList[0].Label if obj.InList else obj.Label
+            FreeCAD.Console.PrintWarning("TextSurface : {}\n".format(
+                tr("overflow_recompute_msg").format(label, why)))
+        if why:
+            _overflowWarned[name] = why
+        else:
+            _overflowWarned.pop(name, None)
 
     def onDocumentRestored(self, obj):
         WrappedText.onDocumentRestored(self, obj)
@@ -5716,6 +5860,118 @@ class EdgePicker(QtGui.QDialog):
         event.accept()
 
 
+class FacePicker(QtGui.QDialog):
+    """Petite fenêtre du texte le long d'un tracé : les faces possibles sont
+    affichées en couleur transparente (objets temporaires, visibles même si
+    la pièce est masquée) ; un clic sur l'une d'elles reprend la création."""
+
+    def __init__(self, app, candidates, parent=None):
+        super(FacePicker, self).__init__(parent)
+        self.setWindowFlags(QtCore.Qt.Window | QtCore.Qt.WindowTitleHint |
+                            QtCore.Qt.WindowCloseButtonHint | QtCore.Qt.WindowStaysOnTopHint)
+        self.setWindowTitle(tr("pick_face_title"))
+        self.app = app
+        self.candidates = candidates
+        self.done = False
+        layout = QtGui.QVBoxLayout(self)
+        label = QtGui.QLabel(tr("pick_face_msg"))
+        label.setWordWrap(True)
+        layout.addWidget(label)
+        self.wrong = QtGui.QLabel("")
+        self.wrong.setStyleSheet("color: #c00000;")
+        self.wrong.setWordWrap(True)
+        layout.addWidget(self.wrong)
+        btn = QtGui.QPushButton(tr("pick_face_btn"))
+        btn.clicked.connect(lambda: self.choose(0))
+        layout.addWidget(btn)
+        self.shown = []
+        self.showFaces()
+        FreeCADGui.Selection.addObserver(self)
+
+    def showFaces(self):
+        """Faces possibles, un peu au-dessus de la pièce : la proposée en
+        orange vif, les autres en orange pâle."""
+        tip = self.candidates[0][0]
+        doc = tip.Document
+        body = tip.getParentGeoFeatureGroup()
+        pl = globalPlacement(body) if body is not None else FreeCAD.Placement()
+        for k, (obj, name, _) in enumerate(self.candidates):
+            face = obj.Shape.getElement(name).copy()
+            _, n = faceCenterAndNormal(face)
+            face.translate(n * 0.05)
+            face.Placement = pl.multiply(face.Placement)
+            o = doc.addObject("Part::Feature", "TS_ChoixFace")
+            o.Shape = face
+            try:
+                o.ViewObject.ShapeColor = (1.0, 0.45, 0.0) if k == 0 else (1.0, 0.8, 0.55)
+                o.ViewObject.Transparency = 30 if k == 0 else 55
+                o.ViewObject.LineColor = (0.9, 0.3, 0.0)
+            except Exception:
+                pass
+            self.shown.append(o)
+        doc.recompute()
+
+    def clearFaces(self):
+        for o in self.shown:
+            try:
+                o.Document.removeObject(o.Name)
+            except Exception:
+                pass
+        self.shown = []
+
+    def reject(self):
+        self.close()  # Échap : comme la croix
+
+    def addSelection(self, doc, obj, sub, pnt):
+        if sub and sub.split(".")[-1].startswith("Face"):
+            QtCore.QTimer.singleShot(0, self.checkSelection)
+
+    def checkSelection(self):
+        if self.done:
+            return
+        for sel in FreeCADGui.Selection.getSelectionEx():
+            for sub in sel.SubElementNames:
+                if not sub.split(".")[-1].startswith("Face"):
+                    continue
+                for k, o in enumerate(self.shown):
+                    if sel.Object is o:
+                        self.choose(k)
+                        return
+                name = sub.split(".")[-1]
+                for k, (obj, cand, _) in enumerate(self.candidates):
+                    if sel.Object is obj and name == cand:
+                        self.choose(k)
+                        return
+        self.wrong.setText(tr("pick_face_wrong"))
+
+    def choose(self, k):
+        if self.done:
+            return
+        obj, name, _ = self.candidates[k]
+        self.finish()
+        FreeCADGui.Selection.clearSelection()
+        self.app.start((obj, name, None), None)
+
+    def finish(self):
+        self.done = True
+        try:
+            FreeCADGui.Selection.removeObserver(self)
+        except Exception:
+            pass
+        self.clearFaces()
+        self.close()
+
+    def closeEvent(self, event):
+        if not self.done:
+            self.done = True
+            try:
+                FreeCADGui.Selection.removeObserver(self)
+            except Exception:
+                pass
+            self.clearFaces()
+        event.accept()
+
+
 def isRingRecord(rec):
     """Texte en anneau (face plane + arête circulaire) ?"""
     feat = rec.get("tool") or rec.get("feature")
@@ -5755,6 +6011,8 @@ class TextSurfaceApp:
         self.pathSel = None
         self.pathPick = None
         self.sketchPicks = []
+        # Face plane : point cliqué (repère du Body), où centrer le texte
+        self.flatPoint = None
         # Mode face courbe (cylindre / cône)
         self.curved = False
         self.anchorU = 0.0
@@ -5813,7 +6071,7 @@ class TextSurfaceApp:
             self.baseOffset = base
         else:
             # Placement final = placement d'attache * offset
-            desired = computeTextPlacement(face, getViewUp(self.bodyOfFace))
+            desired = computeTextPlacement(face, getViewUp(self.bodyOfFace), self.flatPoint)
             self.baseOffset = ss.Placement.inverse().multiply(desired)
 
     def setUserOffset(self, x, y, z, angle, mirror, lift=0.0):
@@ -5947,6 +6205,8 @@ class TextSurfaceApp:
                                p["OffsetY"], p["TextAngle"], p["Mirror"])
         except Exception:
             return None
+        if why and self.sketch is not None:
+            return tr("overflow_sketch_msg")  # dessin : pas de texte à raccourcir
         return tr("overflow_msg").format(why) if why else None
 
     def wrapSource(self):
@@ -6831,6 +7091,8 @@ class TextSurfaceApp:
                                                                edge_sel)
                 if pt is not None:
                     picked_local = globalPlacement(self.bodyOfFace).inverse().multVec(pt)
+                if not self.curved:
+                    self.flatPoint = picked_local  # autre face plane : centré au clic
             elif rec["kind"] == "flat":
                 sup = ss.AttachmentSupport
                 self.selObj, self.nomFace = sup[0][0], sup[0][1][0]
@@ -6922,7 +7184,7 @@ class TextSurfaceApp:
                 attach = ss.Placement.multiply(ss.AttachmentOffset.inverse())
                 self.sketchBase = attach.multiply(values["BaseOffset"])
             else:
-                self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace))
+                self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace), self.flatPoint)
                 values.update(OffsetX=0.0, OffsetY=0.0)
             self.sketchHeight = values["SketchHeight"]
             self.setUserOffset(values["OffsetX"], values["OffsetY"], values["Lift"],
@@ -6935,7 +7197,7 @@ class TextSurfaceApp:
             else:
                 self.setupAttachment()
             if not same_face:
-                # Nouvelle face : le texte y est centré, comme un nouveau texte
+                # Nouvelle face : le texte y est centré au clic, comme un nouveau texte
                 values.update(OffsetX=0.0, OffsetY=0.0)
             self.setUserOffset(values["OffsetX"], values["OffsetY"], values["Lift"],
                                values["TextAngle"], values["Mirror"], lift=EDIT_LIFT)
@@ -7105,7 +7367,19 @@ class TextSurfaceApp:
             if len(sketches) > 1:
                 self.warn(tr("several_sketches_msg"))
                 return
-            if isPathSketch(sketches[0]):
+            clicked = [p for p in self.sketchPicks if p[0] is sketches[0]]
+            on_open = False
+            if clicked:
+                try:
+                    e = sketches[0].Shape.getElement(clicked[0][1])
+                    on_open = any(not w.isClosed() and any(x.isSame(e) for x in w.Edges)
+                                  for w in sketches[0].Shape.Wires)
+                except Exception:
+                    on_open = False
+            if isPathSketch(sketches[0]) or (clicked and ((not faces and not edges) or on_open)):
+                # Esquisse de lignes ouvertes, trait cliqué seul (même dans une
+                # esquisse à contours fermés), ou trait d'une ligne ouverte
+                # cliqué avec une face : texte le long de sa ligne
                 self.runPath(sketches[0], faces)
                 return
             if not faces and not edges:
@@ -7180,11 +7454,24 @@ class TextSurfaceApp:
             msg = str(e)
             self.warn(msg[0].upper() + msg[1:])
             return
+        candidates = []
         if faces:
             face_sel = faces[0]
         else:
             body = self.findBodyOf(sketch)
-            face_sel = planarFaceUnderPath(sketch, body, subs) if body is not None else None
+            candidates = planarFacesUnderPath(sketch, body, subs) if body is not None else []
+            if len(candidates) > 1 and picks and picks[0][2] is not None:
+                # Proposée en premier : la face sous le point cliqué du trait
+                p = globalPlacement(body).inverse().multVec(picks[0][2])
+
+                def under(c):
+                    f = c[0].Shape.getElement(c[1])
+                    cf, nf = faceCenterAndNormal(f)
+                    return f.isInside(p - nf * (p - cf).dot(nf), 1e-4, True)
+                candidates.sort(key=lambda c: not under(c))
+            on = [c for c in candidates if c[2] <= 1e-6]  # esquisse sur une face : celle-là
+            first = on[0] if on else (candidates[0] if candidates else None)
+            face_sel = (first[0], first[1], None) if first else None
         if face_sel is None or self.findBodyOf(face_sel[0]) is None:
             self.warn(tr("path_need_face_msg"))
             return
@@ -7196,6 +7483,18 @@ class TextSurfaceApp:
             return
         self.pathSel = (sketch, subs)
         self.pathPick = picks[0][2] if picks else None
+        on = [c for c in candidates if c[2] <= 1e-6]
+        normals = [faceCenterAndNormal(c[0].Shape.getElement(c[1]))[1] for c in on]
+        coplanar = all(abs(n.dot(normals[0])) > 0.999 for n in normals)
+        if (len(on) > 1 and not coplanar) or (len(candidates) > 1 and not on):
+            # Plusieurs faces possibles (ligne sur le bord commun de deux
+            # faces, ou esquisse sur aucune face) : on les montre
+            if on:
+                candidates = on
+            global textsurfpicker
+            textsurfpicker = FacePicker(self, candidates, FreeCADGui.getMainWindow())
+            textsurfpicker.show()
+            return
         self.start(face_sel, None)
 
     def setupPath(self, face, picked_local=None):
@@ -7228,7 +7527,15 @@ class TextSurfaceApp:
             height = self.sourceHeight()
         except Exception:
             height = 4.0
-        return 0.5 * height + 0.5
+        offset = 0.5 * height + 0.5
+        # Tracé au bord de la face : le texte se met du côté de la face
+        side = frame.left(t) * (offset if self.upAxis == "+P" else -offset)
+        try:
+            if not face.isInside(p + side, 1e-4, True) and face.isInside(p - side, 1e-4, True):
+                self.upAxis = "-P" if self.upAxis == "+P" else "+P"
+        except Exception:
+            pass
+        return offset
 
     def bodyLocal(self, point):
         """Point cliqué (repère du document) ramené dans le repère du Body de
@@ -7285,6 +7592,17 @@ class TextSurfaceApp:
             return
 
         self.doc = self.selObj.Document
+        if self.pathSel is not None:
+            # Pièce masquée pour cliquer le trait de l'esquisse : réaffichée,
+            # pour voir l'aperçu et le résultat
+            try:
+                body = self.bodyOfFace
+                if not body.Visibility:
+                    body.Visibility = True
+                if body.Tip is not None and not body.Tip.Visibility:
+                    body.Tip.Visibility = True
+            except Exception:
+                pass
         if self.pendingSketch is not None:
             # Face maintenant connue : contours ouverts refusés sur face plane
             problem = sketchProblem(self.pendingSketch, self.bodyOfFace, self.curved)
@@ -7294,6 +7612,8 @@ class TextSurfaceApp:
         picked = None
         if picked_global is not None:
             picked = globalPlacement(self.bodyOfFace).inverse().multVec(picked_global)
+        if not self.curved:
+            self.flatPoint = picked
         if self.curved and not self.ringEdge and self.pathSel is None:
             self.anchorU, self.anchorV = defaultAnchor(face, picked)
             if onSurfaceAxis(face.Surface, self.anchorU, self.anchorV):
@@ -7467,7 +7787,7 @@ class TextSurfaceApp:
         self.sketchCenter.z = 0.0
         # Repère du texte sur la face (centre de la face, haut selon la vue),
         # comme pour un texte ; les réglages de la fenêtre s'y ajoutent.
-        self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace))
+        self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace), self.flatPoint)
         _, self.normalLocal = faceCenterAndNormal(face)
         if self.nouvelleShapeString is not None:
             self.nouvelleShapeString.Visibility = False
@@ -8213,12 +8533,19 @@ class TextAdjustDialog(QtGui.QDialog):
     def recenterRing(self, height=None):
         """Texte en anneau, Offset Y encore au réglage par défaut : recentré
         pour la hauteur du dessin (s'il n'y a pas de cercle voisin), sinon un
-        texte agrandi déborderait de la pièce. Un Offset Y réglé à la main
-        n'est jamais changé."""
-        if not self.app.ringEdge or abs(self.ySpin.value() - self.ringY) >= 1e-9:
+        texte agrandi déborderait de la pièce. Le long d'un tracé : le texte
+        reste posé sur la ligne. Un Offset Y réglé à la main n'est jamais
+        changé."""
+        path = self.app.pathSel is not None
+        if not (self.app.ringEdge or path) or abs(self.ySpin.value() - self.ringY) >= 1e-9:
             return
         self.ySpin.blockSignals(True)
-        self.ySpin.setValue(self.app.ringOffset(height=height))
+        if path:
+            # Le long d'un tracé : le texte reste posé sur la ligne
+            h = height if height is not None else self.app.sourceHeight()
+            self.ySpin.setValue(0.5 * h + 0.5)
+        else:
+            self.ySpin.setValue(self.app.ringOffset(height=height))
         self.ySpin.blockSignals(False)
         # Valeur arrondie par la case : sinon elle ne serait plus reconnue
         # comme le réglage par défaut
