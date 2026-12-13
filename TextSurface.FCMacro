@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/13 08:46"  # YYYY/MM/DD
+__Date__ = "2026/12/13 09:17"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -2730,8 +2730,11 @@ def planarFacesUnderPath(sketch, body, subs=None):
         return []
     pts = []
     for e in wire.Edges:
-        for k in range(1, 8):
-            pts.append(e.valueAt(e.FirstParameter + k / 8.0 * (e.LastParameter - e.FirstParameter)))
+        # Assez de points pour qu'un petit morceau de la ligne au-dessus d'une
+        # face compte (ligne qui passe juste au-dessus d'un coin)
+        n_pts = max(8, min(200, int(e.Length / 0.5)))
+        for k in range(1, n_pts):
+            pts.append(e.valueAt(e.getParameterByLength(e.Length * k / n_pts)))
     try:
         # Plan de l'esquisse (une ligne droite seule n'en définit pas), dans le
         # repère de la forme de la pièce
@@ -2748,12 +2751,25 @@ def planarFacesUnderPath(sketch, body, subs=None):
                 and any(abs((p - c).dot(n)) > 1e-6 for p in pts):
             continue  # ni parallèle à l'esquisse, ni contenant toute la ligne
         inside, dist, side = 0, None, 0.0
+        fb = f.BoundBox
+        fb.enlarge(1e-3)
         for p in pts:
             d = (p - c).dot(n)
-            if f.isInside(p - n * d, 1e-4, True):
+            q = p - n * d
+            if not fb.isInside(q):
+                continue  # filtre rapide : hors de la boîte de la face
+            try:
+                # Test dans les coordonnées de la face : bien plus rapide que
+                # Shape.isInside sur une face percée de nombreux trous
+                u, v = f.Surface.parameter(q)
+                hit = f.isPartOfDomain(u, v)
+            except Exception:
+                hit = f.isInside(q, 1e-4, True)
+            if hit:
                 inside += 1
                 dist = abs(d) if dist is None else min(dist, abs(d))
                 side = d
+                break  # un point au-dessus de la face suffit
         if not inside:
             continue
         found.append((side >= -1e-6, round(dist, 6), -inside, "Face{}".format(i)))
