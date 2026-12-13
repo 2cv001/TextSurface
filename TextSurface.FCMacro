@@ -5943,6 +5943,46 @@ class EdgePicker(QtGui.QDialog):
         event.accept()
 
 
+class DocumentCloseWatch(object):
+    """Ferme une fenêtre de la macro quand on ferme son document : elle ne
+    doit plus y toucher (FreeCAD 1.1 plante sinon à sa fermeture)."""
+
+    def __init__(self, doc, on_close):
+        self.on_close = on_close
+        self.active = False
+        try:
+            self.name = doc.Name
+            FreeCAD.addDocumentObserver(self)
+            self.active = True
+        except Exception:
+            pass  # pas de document : rien à surveiller
+
+    def slotDeletedDocument(self, doc):
+        try:
+            same = doc.Name == self.name
+        except Exception:
+            same = False
+        if same and self.active:
+            self.stop()
+            self.on_close()
+
+    def stop(self):
+        if self.active:
+            self.active = False
+            try:
+                FreeCAD.removeDocumentObserver(self)
+            except Exception:
+                pass
+
+
+def documentAlive(doc):
+    """Le document est-il encore ouvert ?"""
+    try:
+        return FreeCAD.listDocuments().get(doc.Name) is doc
+    except Exception:
+        return False
+
+
 class FacePicker(QtGui.QDialog):
     """Petite fenêtre du texte le long d'un tracé : les faces possibles sont
     affichées en couleur transparente (objets temporaires, visibles même si
@@ -5970,6 +6010,12 @@ class FacePicker(QtGui.QDialog):
         self.shown = []
         self.showFaces()
         FreeCADGui.Selection.addObserver(self)
+        self.docWatch = DocumentCloseWatch(candidates[0][0].Document, self.documentClosed)
+
+    def documentClosed(self):
+        """Document fermé : ses faces en couleur sont parties avec lui."""
+        self.shown = []
+        self.finish()
 
     def showFaces(self):
         """Faces possibles, un peu au-dessus de la pièce : la proposée en
@@ -6037,6 +6083,7 @@ class FacePicker(QtGui.QDialog):
 
     def finish(self):
         self.done = True
+        self.docWatch.stop()
         try:
             FreeCADGui.Selection.removeObserver(self)
         except Exception:
@@ -6047,6 +6094,7 @@ class FacePicker(QtGui.QDialog):
     def closeEvent(self, event):
         if not self.done:
             self.done = True
+            self.docWatch.stop()
             try:
                 FreeCADGui.Selection.removeObserver(self)
             except Exception:
@@ -6869,6 +6917,8 @@ class TextSurfaceApp:
 
     def finish(self, accepted):
         """Termine l'opération : valide ou annule tout en une étape d'Annuler."""
+        if not documentAlive(self.doc):
+            return  # document fermé entre-temps : plus rien à nettoyer
         if accepted:
             self.clearPreview()
             self.doc.commitTransaction()
@@ -7934,6 +7984,7 @@ class TextAdjustDialog(QtGui.QDialog):
         self.app = app
         self.shape = app.nouvelleShapeString
         self.finished_ = False
+        self.docWatch = DocumentCloseWatch(app.doc, self.documentClosed)
 
         self.setWindowTitle(tr("window_title"))
 
@@ -8268,6 +8319,7 @@ class TextAdjustDialog(QtGui.QDialog):
     # Validation / abandon
     # ------------------------------------------------
     def onCancel(self):
+        self.docWatch.stop()
         if not self.finished_:
             self.finished_ = True
             self.app.finish(accepted=False)
@@ -8508,10 +8560,18 @@ class TextAdjustDialog(QtGui.QDialog):
 
     def closeEvent(self, event):
         # Fermeture par la croix (ou Échap) = abandon
+        self.docWatch.stop()
         if not self.finished_:
             self.finished_ = True
             self.app.finish(accepted=False)
         event.accept()
+
+    def documentClosed(self):
+        """Document fermé pendant que la fenêtre est ouverte : elle se ferme
+        sans rien y toucher (il n'existe plus)."""
+        self.finished_ = True
+        self.close()
+        self.deleteLater()
 
     def reject(self):
         self.onCancel()
