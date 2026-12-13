@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/13 08:19"  # YYYY/MM/DD
+__Date__ = "2026/12/13 08:46"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -8517,12 +8517,19 @@ class TextAdjustDialog(QtGui.QDialog):
     def recenterRing(self, height=None):
         """Texte en anneau, Offset Y encore au réglage par défaut : recentré
         pour la hauteur du dessin (s'il n'y a pas de cercle voisin), sinon un
-        texte agrandi déborderait de la pièce. Un Offset Y réglé à la main
-        n'est jamais changé."""
-        if not self.app.ringEdge or abs(self.ySpin.value() - self.ringY) >= 1e-9:
+        texte agrandi déborderait de la pièce. Le long d'un tracé : le texte
+        reste posé sur la ligne. Un Offset Y réglé à la main n'est jamais
+        changé."""
+        path = self.app.pathSel is not None
+        if not (self.app.ringEdge or path) or abs(self.ySpin.value() - self.ringY) >= 1e-9:
             return
         self.ySpin.blockSignals(True)
-        self.ySpin.setValue(self.app.ringOffset(height=height))
+        if path:
+            # Le long d'un tracé : le texte reste posé sur la ligne
+            h = height if height is not None else self.app.sourceHeight()
+            self.ySpin.setValue(0.5 * h + 0.5)
+        else:
+            self.ySpin.setValue(self.app.ringOffset(height=height))
         self.ySpin.blockSignals(False)
         # Valeur arrondie par la case : sinon elle ne serait plus reconnue
         # comme le réglage par défaut
