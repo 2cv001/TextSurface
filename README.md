@@ -11,7 +11,7 @@ FreeCAD macro that writes raised or engraved text, on one or several lines, on a
 Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
 
 <p>
-  <img src="images/announce_examples_en.png" alt="Examples of text: planar face, several lines, engraved on a cone, torus, in a ring, surface of revolution">
+  <img src="images/announce_examples_en.png" alt="Examples of text: planar face, several lines, engraved on a cone, torus, in a ring, surface of revolution, along a sketch line">
   <img src="images/announce_sketches_en.png" alt="Examples of a sketch (logo) on the same faces">
   <img src="images/announce_freeform.png" width="600" alt="Texts and sketches on a free-form part">
 </p>
@@ -373,7 +373,7 @@ Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en grav
 On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide.
 
 <p>
-  <img src="images/announce_examples.png" alt="Exemples de texte : face plane, plusieurs lignes, gravure sur un cône, tore, en anneau, surface de révolution">
+  <img src="images/announce_examples.png" alt="Exemples de texte : face plane, plusieurs lignes, gravure sur un cône, tore, en anneau, surface de révolution, le long d'un trait d'esquisse">
   <img src="images/announce_sketches.png" alt="Exemples d'esquisse (logo) sur les mêmes faces">
   <img src="images/announce_freeform.png" width="600" alt="Textes et esquisses sur une pièce de forme libre">
 </p>
