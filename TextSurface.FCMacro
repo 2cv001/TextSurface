@@ -1,5 +1,5 @@
 # TextSurface.FCMacro
-#
+#claude
 # Beta version: it works well in our tests, but it is still young. Save a copy
 # of your file before trying it, and tell us what goes wrong (GitHub Issues):
 # every report helps make it better. Thank you!
@@ -12,7 +12,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/12 15:42"  # YYYY/MM/DD
+__Date__ = "2026/12/13 07:31"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -119,6 +119,10 @@ TRANSLATIONS = {
         "need_operation_result_msg": "Cochez Pad ou Cavité pour voir le résultat.",
         "final_error_msg": "Le texte n'a pas pu être créé ; la pièce n'a pas été modifiée.",
         "overflow_out": "le texte sort de la face",
+        "overflow_recompute_msg": "{} : {} ; les lettres hors de la face ne tiennent pas à la "
+                                  "pièce. Réduisez sa taille, raccourcissez-le ou déplacez-le.",
+        "overflow_sketch_msg": "Attention, le dessin sort de la face : la pièce pourrait être "
+                               "abîmée. Réduisez sa taille ou déplacez-le (Offset X / Offset Y).",
         "overflow_turns": "le texte fait {:.1f} tours de la face : ses lettres se recouvrent",
         "overflow_msg": "Attention, {} : le calcul peut être très long et la pièce abîmée. "
                         "Raccourcissez le texte, réduisez sa taille ou déplacez-le "
@@ -444,6 +448,10 @@ TRANSLATIONS = {
         "need_operation_result_msg": "Tick Pad or Pocket to see the result.",
         "final_error_msg": "The text could not be created; the part was not changed.",
         "overflow_out": "the text goes off the face",
+        "overflow_recompute_msg": "{}: {}; the letters off the face do not hold to the part. "
+                                  "Reduce its size, shorten it or move it.",
+        "overflow_sketch_msg": "Warning, the drawing goes off the face: the part could be "
+                               "damaged. Reduce its size or move it (Offset X / Offset Y).",
         "overflow_turns": "the text goes {:.1f} times around the face: its letters overlap",
         "overflow_msg": "Warning, {}: the computation can be very long and the part damaged. "
                         "Shorten the text, reduce its size or move it (Offset X / Offset Y).",
@@ -870,10 +878,18 @@ def chooseUpDirection(normal, view_up=None):
     return best
 
 
-def computeTextPlacement(face, view_up=None):
-    """Placement voulu du texte : origine au centre de la face, Z = normale
-    sortante, Y = haut de lecture, X = sens de lecture."""
+def computeTextPlacement(face, view_up=None, point=None):
+    """Placement voulu du texte : origine au point cliqué (point, ramené sur
+    le plan de la face), sinon au centre de la face ; Z = normale sortante,
+    Y = haut de lecture, X = sens de lecture."""
     center, n = faceCenterAndNormal(face)
+    if point is not None:
+        p = point - n * (point - center).dot(n)
+        try:
+            if face.isInside(p, 1e-4, True):
+                center = p
+        except Exception:
+            pass
     up = chooseUpDirection(n, view_up)
     x = up.cross(n)
     x.normalize()
@@ -4634,6 +4650,9 @@ def makeWrappedText(body, name, additive, face_obj, face_name, text_obj, edge_na
     return obj
 
 
+_overflowWarned = {}  # textes déjà signalés hors de la face (voir warnOverflow)
+
+
 class WrappedTextShape(WrappedText):
     """Proxy des objets Part::FeaturePython « lettres d'un texte enroulé »,
     rangés dans un Booléen PartDesign qui les ajoute à la pièce (ou les en
@@ -4736,6 +4755,36 @@ class WrappedTextShape(WrappedText):
         key = self.sourceKey(obj)
         if obj.SourceKey != key:
             obj.SourceKey = key
+        self.warnOverflow(obj)
+
+    def warnOverflow(self, obj):
+        """Texte sorti de la face après un recalcul (texte agrandi par le
+        tableur…) : avertissement dans la console, une fois tant qu'il dure."""
+        why = None
+        try:
+            face = self.findFace(obj)
+            text_shape = flatTextShape(obj.Text, obj.SketchHeight.Value)
+            sketch, subs = pathLink(obj)
+            if sketch is not None:
+                p = dict(AnchorU=obj.AnchorU, UpAxis=obj.UpAxis, OffsetX=obj.OffsetX.Value,
+                         OffsetY=obj.OffsetY.Value)
+                if pathOverflows(face, obj.Face[0], sketch, subs, text_shape, p):
+                    why = tr("overflow_out")
+            elif not getattr(obj, "Edge", None):
+                why = textOverflow(face, text_shape, obj.AnchorU, obj.AnchorV, obj.UpAxis,
+                                   obj.OffsetX.Value, obj.OffsetY.Value, obj.TextAngle.Value,
+                                   obj.Mirror)
+        except Exception:
+            why = None
+        name = obj.Document.Name + "#" + obj.Name
+        if why and _overflowWarned.get(name) != why:
+            label = obj.InList[0].Label if obj.InList else obj.Label
+            FreeCAD.Console.PrintWarning("TextSurface : {}\n".format(
+                tr("overflow_recompute_msg").format(label, why)))
+        if why:
+            _overflowWarned[name] = why
+        else:
+            _overflowWarned.pop(name, None)
 
     def onDocumentRestored(self, obj):
         WrappedText.onDocumentRestored(self, obj)
@@ -5755,6 +5804,8 @@ class TextSurfaceApp:
         self.pathSel = None
         self.pathPick = None
         self.sketchPicks = []
+        # Face plane : point cliqué (repère du Body), où centrer le texte
+        self.flatPoint = None
         # Mode face courbe (cylindre / cône)
         self.curved = False
         self.anchorU = 0.0
@@ -5813,7 +5864,7 @@ class TextSurfaceApp:
             self.baseOffset = base
         else:
             # Placement final = placement d'attache * offset
-            desired = computeTextPlacement(face, getViewUp(self.bodyOfFace))
+            desired = computeTextPlacement(face, getViewUp(self.bodyOfFace), self.flatPoint)
             self.baseOffset = ss.Placement.inverse().multiply(desired)
 
     def setUserOffset(self, x, y, z, angle, mirror, lift=0.0):
@@ -5947,6 +5998,8 @@ class TextSurfaceApp:
                                p["OffsetY"], p["TextAngle"], p["Mirror"])
         except Exception:
             return None
+        if why and self.sketch is not None:
+            return tr("overflow_sketch_msg")  # dessin : pas de texte à raccourcir
         return tr("overflow_msg").format(why) if why else None
 
     def wrapSource(self):
@@ -6831,6 +6884,8 @@ class TextSurfaceApp:
                                                                edge_sel)
                 if pt is not None:
                     picked_local = globalPlacement(self.bodyOfFace).inverse().multVec(pt)
+                if not self.curved:
+                    self.flatPoint = picked_local  # autre face plane : centré au clic
             elif rec["kind"] == "flat":
                 sup = ss.AttachmentSupport
                 self.selObj, self.nomFace = sup[0][0], sup[0][1][0]
@@ -6922,7 +6977,7 @@ class TextSurfaceApp:
                 attach = ss.Placement.multiply(ss.AttachmentOffset.inverse())
                 self.sketchBase = attach.multiply(values["BaseOffset"])
             else:
-                self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace))
+                self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace), self.flatPoint)
                 values.update(OffsetX=0.0, OffsetY=0.0)
             self.sketchHeight = values["SketchHeight"]
             self.setUserOffset(values["OffsetX"], values["OffsetY"], values["Lift"],
@@ -6935,7 +6990,7 @@ class TextSurfaceApp:
             else:
                 self.setupAttachment()
             if not same_face:
-                # Nouvelle face : le texte y est centré, comme un nouveau texte
+                # Nouvelle face : le texte y est centré au clic, comme un nouveau texte
                 values.update(OffsetX=0.0, OffsetY=0.0)
             self.setUserOffset(values["OffsetX"], values["OffsetY"], values["Lift"],
                                values["TextAngle"], values["Mirror"], lift=EDIT_LIFT)
@@ -7294,6 +7349,8 @@ class TextSurfaceApp:
         picked = None
         if picked_global is not None:
             picked = globalPlacement(self.bodyOfFace).inverse().multVec(picked_global)
+        if not self.curved:
+            self.flatPoint = picked
         if self.curved and not self.ringEdge and self.pathSel is None:
             self.anchorU, self.anchorV = defaultAnchor(face, picked)
             if onSurfaceAxis(face.Surface, self.anchorU, self.anchorV):
@@ -7467,7 +7524,7 @@ class TextSurfaceApp:
         self.sketchCenter.z = 0.0
         # Repère du texte sur la face (centre de la face, haut selon la vue),
         # comme pour un texte ; les réglages de la fenêtre s'y ajoutent.
-        self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace))
+        self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace), self.flatPoint)
         _, self.normalLocal = faceCenterAndNormal(face)
         if self.nouvelleShapeString is not None:
             self.nouvelleShapeString.Visibility = False
