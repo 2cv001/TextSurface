@@ -69,10 +69,10 @@ TRANSLATIONS = {
         "invalid_selection_title": "Sélection invalide",
         "invalid_selection_msg": "Sélectionnez une face de la pièce, ou, pour écrire en "
                                  "anneau, une arête circulaire d'une face plane.",
-        "face_not_in_body_msg": "Cette face appartient à « {0} », qui n'est pas dans un Body "
-                                "PartDesign (une surface seule, par exemple) : la macro ne "
-                                "peut pas écrire dessus. Si la pièce est cachée derrière, "
-                                "cachez « {0} » et affichez la pièce.",
+        "face_not_in_body_msg": "Cette face appartient à « {0} », qui n'est ni dans un Body "
+                                "PartDesign, ni un solide (une surface seule, par exemple) : "
+                                "la macro ne peut pas écrire dessus. Si la pièce est cachée "
+                                "derrière, cachez « {0} » et affichez la pièce.",
         "already_open_msg": "La fenêtre de TextSurface est déjà ouverte : terminez-la "
                             "(Valider ou Abandon) avant de relancer la macro.",
         "ring_edge_msg": "Texte en anneau : l'arête choisie doit être un cercle (ou un arc) "
@@ -246,6 +246,15 @@ TRANSLATIONS = {
         "step_text": "Calcul du texte",
         "step_overlap": "Recherche des lettres qui se chevauchent",
         "step_union": "Union avec la pièce",
+        "alone_checkbox": "Texte seul (sans fusion ni découpe)",
+        "alone_checkbox_sketch": "Dessin seul (sans fusion ni découpe)",
+        "alone_tooltip": "Coché : le texte (ou le dessin de l'esquisse) est livré comme un solide séparé, qui suit la face "
+                         "(sur une face de Body PartDesign : objet de l'atelier Part, rangé hors "
+                         "du Body). La pièce n'est pas modifiée : à vous de le fusionner, ou de vous en "
+                         "servir pour découper (outils de l'atelier Part), ou de le garder à part "
+                         "(impression multicolore).\n"
+                         "Décoché (par défaut) : la macro fait la Fusion (relief) ou la "
+                         "Soustraction (creux) avec la pièce.",
         "frozen_checkbox": "Figé (calcul plus rapide, le texte ne suit plus la pièce)",
         "frozen_tooltip": "Décoché (par défaut) : le texte suit tout de suite les modifications de "
                           "la pièce, du texte et de ses réglages.\n"
@@ -405,10 +414,10 @@ TRANSLATIONS = {
         "invalid_selection_title": "Invalid selection",
         "invalid_selection_msg": "Select a face of the part, or, to write in a ring, a "
                                  "circular edge of a planar face.",
-        "face_not_in_body_msg": "This face belongs to \"{0}\", which is not in a PartDesign "
-                                "Body (a lone surface, for example): the macro cannot write "
-                                "on it. If the part is hidden behind it, hide \"{0}\" and "
-                                "show the part.",
+        "face_not_in_body_msg": "This face belongs to \"{0}\", which is neither in a "
+                                "PartDesign Body nor a solid (a lone surface, for example): "
+                                "the macro cannot write on it. If the part is hidden behind "
+                                "it, hide \"{0}\" and show the part.",
         "already_open_msg": "The TextSurface window is already open: finish it (OK "
                             "or Cancel) before starting the macro again.",
         "ring_edge_msg": "Ring text: the chosen edge must be a circle (or an arc) lying on the "
@@ -576,6 +585,14 @@ TRANSLATIONS = {
         "step_text": "Computing the text",
         "step_overlap": "Looking for overlapping letters",
         "step_union": "Union with the part",
+        "alone_checkbox": "Text alone (no fuse, no cut)",
+        "alone_checkbox_sketch": "Drawing alone (no fuse, no cut)",
+        "alone_tooltip": "Checked: the text (or the sketch drawing) is delivered as a separate solid that follows the "
+                         "face (on a PartDesign Body face: a Part workbench object, kept outside "
+                         "the Body). The part is not changed: fuse it yourself, use it as a cutting "
+                         "tool (Part workbench tools), or keep it apart (multicolour printing).\n"
+                         "Unchecked (default): the macro makes the Fusion (raised) or the Cut "
+                         "(engraved) with the part.",
         "frozen_checkbox": "Frozen (faster computing, the text no longer follows the part)",
         "frozen_tooltip": "Unchecked (default): the text follows changes to the part, to the text "
                           "and to its settings at once.\n"
@@ -1178,13 +1195,69 @@ def recomputeIfNeeded(obj):
 
 
 def getViewUp(body):
-    """Haut de l'écran exprimé dans le repère du Body (ou None sans vue 3D)."""
+    """Haut de l'écran exprimé dans le repère du Body (ou None sans vue 3D).
+    body None : repère du document (objet Part rangé à la racine)."""
     try:
         view = FreeCADGui.ActiveDocument.ActiveView
         up = view.getCameraOrientation().multVec(FreeCAD.Vector(0, 1, 0))
+        if body is None:
+            return up
         return globalPlacement(body).Rotation.inverted().multVec(up)
     except Exception:
         return None
+
+
+# --- Texte sur une face de l'atelier Part (hors d'un Body PartDesign) ---
+# Le texte est rangé avec la face : dans son conteneur (App::Part), sinon à la
+# racine du document. Les formes y sont dans le repère de ce conteneur, comme
+# celles d'un Body dans le sien.
+
+PART_OPS = ("Part::Fuse", "Part::Cut")
+
+
+def partHolderOf(obj):
+    """Conteneur où ranger le texte d'une face de obj (objet Part) : son
+    App::Part, ou None (racine du document)."""
+    try:
+        return obj.getParentGeoFeatureGroup()
+    except Exception:
+        return None
+
+
+def isPartSolid(obj):
+    """Objet de l'atelier Part (hors d'un Body) qui peut recevoir un texte :
+    un solide. Une surface seule, un maillage, une esquisse : non."""
+    try:
+        if obj.TypeId.startswith("PartDesign::") or obj.TypeId.startswith("Sketcher::"):
+            return False
+        holder = partHolderOf(obj)
+        if holder is not None and holder.TypeId != "App::Part":
+            return False
+        shape = getattr(obj, "Shape", None)
+        return shape is not None and not shape.isNull() and bool(shape.Solids)
+    except Exception:
+        return False
+
+
+def partTopSolids(doc):
+    """Pièces de l'atelier Part telles qu'on les voit : solides hors d'un Body
+    qu'aucun autre solide ne reprend (le résultat d'une Fusion, pas la boîte
+    qu'elle a prise), sans les textes de la macro."""
+    out = []
+    for obj in doc.Objects:
+        if not isPartSolid(obj) or partTextRecord(obj) is not None:
+            continue
+        if any((o.TypeId != "App::Part" and isPartSolid(o)) or o.TypeId.startswith("PartDesign::")
+               for o in obj.InList):
+            continue  # repris par un autre solide, ou base d'un Body
+        out.append(obj)
+    return out
+
+
+def frameOf(holder):
+    """Placement global d'un conteneur (Body ou App::Part) ; racine du
+    document : placement nul."""
+    return globalPlacement(holder) if holder is not None else FreeCAD.Placement()
 
 
 # =============================================================================
@@ -1971,11 +2044,15 @@ def resultProblem(feat):
     try:
         shape = feat.Shape
         base = getattr(feat, "BaseFeature", None)
+        if feat.TypeId in PART_OPS:
+            base = feat.Base  # Fusion / Soustraction de l'atelier Part
         base_shape = base.Shape if base is not None else None
         if shape.isNull() or not shape.Solids:
             return tr("result_invalid"), True
         if base_shape is not None and base_shape.Solids:
-            if feat.TypeId == "PartDesign::Boolean":
+            if feat.TypeId in PART_OPS:
+                additive = feat.TypeId == "Part::Fuse"
+            elif feat.TypeId == "PartDesign::Boolean":
                 additive = feat.Type == "Fuse"
             else:
                 additive = "Additive" in feat.TypeId or feat.TypeId == "PartDesign::Pad"
@@ -2786,7 +2863,7 @@ def planarFaceUnderPath(sketch, body, subs=None):
     return (found[0][0], found[0][1], None) if found else None
 
 
-def planarFacesUnderPath(sketch, body, subs=None, view_dir=None):
+def planarFacesUnderPath(sketch, body, subs=None, view_dir=None, tip=None):
     """Faces planes de la pièce (Tip du Body) sous la ligne suivie :
     parallèles à l'esquisse (ou contenant toute la ligne dans leur plan, une
     face perpendiculaire le long d'un bord), avec un point de la ligne au-dessus d'elles, et
@@ -2795,10 +2872,13 @@ def planarFacesUnderPath(sketch, body, subs=None, view_dir=None):
     du document) : une face qui tourne le dos à l'esquisse compte aussi si
     elle est tournée vers l'écran (dessus d'un Pad dont l'esquisse est le
     profil). Triées de la plus proche à la plus lointaine :
-    [(objet, « FaceN », distance)]."""
-    tip = getattr(body, "Tip", None)
+    [(objet, « FaceN », distance)]. tip : un solide de l'atelier Part à la
+    place du Tip du Body (body vaut alors None)."""
+    if tip is None:
+        tip = getattr(body, "Tip", None)
     if tip is None:
         return []
+    frame_pl = globalPlacement(body) if body is not None else frameOf(partHolderOf(tip))
     try:
         wire = pathWire(sketch, tip, subs, None)[0]
         faces = tip.Shape.Faces
@@ -2815,7 +2895,7 @@ def planarFacesUnderPath(sketch, body, subs=None, view_dir=None):
         # Plan de l'esquisse (une ligne droite seule n'en définit pas), dans le
         # repère de la forme de la pièce
         n_s = globalPlacement(sketch).Rotation.multVec(FreeCAD.Vector(0, 0, 1))
-        n_s = globalPlacement(body).Rotation.inverted().multVec(n_s)
+        n_s = frame_pl.Rotation.inverted().multVec(n_s)
     except Exception:
         n_s = None
     found = []
@@ -2851,7 +2931,7 @@ def planarFacesUnderPath(sketch, body, subs=None, view_dir=None):
         facing = side >= -1e-6
         if not facing and view_dir is not None:
             try:
-                n_g = globalPlacement(body).Rotation.multVec(n)
+                n_g = frame_pl.Rotation.multVec(n)
                 facing = n_g.dot(view_dir) < -0.05  # vue de face par l'écran
             except Exception:
                 pass
@@ -3297,9 +3377,12 @@ FLAT_PROPS = [
 
 # Esquisse posée sur une face plane : mêmes réglages, plus le centre du dessin
 # (dans le repère de l'esquisse), placé au point voulu de la face.
+PART_FLAT_PROPS = FLAT_PROPS + [("App::PropertyBool", "Additive")]  # Extrusion Part
+
 SKETCH_PROPS = FLAT_PROPS + [
     ("App::PropertyVector", "SketchCenter"),
 ]
+PART_SKETCH_PROPS = SKETCH_PROPS + [("App::PropertyBool", "Additive")]  # Extrusion Part
 
 FROZEN_PROPS = [
     ("App::PropertyString", "TSKind"),
@@ -3442,8 +3525,9 @@ def migrateTexts(doc):
     todo = []
     for obj in doc.Objects:
         rec = findTextRecord(obj) if not isShapeString(obj) else None
-        if not rec or rec.get("feature") is not obj or rec["kind"] == "legacy":
-            continue
+        if not rec or rec.get("feature") is not obj or rec["kind"] == "legacy" \
+                or rec.get("part"):
+            continue  # (texte Part : fait au format actuel)
         ss = rec["ss"]
         text = isShapeString(ss)  # pas une esquisse de l'utilisateur
         relabel = (text and ss.Label.startswith("ShapeString")
@@ -3858,6 +3942,11 @@ def findTextRecord(obj):
     if isAttachedText(obj):
         return dict(kind="attached", feature=obj, ss=obj.Text,
                     additive="Additive" in obj.TypeId)
+    if obj.TypeId in PART_OPS:
+        return partTextRecord(getattr(obj, "Tool", None), obj)
+    if obj.TypeId == "Part::Extrusion" or (isTextShape(obj) and not any(
+            p.TypeId == "PartDesign::Boolean" for p in obj.InList)):
+        return partTextRecord(obj)
     if obj.TypeId in ("PartDesign::Pad", "PartDesign::Pocket"):
         prof = obj.Profile
         ss = prof[0] if isinstance(prof, tuple) and prof else prof
@@ -3888,7 +3977,8 @@ def findTextRecord(obj):
     if not (isShapeString(obj) or obj.TypeId == "Part::Feature" or isTextShape(obj)):
         return None
     for parent in obj.InList:
-        if parent.TypeId in ("PartDesign::Pad", "PartDesign::Pocket", "PartDesign::Boolean") \
+        if parent.TypeId in ("PartDesign::Pad", "PartDesign::Pocket", "PartDesign::Boolean",
+                             "Part::Extrusion") \
                 or isAttachedText(parent) or isTextShape(parent):
             rec = findTextRecord(parent)
             if rec:
@@ -3909,6 +3999,93 @@ def shapeToBody(obj, body):
     return globalPlacement(body).inverse().multiply(container)
 
 
+def partTextRecord(tool, op=None):
+    """Texte de l'atelier Part fait par la macro (face Part, ou texte seul) :
+    lettres enroulées ou Extrusion d'un ShapeString, avec la Fusion /
+    Soustraction Part qui l'applique (op), s'il y en a une. kind « shape »
+    (lettres, comme dans un Body) ou « partflat » (Extrusion) ; feature :
+    l'opération, sinon le texte lui-même (texte seul)."""
+    if tool is None:
+        return None
+    try:
+        if op is None:
+            ops = [p for p in tool.InList if p.TypeId in PART_OPS
+                   and getattr(p, "Tool", None) is tool]
+            op = ops[0] if ops else None
+        if isTextShape(tool):
+            if any(p.TypeId == "PartDesign::Boolean" for p in tool.InList):
+                return None  # lettres d'un texte de Body
+            return dict(kind="shape", feature=op or tool, tool=tool, ss=tool.Text,
+                        additive=bool(tool.Additive), part=True)
+        kind = getattr(tool, "TSKind", "")
+        if tool.TypeId == "Part::Extrusion" and (
+                (kind == "flat" and isShapeString(tool.Base))
+                or (kind == "sketch" and sourceSketch(tool.Base) is not None)):
+            additive = op.TypeId == "Part::Fuse" if op is not None else bool(tool.Additive)
+            return dict(kind="partflat", feature=op or tool, tool=tool, ss=tool.Base,
+                        additive=additive, part=True)
+    except Exception:
+        pass
+    return None
+
+
+def partBodyFrame(rec):
+    """Body d'où vient un texte seul rangé hors du Body, sinon None."""
+    try:
+        if rec["kind"] == "shape":
+            return getattr(rec["tool"], "BodyFrame", None)
+        src = rec["ss"].AttachmentSupport[0][0]
+        return src if src.TypeId == "PartDesign::Body" else None
+    except Exception:
+        return None
+
+
+def flatSupportOf(ss):
+    """Face d'attache d'un texte plat : (objet, face). Un chemin « Body →
+    fonction.Face » (texte seul hors du Body) donne la fonction et sa face."""
+    src, subs = ss.AttachmentSupport[0]
+    name = subs[0]
+    if "." in name:
+        head, _, name = name.rpartition(".")
+        src = src.Document.getObject(head.split(".")[-1])
+    return src, name
+
+
+def isPartTextTool(tool):
+    """Texte (ou esquisse posée à plat) de la macro, dans l'atelier Part."""
+    return partTextRecord(tool) is not None or (
+        tool is not None and tool.TypeId == "Part::Extrusion"
+        and getattr(tool, "TSKind", "") == "sketch")
+
+
+def partDeepestSupport(obj, sub):
+    """Comme deepestSupport, dans l'atelier Part : face cliquée sur la Fusion /
+    Soustraction d'un texte, qui existait déjà telle quelle sur la pièce
+    d'avant (Base) : on prend celle-là, et ainsi de suite. Les textes ne
+    dépendent alors pas les uns des autres. Retourne (objet, face)."""
+    try:
+        ref = obj.Shape.getElement(sub)
+        if not isinstance(ref, Part.Face):
+            return obj, sub
+        ref_area = outerFace(ref).Area
+        samples = [Part.Vertex(p) for p in ref.OuterWire.discretize(8)]
+        cur, cur_sub = obj, sub
+        seen = set()
+        while cur.TypeId in PART_OPS and cur.Name not in seen \
+                and isPartTextTool(getattr(cur, "Tool", None)):
+            seen.add(cur.Name)
+            base = getattr(cur, "Base", None)
+            if base is None or partHolderOf(base) is not partHolderOf(cur):
+                break
+            name = _sameFaceOn(base, ref, ref_area, samples)
+            if name is None:
+                break
+            cur, cur_sub = base, name
+        return cur, cur_sub
+    except Exception:
+        return obj, sub
+
+
 def textToolShape(rec):
     """Volume des lettres d'un texte (repère du Body), pour reconnaître un clic
     sur ses lettres dans la vue 3D."""
@@ -3916,7 +4093,7 @@ def textToolShape(rec):
     try:
         if rec["kind"] == "frozen":
             return frozenToolShape(f)
-        if rec["kind"] == "shape":
+        if rec["kind"] in ("shape", "partflat"):
             return rec["tool"].Shape.copy()
         # Pad / Cavité : FreeCAD garde la forme des lettres dans le repère de
         # la fonction (tourné pour un texte sur une face verticale, par
@@ -4899,7 +5076,7 @@ class WrappedTextShape(WrappedText):
     KNOWN_PROPS = {"Face", "Text", "AnchorU", "AnchorV", "UpAxis", "OffsetX", "OffsetY", "Lift",
                    "TextAngle", "Mirror", "Depth", "FacePoint", "FaceAxis", "Edge", "RingCenter",
                    "RingRadius", "SketchHeight", "FaceNormal", "FitsFace", "FitKey", "FaceName",
-                   "Additive", "Frozen", "SourceKey", "Path"}
+                   "Additive", "Frozen", "SourceKey", "Path", "BodyFrame"}
 
     def unknownProps(self, obj):
         """Propriétés TextSurface que cette version ne connaît pas : texte fait
@@ -4927,9 +5104,23 @@ class WrappedTextShape(WrappedText):
         if self.newerVersion(obj):
             return  # version plus récente : la forme enregistrée reste
         if pathLink(obj)[0] is not None:
-            obj.Shape = self.pathLetters(obj)
+            shape = self.pathLetters(obj)
         else:
-            obj.Shape = self.letters(obj, obj.Additive)
+            shape = self.letters(obj, obj.Additive)
+        # Solides orientés vers l'extérieur : la Fusion Part perd les lettres
+        # dont le solide est retourné (vu sur un cône) ; le Booléen PartDesign
+        # les accepte, mais la forme propre vaut partout (export, texte seul)
+        shape = forwardSolids(shape)
+        body = getattr(obj, "BodyFrame", None)
+        if body is not None:
+            # Texte seul d'une face de Body, rangé hors du Body : lettres
+            # calculées dans le repère du Body, placées comme lui
+            # (propriété Placement de l'objet : FreeCAD l'impose à sa forme)
+            place = frameOf(partHolderOf(obj)).inverse().multiply(globalPlacement(body))
+            if not obj.Placement.isSame(place, 1e-12):
+                obj.Placement = place
+            shape.Placement = place.multiply(shape.Placement)
+        obj.Shape = shape
         key = self.sourceKey(obj)
         if obj.SourceKey != key:
             obj.SourceKey = key
@@ -5080,6 +5271,29 @@ def catchUpTextShapes(name):
     FreeCAD.Console.PrintMessage(
         "TextSurface : {} texte(s) remis à jour à l'ouverture\n".format(len(stale)))
     return len(stale)
+
+
+def forwardSolids(shape):
+    """Lettres dont le solide est marqué retourné (orientation « Reversed »,
+    volume juste) refaites à partir de leur coque, orientées vers l'extérieur.
+    Les opérations de l'atelier Part (Fusion, Soustraction) les perdent sans
+    erreur ; le Booléen PartDesign les accepte, mais elles sont refaites
+    partout, pour une forme propre."""
+    try:
+        if not any(s.Orientation == "Reversed" for s in shape.Solids):
+            return shape
+        out = []
+        for s in shape.Solids:
+            if s.Orientation == "Reversed" and len(s.Shells) == 1:
+                n = Part.Solid(Part.Shell(s.Shells[0].Faces))
+                if n.Volume < 0:
+                    n.reverse()
+                if n.isValid() and abs(n.Volume - s.Volume) <= 1e-6 * abs(s.Volume) + 1e-9:
+                    s = n
+            out.append(s)
+        return out[0] if len(out) == 1 else Part.makeCompound(out)
+    except Exception:
+        return shape
 
 
 def makeTextShape(doc, name, additive, face_obj, face_name, text_obj, edge_name=None,
@@ -5383,7 +5597,7 @@ def centrePointOf(obj):
     """Point de référence (centre de la face) de l'attache de obj, ou None."""
     try:
         for ref, _ in obj.AttachmentSupport[1:]:
-            if ref.TypeId == "PartDesign::Point":
+            if ref.TypeId in ("PartDesign::Point", "Part::DatumPoint"):
                 return ref
     except Exception:
         pass
@@ -5439,7 +5653,13 @@ def attachAtFaceCentre(obj, body, point=None):
     target = obj.Placement
     src, subs = obj.AttachmentSupport[0]
     face_name = subs[0]
-    if point is None or point.Document is None:
+    if (point is None or point.Document is None) and (
+            body is None or body.TypeId != "PartDesign::Body"):
+        # Face de l'atelier Part : point de référence Part, rangé avec le texte
+        point = obj.Document.addObject("Part::DatumPoint", "TextCentre")
+        if body is not None:
+            body.addObject(point)
+    elif point is None or point.Document is None:
         point = body.newObject("PartDesign::Point", "TextCentre")
     point.Label = obj.Label + "_Centre"
     point.MapMode = "Deactivated"
@@ -5727,7 +5947,8 @@ def makeSketchCopy(sketch, body, label, scale=1.0):
         # Rangé d'office dans un groupe actif : un objet n'a qu'un conteneur
         if parent.TypeId in CONTAINER_TYPES and copy in getattr(parent, "Group", []):
             parent.removeObject(copy)
-    body.addObject(copy)
+    if body is not None:  # (atelier Part à la racine : nulle part)
+        body.addObject(copy)
     copy.Label = label
     copy.Scale = FreeCAD.Vector(scale, scale, scale)
     storeProps(copy, CLONE_PROPS, dict(TSKind=COPY_KIND, TSSketch=sketch.Name))
@@ -6132,6 +6353,16 @@ class TextSurfaceApp:
         self.selObj = None
         self.nomFace = None
         self.bodyOfFace = None
+        # Face de l'atelier Part (hors d'un Body) : partMode, et le conteneur
+        # (App::Part) où ranger le texte, None à la racine du document
+        self.partMode = False
+        self.partHolder = None
+        self.partResult = None  # Fusion / Soustraction Part faite à la validation
+        # Pièce que le texte modifie (l'objet cliqué, ou ce qu'un texte modifié
+        # avait pour base) ; le texte, lui, s'accroche à la face d'origine
+        self.partBase = None
+        self.partShown = []  # objets visibles cachés le temps de voir le résultat
+        self.editAlone = False  # texte modifié livré seul (sans Fusion)
         self.nouvelleShapeString = None
         self.previewObj = None
         self.FichierPoliceDeCaracteres = None
@@ -6176,6 +6407,20 @@ class TextSurfaceApp:
             obj = obj.getParentGeoFeatureGroup()
         return None
 
+    # Repère de travail : le Body de la face ; en mode Part, son conteneur
+    # (None : racine du document). Avec un Body, ces fonctions rendent
+    # exactement ce que donnait le Body.
+    def frameObj(self):
+        return self.partHolder if self.partMode else self.bodyOfFace
+
+    def framePlacement(self):
+        return frameOf(self.partHolder) if self.partMode else globalPlacement(self.bodyOfFace)
+
+    def addToFrame(self, obj):
+        holder = self.frameObj()
+        if holder is not None:
+            holder.addObject(obj)
+
     # ------------------------------------------------
     # Placement du texte
     # ------------------------------------------------
@@ -6202,7 +6447,7 @@ class TextSurfaceApp:
             self.baseOffset = base
         else:
             # Placement final = placement d'attache * offset
-            desired = computeTextPlacement(face, getViewUp(self.bodyOfFace), self.flatPoint)
+            desired = computeTextPlacement(face, getViewUp(self.frameObj()), self.flatPoint)
             self.baseOffset = ss.Placement.inverse().multiply(desired)
 
     def setUserOffset(self, x, y, z, angle, mirror, lift=0.0):
@@ -6221,7 +6466,7 @@ class TextSurfaceApp:
     def attachFlatAtCentre(self, ss, point=None):
         """Texte validé sur face plane : passe sur l'attache au centre de la
         face (voir attachAtFaceCentre) ; baseOffset devient relatif à elle."""
-        attachAtFaceCentre(ss, self.bodyOfFace, point)
+        attachAtFaceCentre(ss, self.frameObj(), point)
         self.baseOffset = ss.AttachmentOffset.multiply(self.flatUserPlacement().inverse())
 
     def sketchScale(self):
@@ -6281,9 +6526,13 @@ class TextSurfaceApp:
                     pass
             self._savedTransparency = {}
             return
-        if saved or self.bodyOfFace is None or not FreeCAD.GuiUp:
+        if self.partMode:
+            group = list(self.partShown)
+        else:
+            group = self.bodyOfFace.Group if self.bodyOfFace is not None else []
+        if saved or not group or not FreeCAD.GuiUp:
             return
-        for obj in self.bodyOfFace.Group:
+        for obj in group:
             try:
                 vo = obj.ViewObject
                 if obj.Visibility and hasattr(vo, "Transparency") and vo.Transparency == 0 \
@@ -6455,7 +6704,7 @@ class TextSurfaceApp:
         if dlg is not None:
             dlg.overflowMsg = self.overflowMessage()
         self.reportPreviewError(None)
-        tool.Placement = globalPlacement(self.bodyOfFace).multiply(tool.Placement)
+        tool.Placement = self.framePlacement().multiply(tool.Placement)
         obj = self.doc.addObject("Part::Feature", name)
         obj.Shape = tool
         obj.ViewObject.Transparency = 50
@@ -6484,7 +6733,7 @@ class TextSurfaceApp:
 
     def flatTextTool(self, depth):
         """Texte plat extrudé (comme le Pad / la Cavité), repère du document."""
-        pl_body_global = globalPlacement(self.bodyOfFace)
+        pl_body_global = self.framePlacement()
         shape_copy = self.nouvelleShapeString.Shape.copy()
         shape_copy.Placement = pl_body_global.multiply(self.nouvelleShapeString.Placement)
         normal_global = pl_body_global.Rotation.multVec(self.normalLocal)
@@ -6493,7 +6742,7 @@ class TextSurfaceApp:
     def sketchTool(self, depth):
         """Esquisse posée sur la face, repère du document : ses faces seules
         (depth = 0), ou extrudées comme le Pad / la Cavité."""
-        pl_body_global = globalPlacement(self.bodyOfFace)
+        pl_body_global = self.framePlacement()
         shape = self.sketchShape.copy()
         scale = self.sketchScale()
         if abs(scale - 1.0) > 1e-9:
@@ -6514,8 +6763,15 @@ class TextSurfaceApp:
         ou le Tip du Body."""
         base = None
         if self.edit is not None:
-            base = getattr(self.edit["feature"], "BaseFeature", None)
+            f = self.edit["feature"]
+            base = f.Base if f.TypeId in PART_OPS else getattr(f, "BaseFeature", None)
+        if self.partMode:
+            return base or self.partBase
         return base or self.bodyOfFace.Tip
+
+    def isAlone(self):
+        """Texte livré seul : case cochée (nouveau texte) ou texte seul modifié."""
+        return self.editAlone or (self.dlg is not None and self.dlg.aloneCheck.isChecked())
 
     def showResult(self, depth):
         """La pièce telle qu'elle sera après Valider : texte soudé (relief) ou
@@ -6523,7 +6779,7 @@ class TextSurfaceApp:
         un objet d'aperçu remplace l'affichage du Body le temps de le voir."""
         self.clearPreview()
         body = self.bodyOfFace
-        pl_body_global = globalPlacement(body)
+        pl_body_global = self.framePlacement()
         try:
             cleaned = False
             if self.curved:
@@ -6542,10 +6798,18 @@ class TextSurfaceApp:
                 tool = self.flatTextTool(depth)
             base_obj = self.resultBase()
             base = base_obj.Shape.copy()
-            base.Placement = pl_body_global.multiply(
-                shapeToBody(base_obj, body)).multiply(base.Placement)
-            result = combineWithBase(base, tool, depth > 0, temporaryShapeStore(self.doc),
-                                     cleaned)
+            if self.partMode:
+                # Objet Part : sa forme est dans le repère de son conteneur
+                base.Placement = pl_body_global.multiply(base.Placement)
+            else:
+                base.Placement = pl_body_global.multiply(
+                    shapeToBody(base_obj, body)).multiply(base.Placement)
+            alone = self.isAlone()
+            if alone:
+                result = tool  # texte seul : la pièce reste telle quelle, à côté
+            else:
+                result = combineWithBase(base, tool, depth > 0, temporaryShapeStore(self.doc),
+                                         cleaned)
         except Exception as e:
             msg = "{} {}".format(tr("result_error_msg"), e)
             FreeCAD.Console.PrintError(msg + "\n")
@@ -6554,13 +6818,17 @@ class TextSurfaceApp:
         obj = self.doc.addObject("Part::Feature", "PreviewResult")
         obj.Shape = result
         try:
-            obj.ViewObject.ShapeColor = body.Tip.ViewObject.ShapeColor
+            shown = self.resultBase() if self.partMode else body.Tip
+            obj.ViewObject.ShapeColor = shown.ViewObject.ShapeColor
         except Exception:
             pass
         self.previewObj = obj
         # Le Body (et le texte ou l'esquisse de travail) cachés le temps de voir
         self._hiddenForResult = []
-        for o in (body, self.nouvelleShapeString, self.sketch):
+        part = [] if alone else (list(self.partShown) if self.partMode else [body])
+        if self.edit is not None and alone:
+            part = [self.edit["tool"]]  # texte seul modifié : l'ancien caché
+        for o in part + [self.nouvelleShapeString, self.sketch]:
             try:
                 if o is not None and o.Visibility:
                     o.Visibility = False
@@ -6636,7 +6904,7 @@ class TextSurfaceApp:
         ss.Justification = snap["justification"]
         if snap["layout"] and syncTextProxy(ss):
             setLineLayout(ss, *snap["layout"])
-        self.bodyOfFace.addObject(ss)
+        self.addToFrame(ss)
         if snap["attach"]:
             ss.AttachmentSupport, ss.MapMode, ss.MapReversed, ss.AttachmentOffset = snap["attach"]
         ss.Visibility = snap["visible"]
@@ -6664,7 +6932,7 @@ class TextSurfaceApp:
         ss.Justification = justification
         if layout and syncTextProxy(ss):
             setLineLayout(ss, *layout)
-        self.bodyOfFace.addObject(ss)
+        self.addToFrame(ss)
         if attach:
             ss.AttachmentSupport, ss.MapMode, ss.MapReversed, ss.AttachmentOffset = attach
         else:
@@ -6676,6 +6944,15 @@ class TextSurfaceApp:
         if self.edit is not None:
             self.applyEditResult()
             return
+        if self.sketch is not None and self.partMode:
+            self.applyPartSketchResult()
+            return
+        if self.sketch is not None and self.dlg.aloneCheck.isChecked():
+            # Face de Body, esquisse livrée seule (objet Part hors du Body)
+            self.startSketchTransaction()
+            self.applyBodyAloneResult(self.sketch, self.dlg.mirrorCheck.isChecked(),
+                                      sketch=self.sketch)
+            return
         if self.sketch is not None:
             if self.curved:
                 self.applySketchWrapResult()
@@ -6685,6 +6962,13 @@ class TextSurfaceApp:
         self.rebuildShapeStringInTransaction()
         ss = self.nouvelleShapeString
         mirror = self.dlg.mirrorCheck.isChecked()
+
+        if self.partMode:
+            self.applyPartResult(ss, mirror)
+            return
+        if self.dlg.aloneCheck.isChecked():
+            self.applyBodyAloneResult(ss, mirror)
+            return
 
         if self.curved:
             p, additive = self.wrapParams()
@@ -6714,6 +6998,225 @@ class TextSurfaceApp:
                 # Réglages mémorisés : le texte pourra être modifié avec la macro
                 storeProps(feat, FLAT_PROPS, self.flatParams())
 
+        progressStep("step_union")
+        self.doc.recompute()
+        self.applyPendingFrozen()
+
+    def applyPartResult(self, ss, mirror, sketch=None, labels=None, sketch_offset=None):
+        """Face de l'atelier Part (hors d'un Body), comme on le ferait avec les
+        outils de Part : lettres enroulées (objet Python, comme dans un Body)
+        ou texte plat extrudé (Extrusion Part), puis Fusion (relief) ou
+        Soustraction (creux) Part avec l'objet cliqué, qui est caché. Tout est
+        rangé avec la face (son App::Part, sinon la racine du document). Face
+        plane sans relief ni creux : le texte seul, attaché à la face.
+        sketch : esquisse posée (ss est alors elle-même, enroulée, ou son profil
+        déjà attaché au centre de la face, décalage sketch_offset)."""
+        tool = None
+        additive = True
+        source = TEXT_SOURCE_LABEL if sketch is None else sketch.Label
+        if self.curved:
+            p, additive = self.wrapParams()
+            labels = labels or useLabels(self.doc, source, additive)
+            module = loadWrapModule()
+            if module is not None:
+                self.takeCheckedTool()  # volume de vérification : l'objet le refait
+                path_obj, path_subs = self.pathSel if self.pathSel is not None else (None, None)
+                tool = makeTextShape(self.doc, "Shape", additive, self.selObj, self.nomFace, ss,
+                                     edge_name=self.ringEdge, module=module, path_obj=path_obj,
+                                     path_subs=path_subs, **p)
+                self.pendingFrozen = (tool, self.dlg.frozenCheck.isChecked())
+            else:
+                # Copie de la macro impossible : volume calculé une fois
+                shape, _ = self.takeCheckedTool()
+                tool = self.doc.addObject("Part::Feature", "Shape")
+                tool.Shape = forwardSolids(shape if shape is not None else self.wrapTool())
+            tool.Label = labels["shape"]
+        elif self.dlg.padCheck.isChecked() or self.dlg.cavityCheck.isChecked():
+            additive = self.dlg.padCheck.isChecked()
+            labels = labels or useLabels(self.doc, source, additive)
+            tool = self.doc.addObject("Part::Extrusion", "Extrude")
+            tool.Label = labels["flat"]
+            tool.Base = ss
+            tool.DirMode = "Normal"
+            tool.LengthFwd = self.dlg.padSpin.value() if additive else self.dlg.cavitySpin.value()
+            tool.Solid = True
+        if not self.curved and sketch is not None:
+            # Esquisse déjà attachée : réglages gardés, comme sur un Pad
+            values = dict(self.flatParams(), TSKind="sketch", BaseOffset=sketch_offset,
+                          SketchCenter=self.sketchCenter, Additive=additive)
+            storeProps(tool, PART_SKETCH_PROPS, values)
+        elif not self.curved:
+            # Attache au centre de la face, comme dans un Body (point Part)
+            self.attachFlatAtCentre(ss)
+            if tool is not None:
+                # Réglages gardés, pour modifier le texte plus tard
+                storeProps(tool, PART_FLAT_PROPS, dict(self.flatParams(), Additive=additive))
+        alone = self.dlg.aloneCheck.isChecked()
+        if tool is not None:
+            if isShapeString(ss):
+                ss.Label = labels["text"]
+            if ss is not sketch or not self.curved:
+                ss.Visibility = False  # l'esquisse enroulée reste comme elle était
+            tool.Visibility = alone  # texte seul : c'est lui le résultat
+            self.addToFrame(tool)
+            if tool.TypeId == "Part::Extrusion":
+                # Relief vers l'extérieur de la face, creux vers l'intérieur
+                # (normale du texte : retournée par Miroir)
+                recomputeIfNeeded(ss)
+                n_text = ss.Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+                outward = n_text.dot(self.normalLocal) > 0
+                tool.Reversed = outward != additive
+        if tool is not None and not alone:
+            op = self.doc.addObject("Part::Fuse" if additive else "Part::Cut",
+                                    "Fusion" if additive else "Cut")
+            op.Label = labels["frozen"]
+            op.Base = self.partBase  # l'objet cliqué (le texte suit la face d'origine)
+            op.Tool = tool
+            if hasattr(op, "Refine"):
+                op.Refine = False
+            self.addToFrame(op)
+            try:
+                op.ViewObject.ShapeColor = self.partBase.ViewObject.ShapeColor
+            except Exception:
+                pass
+            self.partBase.Visibility = False
+            self.partResult = op
+        progressStep("step_union")
+        self.doc.recompute()
+        self.applyPendingFrozen()
+
+    def applyPartSketchResult(self):
+        """Esquisse posée sur une face de l'atelier Part, en une transaction.
+        Face courbe : enroulée comme un texte (elle reste où elle est, seul son
+        dessin compte). Face plane : ce qu'on ferait à la main, l'esquisse
+        attachée au centre de la face avec le décalage réglé, extrudée (Extrusion
+        Part), puis Fusion ou Soustraction. Esquisse déjà utilisée, rangée
+        ailleurs (Body, autre conteneur) ou mise à l'échelle : un clone Draft,
+        rangé avec la face, est posé à sa place."""
+        sk = self.sketch
+        d = self.dlg
+        mirror = d.mirrorCheck.isChecked()
+        self.startSketchTransaction()
+        if self.curved:
+            self.applyPartResult(sk, mirror, sketch=sk)
+            return
+        additive = d.padCheck.isChecked()
+        labels = useLabels(self.doc, sk.Label, additive)
+        scale = self.sketchScale()
+        copy = (bool(sketchUsers(sk)) or abs(scale - 1.0) > 1e-9
+                or self.findBodyOf(sk) is not None or partHolderOf(sk) is not self.partHolder)
+        holder = makeSketchCopy(sk, self.partHolder, labels["copy"], scale) if copy else sk
+        # Attache coupée le temps de changer de support (voir applySketchResult)
+        holder.MapMode = "Deactivated"
+        holder.MapReversed = False
+        holder.AttachmentOffset = FreeCAD.Placement()
+        holder.AttachmentSupport = [(self.selObj, self.nomFace)]
+        holder.MapMode = "FlatFace"
+        holder.recompute()
+        base = holder.Placement.inverse().multiply(self.sketchBase)
+        local = self.userPl.multiply(self.sketchOffset())
+        holder.AttachmentOffset = base.multiply(local)
+        holder.recompute()
+        attachAtFaceCentre(holder, self.partHolder)
+        base = holder.AttachmentOffset.multiply(local.inverse())
+        self.applyPartResult(holder, mirror, sketch=sk, labels=labels, sketch_offset=base)
+
+    def applyBodyAloneResult(self, ss, mirror, sketch=None):
+        """Face d'un Body, case « texte seul » : le texte est livré comme un
+        objet de l'atelier Part, rangé hors du Body (dans son App::Part, sinon à
+        la racine), qui suit la face. Le Body n'est pas modifié. Lettres
+        enroulées : liées à la fonction (repère du Body) et placées comme le
+        Body (BodyFrame). Texte plat : attaché par le chemin « Body →
+        fonction.Face », qui tient compte du placement du Body.
+        sketch : esquisse posée (ss est alors elle-même) ; enroulée, elle reste
+        où elle est ; à plat, un clone rangé hors du Body est posé à sa place."""
+        body = self.bodyOfFace
+        holder = partHolderOf(body)
+        if sketch is None:
+            body.removeObject(ss)
+            if holder is not None:
+                holder.addObject(ss)
+        to_holder = frameOf(holder).inverse().multiply(globalPlacement(body))
+        source = TEXT_SOURCE_LABEL if sketch is None else sketch.Label
+        tool = None
+        labels = None
+        additive = True
+        sketch_base = None
+        if self.curved:
+            p, additive = self.wrapParams()
+            labels = useLabels(self.doc, source, additive)
+            module = loadWrapModule()
+            if module is not None:
+                self.takeCheckedTool()  # volume de vérification : l'objet le refait
+                path_obj, path_subs = self.pathSel if self.pathSel is not None else (None, None)
+                tool = makeTextShape(self.doc, "Shape", additive, self.selObj, self.nomFace, ss,
+                                     edge_name=self.ringEdge, module=module, path_obj=path_obj,
+                                     path_subs=path_subs, **p)
+                tool.addProperty("App::PropertyLink", "BodyFrame", "TextSurface",
+                                 "Body whose placement the letters follow (text alone, kept "
+                                 "outside the Body)")
+                tool.BodyFrame = body
+                self.pendingFrozen = (tool, self.dlg.frozenCheck.isChecked())
+            else:
+                # Copie de la macro impossible : volume calculé une fois
+                shape, _ = self.takeCheckedTool()
+                shape = forwardSolids(shape if shape is not None else self.wrapTool())
+                shape.Placement = to_holder.multiply(shape.Placement)
+                tool = self.doc.addObject("Part::Feature", "Shape")
+                tool.Shape = shape
+            tool.Label = labels["shape"]
+        else:
+            # Attache par le chemin Body → fonction.Face (même décalage)
+            sub = self.nomFace if self.selObj is body else self.selObj.Name + "." + self.nomFace
+            if sketch is not None:
+                # Clone de l'esquisse, hors du Body, posé sur la face
+                labels = useLabels(self.doc, source, self.dlg.padCheck.isChecked())
+                ss = makeSketchCopy(sketch, holder, labels["copy"], self.sketchScale())
+                ss.MapMode = "Deactivated"
+                ss.MapReversed = False
+                ss.AttachmentOffset = FreeCAD.Placement()
+                ss.AttachmentSupport = [(body, sub)]
+                ss.MapMode = "FlatFace"
+                ss.recompute()
+                local = self.userPl.multiply(self.sketchOffset())
+                ss.AttachmentOffset = ss.Placement.inverse().multiply(
+                    to_holder.multiply(self.sketchBase)).multiply(local)
+                ss.recompute()
+                attachAtFaceCentre(ss, holder)
+                sketch_base = ss.AttachmentOffset.multiply(local.inverse())
+            else:
+                ss.AttachmentSupport = [(body, sub)]
+                recomputeIfNeeded(ss)
+                attachAtFaceCentre(ss, holder)
+                self.baseOffset = ss.AttachmentOffset.multiply(self.flatUserPlacement().inverse())
+            if self.dlg.padCheck.isChecked() or self.dlg.cavityCheck.isChecked():
+                additive = self.dlg.padCheck.isChecked()
+                labels = labels or useLabels(self.doc, source, additive)
+                tool = self.doc.addObject("Part::Extrusion", "Extrude")
+                tool.Label = labels["flat"]
+                tool.Base = ss
+                tool.DirMode = "Normal"
+                tool.LengthFwd = (self.dlg.padSpin.value() if additive
+                                  else self.dlg.cavitySpin.value())
+                tool.Solid = True
+                # Relief vers l'extérieur de la face, creux vers l'intérieur
+                n_text = ss.Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+                outward = n_text.dot(to_holder.Rotation.multVec(self.normalLocal)) > 0
+                tool.Reversed = outward != additive
+                if sketch is not None:
+                    values = dict(self.flatParams(), TSKind="sketch", BaseOffset=sketch_base,
+                                  SketchCenter=self.sketchCenter, Additive=additive)
+                    storeProps(tool, PART_SKETCH_PROPS, values)
+                else:
+                    storeProps(tool, PART_FLAT_PROPS, dict(self.flatParams(), Additive=additive))
+        if tool is not None:
+            if isShapeString(ss):
+                ss.Label = labels["text"]
+            if ss is not sketch:
+                ss.Visibility = False  # l'esquisse enroulée reste comme elle était
+            if holder is not None:
+                holder.addObject(tool)
+            tool.Visibility = True
         progressStep("step_union")
         self.doc.recompute()
         self.applyPendingFrozen()
@@ -6963,9 +7466,18 @@ class TextSurfaceApp:
             if obj is not src:
                 circ = circleOfEdge(edge)
                 body = self.findBodyOf(src)
-                if circ is None or body is None or self.findBodyOf(obj) is not body:
+                if circ is None:
                     return None
-                move = shapeToBody(src, body).inverse().multiply(shapeToBody(obj, body))
+                if body is None:
+                    # Atelier Part : arête prise sur la Fusion d'un texte, face
+                    # d'origine sur la pièce d'avant (même conteneur, même repère)
+                    if self.findBodyOf(obj) is not None or partHolderOf(obj) is not partHolderOf(src):
+                        return None
+                    move = FreeCAD.Placement()
+                elif self.findBodyOf(obj) is not body:
+                    return None
+                else:
+                    move = shapeToBody(src, body).inverse().multiply(shapeToBody(obj, body))
                 edge, sub, _ = locateCircleEdge(src, "", move.multVec(circ.Location), circ.Radius)
                 c = circleOfEdge(edge)
                 if (c.Location - move.multVec(circ.Location)).Length > 1e-3 \
@@ -6981,7 +7493,7 @@ class TextSurfaceApp:
         """Côté du texte et angle par défaut d'un texte en anneau ; retourne
         le décalage Offset Y qui le centre dans l'anneau."""
         edge = self.ringEdgeShape()
-        view_up = getViewUp(self.bodyOfFace)
+        view_up = getViewUp(self.frameObj())
         # band : côté de l'arête où est la face ; le haut des lettres vient de la vue
         band = ringSide(face, edge)
         self.anchorU = ringAnchor(face, edge, band, picked_local, view_up)
@@ -7109,7 +7621,7 @@ class TextSurfaceApp:
         maillage approché, à quelques centièmes de mm de la vraie surface."""
         body = self.findBodyOf(obj)
         if body is None:
-            return None
+            return self.partTextAt(obj, sub)
         try:
             face = obj.Shape.getElement(sub.split(".")[-1])
             # Repère de la forme de l'objet → repère du Body
@@ -7145,6 +7657,79 @@ class TextSurfaceApp:
                 except Exception:
                     pass
         return None
+
+    def partTextAt(self, obj, sub):
+        """textAtPoint hors d'un Body : lettre cliquée d'un texte Part (sur la
+        Fusion / Soustraction, ou sur un texte seul). On descend la chaîne des
+        opérations Part de l'objet cliqué ; une face de lettre a son contour
+        posé sur le volume du texte."""
+        try:
+            face = obj.Shape.getElement(sub.split(".")[-1])
+            frame = frameOf(partHolderOf(obj))
+            outline = [frame.multVec(v.Point) for v in face.OuterWire.Vertexes][:8]
+        except Exception:
+            return None
+        recs = []
+        cur, seen = obj, set()
+        while cur is not None and cur.Name not in seen:
+            seen.add(cur.Name)
+            if cur.TypeId in PART_OPS:
+                recs.append(partTextRecord(getattr(cur, "Tool", None), cur))
+                cur = getattr(cur, "Base", None)
+            else:
+                recs.append(partTextRecord(cur))
+                break
+        for rec in recs:
+            if not rec:
+                continue
+            try:
+                tool = rec["tool"].Shape.copy()
+                tool.Placement = frameOf(partHolderOf(rec["tool"])).multiply(tool.Placement)
+                if outline and all(tool.distToShape(Part.Vertex(p))[0] < 1e-2 for p in outline):
+                    return rec
+            except Exception:
+                pass
+        return None
+
+    def partSupportOnBase(self, rec, target):
+        """supportOnBase d'un texte Part : la face cible ne doit pas être prise
+        sur le texte, ni sur ce qui est fait après lui (boucle) ; on prend alors
+        la même face sur la pièce d'avant le texte (Base de l'opération)."""
+        obj, sub, pt = target
+        feat, tool = rec["feature"], rec["tool"]
+        body = partBodyFrame(rec)
+        if body is not None:
+            # Texte seul d'une face de Body : une autre face du même Body
+            if self.findBodyOf(obj) is not body:
+                raise ValueError(tr("other_body_msg"))
+            return obj, sub, pt
+        if self.findBodyOf(obj) is not None or not isPartSolid(obj) \
+                or partHolderOf(obj) is not partHolderOf(tool):
+            raise ValueError(tr("other_body_msg"))
+        after = obj is feat or obj is tool or feat in obj.OutListRecursive \
+            or tool in obj.OutListRecursive
+        if not after:
+            return obj, sub, pt
+        if feat is tool:
+            raise ValueError(tr("face_after_text_msg"))  # texte seul : pas de pièce d'avant
+        base = feat.Base
+        picked = obj.Shape.getElement(sub)
+        planar = isPlanarFace(picked)
+        try:
+            near = Part.Vertex(frameOf(partHolderOf(obj)).inverse().multVec(pt)) \
+                if pt is not None else Part.Vertex(picked.CenterOfMass)
+            probe = Part.Vertex(picked.distToShape(near)[1][0][0])
+        except Exception:
+            probe = Part.Vertex(picked.CenterOfMass)
+        best = None
+        for i, f in enumerate(base.Shape.Faces, 1):
+            if (isPlanarFace(f) if planar else isWrappable(f)):
+                d = f.distToShape(probe)[0]
+                if best is None or d < best[0]:
+                    best = (d, "Face{}".format(i))
+        if best is None or best[0] > 1e-3:
+            raise ValueError(tr("face_after_text_msg"))
+        return base, best[1], pt
 
     def supportOnBase(self, rec, target):
         """Face cible exprimée sur la pièce telle qu'elle est juste avant le
@@ -7195,8 +7780,22 @@ class TextSurfaceApp:
             return
         self.edit = rec
         self.doc = feat.Document
-        self.bodyOfFace = self.findBodyOf(feat)
-        self.curved = rec["kind"] != "flat"
+        part = bool(rec.get("part"))
+        if part:
+            # Texte Part : repère de son conteneur, ou du Body d'où vient un
+            # texte seul rangé hors du Body
+            self.bodyOfFace = partBodyFrame(rec)
+            self.partMode = self.bodyOfFace is None
+            self.editAlone = feat is rec["tool"]
+            if self.partMode:
+                self.partHolder = partHolderOf(rec["tool"])
+                self.partBase = None if self.editAlone else feat.Base
+                self.partShown = [o for o in [feat] + list(feat.InListRecursive)
+                                  if not self.editAlone and getattr(o, "Visibility", False)
+                                  and isPartSolid(o)]
+        else:
+            self.bodyOfFace = self.findBodyOf(feat)
+        self.curved = rec["kind"] not in ("flat", "partflat")
         ring = isRingRecord(rec)
         tool = rec.get("tool")
         if tool is not None and pathLink(tool)[0] is not None:
@@ -7206,7 +7805,7 @@ class TextSurfaceApp:
         same_face = target is None
         try:
             if target is not None:
-                obj, sub, pt = self.supportOnBase(rec, target)
+                obj, sub, pt = (self.partSupportOnBase if part else self.supportOnBase)(rec, target)
                 face = obj.Shape.getElement(sub)
                 if ring and not isPlanarFace(face):
                     raise ValueError(tr("family_ring_msg"))
@@ -7220,15 +7819,20 @@ class TextSurfaceApp:
                 cur = self.currentSupport(rec)
                 if cur is None or cur[0] is not obj or cur[1] != sub:
                     # Autre face : celle d'avant les textes, si c'est la même
-                    self.selObj, self.nomFace = deepestSupport(obj, sub, self.bodyLocal(pt),
-                                                               edge_sel)
+                    if self.partMode:
+                        self.selObj, self.nomFace = partDeepestSupport(obj, sub)
+                    else:
+                        self.selObj, self.nomFace = deepestSupport(obj, sub, self.bodyLocal(pt),
+                                                                   edge_sel)
                 if pt is not None:
-                    picked_local = globalPlacement(self.bodyOfFace).inverse().multVec(pt)
+                    picked_local = self.framePlacement().inverse().multVec(pt)
                 if not self.curved:
                     self.flatPoint = picked_local  # autre face plane : centré au clic
             elif rec["kind"] == "flat":
                 sup = ss.AttachmentSupport
                 self.selObj, self.nomFace = sup[0][0], sup[0][1][0]
+            elif rec["kind"] == "partflat":
+                self.selObj, self.nomFace = flatSupportOf(ss)
             elif rec["kind"] in ("attached", "shape"):
                 holder = rec.get("tool") or feat
                 self.selObj, self.nomFace = holder.Face[0], holder.Face[1][0]
@@ -7265,7 +7869,7 @@ class TextSurfaceApp:
                 return
             same_face = same_face and self.ringEdge == stored_edge
             if picked_local is None and edge_sel is not None and edge_sel[2] is not None:
-                picked_local = globalPlacement(self.bodyOfFace).inverse().multVec(edge_sel[2])
+                picked_local = self.framePlacement().inverse().multVec(edge_sel[2])
 
         if self.curved and not ring and not same_face and self.pathSel is None:
             u, v = defaultAnchor(face, picked_local)
@@ -7288,7 +7892,7 @@ class TextSurfaceApp:
                 String=ss.String, FontFile=ss.FontFile, Size=ss.Size,
                 Tracking=getattr(ss, "Tracking", 0.0))
             copyTextStyle(ss, self.nouvelleShapeString)
-            self.bodyOfFace.addObject(self.nouvelleShapeString)
+            self.addToFrame(self.nouvelleShapeString)
 
         if self.curved:
             if same_face:
@@ -7305,7 +7909,7 @@ class TextSurfaceApp:
             else:
                 self.anchorU, self.anchorV = defaultAnchor(face, picked_local)
                 self.upAxis = chooseUpAxis(
-                    face, self.anchorU, self.anchorV, getViewUp(self.bodyOfFace))
+                    face, self.anchorU, self.anchorV, getViewUp(self.frameObj()))
             if self.nouvelleShapeString is not None:
                 self.nouvelleShapeString.Visibility = False
         elif self.sketch is not None:
@@ -7315,9 +7919,13 @@ class TextSurfaceApp:
             _, self.normalLocal = faceCenterAndNormal(face)
             if same_face:
                 attach = ss.Placement.multiply(ss.AttachmentOffset.inverse())
+                if rec["kind"] == "partflat":
+                    # (esquisse seule hors du Body : ramenée au repère de travail)
+                    attach = self.framePlacement().inverse().multiply(
+                        frameOf(partHolderOf(ss))).multiply(attach)
                 self.sketchBase = attach.multiply(values["BaseOffset"])
             else:
-                self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace), self.flatPoint)
+                self.sketchBase = computeTextPlacement(face, getViewUp(self.frameObj()), self.flatPoint)
                 values.update(OffsetX=0.0, OffsetY=0.0)
             self.sketchHeight = values["SketchHeight"]
             self.setUserOffset(values["OffsetX"], values["OffsetY"], values["Lift"],
@@ -7325,8 +7933,12 @@ class TextSurfaceApp:
         else:
             if same_face:
                 # Placement d'attache du texte d'origine, sans son décalage
-                self.setupAttachment(values["BaseOffset"],
-                                     ss.Placement.multiply(ss.AttachmentOffset.inverse()))
+                attach = ss.Placement.multiply(ss.AttachmentOffset.inverse())
+                if rec["kind"] == "partflat":
+                    # (texte seul hors du Body : ramené au repère de travail)
+                    attach = self.framePlacement().inverse().multiply(
+                        frameOf(partHolderOf(ss))).multiply(attach)
+                self.setupAttachment(values["BaseOffset"], attach)
             else:
                 self.setupAttachment()
             if not same_face:
@@ -7350,6 +7962,8 @@ class TextSurfaceApp:
             if rec["kind"] == "flat":
                 sup = ss.AttachmentSupport
                 return sup[0][0], sup[0][1][0]
+            if rec["kind"] == "partflat":
+                return flatSupportOf(ss)
             if rec["kind"] in ("attached", "shape"):
                 holder = rec.get("tool") or feat
                 return holder.Face[0], holder.Face[1][0]
@@ -7361,6 +7975,19 @@ class TextSurfaceApp:
         """Réglages d'un texte existant (dont ceux d'un texte sur face plane
         créé avant que la macro ne les mémorise)."""
         feat, ss = rec["feature"], rec["ss"]
+        if rec["kind"] == "partflat":
+            t = rec["tool"]  # Extrusion Part : réglages gardés sur elle
+            v = dict(BaseOffset=t.BaseOffset, OffsetX=t.OffsetX, OffsetY=t.OffsetY,
+                     Lift=t.Lift, TextAngle=t.TextAngle, Mirror=t.Mirror,
+                     Depth=t.LengthFwd.Value)
+            if t.TSKind == "sketch":
+                # Esquisse posée : hauteur du clone mis à l'échelle, centre du dessin
+                scale = ss.Scale.x if hasattr(ss, "Scale") else 1.0
+                sk_shape, _ = sketchFaces(sourceSketch(ss))
+                v["SketchHeight"] = (sk_shape.BoundBox.YLength * scale
+                                      if sk_shape is not None and abs(scale - 1.0) > 1e-9 else 0.0)
+                v["SketchCenter"] = t.SketchCenter
+            return v
         if rec["kind"] == "flat":
             if getattr(feat, "TSKind", "") in ("flat", "sketch"):
                 v = dict(BaseOffset=feat.BaseOffset, OffsetX=feat.OffsetX, OffsetY=feat.OffsetY,
@@ -7422,7 +8049,9 @@ class TextSurfaceApp:
             recomputeIfNeeded(ss)
 
         depth = d.padSpin.value() if rec["additive"] else d.cavitySpin.value()
-        if rec["kind"] == "flat":
+        if rec["kind"] == "partflat":
+            self.applyPartFlatEdit(rec, ss, depth)
+        elif rec["kind"] == "flat":
             params = self.flatParams()
             if self.sketch is not None:
                 params.update(TSKind="sketch", BaseOffset=self.placeFlatSketch(feat, ss),
@@ -7471,6 +8100,69 @@ class TextSurfaceApp:
         progressStep("step_union")
         self.doc.recompute()
         self.applyPendingFrozen()
+
+    def applyPartFlatEdit(self, rec, ss, depth):
+        """Validation de la modification d'un texte plat Part (Extrusion) : le
+        ShapeString est rattaché à la face (par le chemin Body → fonction.Face
+        pour un texte seul hors du Body), au centre, avec le même point ;
+        l'Extrusion reprend la profondeur et le sens."""
+        tool = rec["tool"]
+        holder = partHolderOf(ss)
+        point = centrePointOf(ss)
+        body = self.bodyOfFace  # texte seul d'une face de Body (sinon None)
+        if body is not None:
+            sub = self.nomFace if self.selObj is body else self.selObj.Name + "." + self.nomFace
+            support = [(body, sub)]
+        else:
+            support = [(self.selObj, self.nomFace)]
+        sketch_base = None
+        if self.sketch is not None:
+            # Esquisse posée (elle-même, ou son clone) : reposée sur la face avec
+            # les nouveaux réglages ; hauteur changée sur l'esquisse elle-même :
+            # un clone mis à l'échelle devient le profil (voir placeFlatSketch)
+            scale = self.sketchScale()
+            if hasattr(ss, "Scale"):
+                if not ss.Scale.isEqual(FreeCAD.Vector(scale, scale, scale), 1e-12):
+                    ss.Scale = FreeCAD.Vector(scale, scale, scale)
+            elif abs(scale - 1.0) > 1e-9:
+                ss = makeSketchCopy(self.sketch, holder, "Clone_" + tool.Label, scale)
+                tool.Base = ss
+            local = self.userPl.multiply(self.sketchOffset())
+            ss.MapMode = "Deactivated"
+            ss.MapReversed = False
+            ss.AttachmentOffset = FreeCAD.Placement()
+            ss.AttachmentSupport = support
+            ss.MapMode = "FlatFace"
+            ss.recompute()
+            to_holder = frameOf(holder).inverse().multiply(self.framePlacement())
+            ss.AttachmentOffset = ss.Placement.inverse().multiply(
+                to_holder.multiply(self.sketchBase)).multiply(local)
+            ss.recompute()
+            attachAtFaceCentre(ss, holder, point)
+            sketch_base = ss.AttachmentOffset.multiply(local.inverse())
+        else:
+            ss.MapMode = "Deactivated"
+            ss.AttachmentSupport = support
+            ss.MapMode = "FlatFace"
+            ss.AttachmentOffset = self.baseOffset.multiply(self.flatUserPlacement())
+            recomputeIfNeeded(ss)
+            attachAtFaceCentre(ss, holder, point)
+            self.baseOffset = ss.AttachmentOffset.multiply(self.flatUserPlacement().inverse())
+        additive = rec["additive"]
+        if not isBound(tool, "LengthFwd"):
+            tool.LengthFwd = depth
+        # Relief vers l'extérieur de la face, creux vers l'intérieur
+        to_holder = frameOf(holder).inverse().multiply(self.framePlacement())
+        n_text = ss.Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+        outward = n_text.dot(to_holder.Rotation.multVec(self.normalLocal)) > 0
+        if tool.Reversed != (outward != additive):
+            tool.Reversed = outward != additive
+        if self.sketch is not None:
+            storeProps(tool, PART_SKETCH_PROPS, dict(
+                self.flatParams(), TSKind="sketch", BaseOffset=sketch_base,
+                SketchCenter=self.sketchCenter, Additive=additive))
+        else:
+            storeProps(tool, PART_FLAT_PROPS, dict(self.flatParams(), Additive=additive))
 
     def run(self, after_update=False):
         """after_update : la macro vient de remettre des textes à jour (et l'a
@@ -7535,11 +8227,14 @@ class TextSurfaceApp:
             faces = [face_sel]
 
         invalid = not faces
+        part_face = False
         if not invalid:
             self.selObj, self.nomFace, picked_global = faces[0]
             self.bodyOfFace = self.findBodyOf(self.selObj)
             if self.bodyOfFace is None:
-                invalid = True
+                # Face de l'atelier Part : un solide, hors d'un Body
+                part_face = isPartSolid(self.selObj)
+                invalid = not part_face
 
         if invalid:
             # Face cliquée hors d'un Body (surface de construction affichée
@@ -7596,12 +8291,20 @@ class TextSurfaceApp:
                 view_dir = FreeCADGui.ActiveDocument.ActiveView.getViewDirection()
             except Exception:
                 view_dir = None
-            candidates = planarFacesUnderPath(sketch, body, subs, view_dir) if body is not None else []
+            if body is not None:
+                candidates = planarFacesUnderPath(sketch, body, subs, view_dir)
+            else:
+                # Esquisse hors d'un Body : faces des pièces de l'atelier Part
+                # (le résultat final de chacune, pas ce qu'une Fusion a pris)
+                for obj in partTopSolids(sketch.Document):
+                    candidates += planarFacesUnderPath(sketch, None, subs, view_dir, tip=obj)
             if len(candidates) > 1 and picks and picks[0][2] is not None:
                 # Proposée en premier : la face sous le point cliqué du trait
-                p = globalPlacement(body).inverse().multVec(picks[0][2])
 
                 def under(c):
+                    frame = globalPlacement(body) if body is not None \
+                        else frameOf(partHolderOf(c[0]))
+                    p = frame.inverse().multVec(picks[0][2])
                     f = c[0].Shape.getElement(c[1])
                     cf, nf = faceCenterAndNormal(f)
                     return f.isInside(p - nf * (p - cf).dot(nf), 1e-4, True)
@@ -7611,7 +8314,8 @@ class TextSurfaceApp:
             on = [c for c in candidates if c[2] <= 1e-6]  # esquisse sur une face : celle-là
             first = on[0] if on else (candidates[0] if candidates else None)
             face_sel = (first[0], first[1], None) if first else None
-        if face_sel is None or self.findBodyOf(face_sel[0]) is None:
+        if face_sel is None or (self.findBodyOf(face_sel[0]) is None
+                                and not isPartSolid(face_sel[0])):
             self.warn(tr("path_need_face_msg"))
             return
         try:
@@ -7658,7 +8362,7 @@ class TextSurfaceApp:
                 self.anchorU = 0.5 * (a + b) / frame.length
         p, t = frame.at(self.anchorU * frame.length)
         self.upAxis = "+P"
-        up = getViewUp(self.bodyOfFace)
+        up = getViewUp(self.frameObj())
         if up is not None:
             up = up - frame.n * up.dot(frame.n)
             if up.Length > 1e-3 and frame.left(t).dot(up) < 0:
@@ -7711,7 +8415,7 @@ class TextSurfaceApp:
         if point is None:
             return None
         try:
-            return globalPlacement(self.bodyOfFace).inverse().multVec(point)
+            return self.framePlacement().inverse().multVec(point)
         except Exception:
             return None
 
@@ -7720,9 +8424,16 @@ class TextSurfaceApp:
         face (et l'arête circulaire d'un texte en anneau) choisies."""
         self.selObj, self.nomFace, picked_global = face_sel
         self.bodyOfFace = self.findBodyOf(self.selObj)
+        self.partMode = self.bodyOfFace is None
+        self.partHolder = partHolderOf(self.selObj) if self.partMode else None
         # La face d'avant les textes déjà posés, si elle est la même
-        self.selObj, self.nomFace = deepestSupport(
-            self.selObj, self.nomFace, self.bodyLocal(picked_global), edge_sel)
+        if self.partMode:
+            self.partBase = self.selObj
+            self.partShown = [self.selObj]
+            self.selObj, self.nomFace = partDeepestSupport(self.selObj, self.nomFace)
+        else:
+            self.selObj, self.nomFace = deepestSupport(
+                self.selObj, self.nomFace, self.bodyLocal(picked_global), edge_sel)
         edges = [edge_sel] if edge_sel is not None else []
 
         # --- Sélection valide ---
@@ -7764,11 +8475,15 @@ class TextSurfaceApp:
             # Pièce masquée pour cliquer le trait de l'esquisse : réaffichée,
             # pour voir l'aperçu et le résultat
             try:
-                body = self.bodyOfFace
-                if not body.Visibility:
-                    body.Visibility = True
-                if body.Tip is not None and not body.Tip.Visibility:
-                    body.Tip.Visibility = True
+                if self.partMode:
+                    if not self.partBase.Visibility:
+                        self.partBase.Visibility = True
+                else:
+                    body = self.bodyOfFace
+                    if not body.Visibility:
+                        body.Visibility = True
+                    if body.Tip is not None and not body.Tip.Visibility:
+                        body.Tip.Visibility = True
             except Exception:
                 pass
         if self.pendingSketch is not None:
@@ -7779,7 +8494,7 @@ class TextSurfaceApp:
                 return
         picked = None
         if picked_global is not None:
-            picked = globalPlacement(self.bodyOfFace).inverse().multVec(picked_global)
+            picked = self.framePlacement().inverse().multVec(picked_global)
         if not self.curved:
             self.flatPoint = picked
         if self.curved and not self.ringEdge and self.pathSel is None:
@@ -7800,7 +8515,7 @@ class TextSurfaceApp:
             Tracking=0.0
         )
         self.nouvelleShapeString.Justification = u"Middle-Center"
-        self.bodyOfFace.addObject(self.nouvelleShapeString)
+        self.addToFrame(self.nouvelleShapeString)
 
         if self.curved:
             # Texte plat, caché, au repère du Body : il sert de source au
@@ -7812,7 +8527,7 @@ class TextSurfaceApp:
                 ring_offset = self.setupPath(face, picked)
             else:
                 self.upAxis = chooseUpAxis(
-                    face, self.anchorU, self.anchorV, getViewUp(self.bodyOfFace))
+                    face, self.anchorU, self.anchorV, getViewUp(self.frameObj()))
             self.nouvelleShapeString.Visibility = False
         else:
             self.setupAttachment()
@@ -7955,7 +8670,7 @@ class TextSurfaceApp:
         self.sketchCenter.z = 0.0
         # Repère du texte sur la face (centre de la face, haut selon la vue),
         # comme pour un texte ; les réglages de la fenêtre s'y ajoutent.
-        self.sketchBase = computeTextPlacement(face, getViewUp(self.bodyOfFace), self.flatPoint)
+        self.sketchBase = computeTextPlacement(face, getViewUp(self.frameObj()), self.flatPoint)
         _, self.normalLocal = faceCenterAndNormal(face)
         if self.nouvelleShapeString is not None:
             self.nouvelleShapeString.Visibility = False
@@ -8147,6 +8862,15 @@ class TextAdjustDialog(QtGui.QDialog):
         layout.addRow(self.frozenCheck)
         # Sur une face plane, le Pad PartDesign suit toujours la pièce
         self.frozenCheck.setVisible(app.curved)
+        # Face de l'atelier Part : texte livré seul, sans Fusion ni Soustraction
+        self.aloneCheck = QtGui.QCheckBox(tr("alone_checkbox"))
+        self.aloneCheck.setChecked(False)
+        if app.edit is None:
+            # Nouveau texte (face Part, ou face de Body : objet Part hors du Body)
+            layout.addRow(self.aloneCheck)
+            self.aloneCheck.toggled.connect(self.onUserChangedSomething)
+        else:
+            self.aloneCheck.setVisible(False)  # modification d'un texte : sans objet
 
         # --- Raison d'un aperçu impossible (cachée tant que tout va bien) ---
         self.errorLabel = QtGui.QLabel()
@@ -8242,7 +8966,7 @@ class TextAdjustDialog(QtGui.QDialog):
 
         # Réglages pilotés par une expression : affichés, mais pas modifiables ici
         feat, ss = rec.get("tool") or rec["feature"], rec["ss"]
-        depth_prop = "Length" if rec["kind"] == "flat" else "Depth"
+        depth_prop = {"flat": "Length", "partflat": "LengthFwd"}.get(rec["kind"], "Depth")
         bound = [(ss, "String", (self.textEdit,)),
                  (ss, "FontFile", (self.fontEdit, self.fontBtn)),
                  (ss, "Size", (self.sizeSpin,)),
@@ -8295,6 +9019,7 @@ class TextAdjustDialog(QtGui.QDialog):
             self.cavitySpin: "tip_cavity_depth",
             self.cavityCheck: "tip_cavity",
             self.frozenCheck: "frozen_tooltip",
+            self.aloneCheck: "alone_tooltip",
             self.inwardCheck: "tip_ring_inward",
             self.livePreviewCheck: "tip_live",
             self.helpBtn: "tip_help",
@@ -8366,8 +9091,11 @@ class TextAdjustDialog(QtGui.QDialog):
             else:
                 app = self.app
                 try:
-                    feat = app.edit["feature"] if app.edit is not None else app.bodyOfFace.Tip
-                    bad = resultProblem(feat)
+                    if app.edit is None and (app.partMode or self.aloneCheck.isChecked()):
+                        feat = app.partResult  # Fusion / Soustraction Part (ou rien)
+                    else:
+                        feat = app.edit["feature"] if app.edit is not None else app.bodyOfFace.Tip
+                    bad = resultProblem(feat) if feat is not None else None
                 except Exception:
                     bad = None
                 back = bool(bad) and not bad[1] and not askKeepResult(self, bad[0])
@@ -8756,11 +9484,13 @@ class TextAdjustDialog(QtGui.QDialog):
         self.sizeSpin.blockSignals(True)
         if app.sketch is None:
             self.sizeLabel.setText(tr("label_text_size"))
+            self.aloneCheck.setText(tr("alone_checkbox"))
             if getattr(self, "textSize", None) is not None:
                 self.sizeSpin.setValue(self.textSize)
             self.sizeSpin.setEnabled(self.shape is not None and not bound)
         else:
             self.sizeLabel.setText(tr("label_sketch_height"))
+            self.aloneCheck.setText(tr("alone_checkbox_sketch"))
             if app.sketchShape is not None:
                 self.sizeSpin.setValue(app.sourceHeight())
             self.sizeSpin.setEnabled(not bound)
