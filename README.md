@@ -6,7 +6,7 @@
 
 > ⚠️ **Beta version**: it works well in our tests, but it is still young. Save a copy of your file before trying it, and tell us what goes wrong ([Issues](https://github.com/2cv001/TextSurface/issues)): every report helps make it better. Thank you!
 
-FreeCAD macro that writes raised or engraved text, on one or several lines, on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere, a surface of revolution or a free-form surface (loft, imported B-spline). On a planar face, the text can also follow a circle, in a ring, or a line drawn in a sketch. On any of these faces, the text can be replaced by a sketch (logo, shapes, Sketcher text). It also works on a solid of the Part workbench: the macro then makes a Part Fusion or Cut, and the **Text alone** box gives the text as a separate solid that follows the face, without changing the part.
+FreeCAD macro that writes raised or engraved text, on one or several lines, on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere, a surface of revolution or a free-form surface (loft, imported B-spline). On a planar face, the text can also follow a circle, in a ring, or a line drawn in a sketch. On any of these faces, the text can be replaced by a sketch (logo, shapes, Sketcher text). It also works on a solid of the Part workbench: the macro then makes a Part Fusion or Cut, and the **Text alone** box gives the text as a separate solid, neither fused with the part nor cut into it, that stays linked to the face and is recomputed if it changes.
 
 Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
 
@@ -368,7 +368,7 @@ Texts **attached** with older versions of the macro (`Wrap_Pad_Text`) are the ex
 
 > ⚠️ **Version bêta** : elle fonctionne bien dans nos essais, mais elle est encore jeune. Gardez une copie de votre fichier avant de l'essayer, et dites-nous ce qui ne va pas ([Issues](https://github.com/2cv001/TextSurface/issues)) : chaque retour aide à l'améliorer. Merci !
 
-Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère, surface de révolution ou surface libre (lissage, B-spline importée). Sur une face plane, le texte peut aussi suivre un cercle, en anneau, ou un trait dessiné dans une esquisse. Sur toutes ces faces, le texte peut être remplacé par une esquisse (logo, formes, texte du Sketcher). Elle marche aussi sur un solide de l'atelier Part : la macro fait alors une Fusion ou une Soustraction Part, et la case **Texte seul** livre le texte comme un solide à part, qui suit la face, sans modifier la pièce.
+Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère, surface de révolution ou surface libre (lissage, B-spline importée). Sur une face plane, le texte peut aussi suivre un cercle, en anneau, ou un trait dessiné dans une esquisse. Sur toutes ces faces, le texte peut être remplacé par une esquisse (logo, formes, texte du Sketcher). Elle marche aussi sur un solide de l'atelier Part : la macro fait alors une Fusion ou une Soustraction Part, et la case **Texte seul** livre le texte comme un solide à part, ni fusionné avec la pièce ni découpé dedans, qui reste lié à la face et se recalcule si elle change.
 
 On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide.
 
