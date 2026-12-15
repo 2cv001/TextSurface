@@ -69,6 +69,7 @@ Every box and button of the window has a tooltip (hover the mouse over it).
 | Offset Y | Moves the text towards the top of the letters (mm), following the surface if it is curved. |
 | Offset Z | Lifts the text off the face (positive) or sinks it (negative), in mm. |
 | Rotation | Rotates the text on the face, in degrees. Used to correct the automatically chosen direction (90°, 180°…). |
+| Tilt | Planar face, raised text only: stands the text or the sketch up on the face, from 0° (lying) to 90° (standing), and up to 180° (leaning over the other way). |
 | Pad | Raised text, with its height in mm. Checked by default. |
 | Pocket | Engraved text, with its depth in mm. |
 | Frozen | Curved faces, ring and path only: the letters are no longer recomputed. See [section 7](#7-text-that-follows-the-part-or-frozen-text). |
@@ -431,6 +432,7 @@ Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souri
 | Offset Y | Décale le texte vers le haut des lettres (mm), en suivant la surface si elle est courbe. |
 | Offset Z | Décolle le texte de la face (positif) ou l'enfonce (négatif), en mm. |
 | Rotation | Fait tourner le texte sur la face, en degrés. Sert à corriger le sens choisi automatiquement (90°, 180°…). |
+| Inclinaison | Face plane, texte en relief uniquement : redresse le texte ou l'esquisse sur la face, de 0° (couché) à 90° (debout), et jusqu'à 180° (penché de l'autre côté). |
 | Pad | Texte en relief, avec sa hauteur en mm. Coché par défaut. |
 | Cavité | Texte gravé, avec sa profondeur en mm. |
 | Figé | Faces courbes, anneau et tracé uniquement : les lettres ne sont plus recalculées. Voir la [section 7](#7-texte-qui-suit-la-pièce-ou-texte-figé). |

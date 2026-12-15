@@ -255,6 +255,10 @@ TRANSLATIONS = {
         "step_union": "Union avec la pièce",
         "alone_checkbox": "Texte seul (sans fusion ni découpe)",
         "alone_checkbox_sketch": "Dessin seul (sans fusion ni découpe)",
+        "alone_edit_tooltip": "Coché : ce texte est un solide séparé. Décoché : il est fusionné "
+                              "avec la pièce, ou découpé dedans.\n"
+                              "Ce choix se fait à la création : pour le changer, il faut créer "
+                              "un nouveau texte.",
         "alone_tooltip": "Coché : le texte (ou le dessin de l'esquisse) est livré comme un solide séparé, qui suit la face "
                          "(sur une face de Body PartDesign : objet de l'atelier Part, rangé hors "
                          "du Body). La pièce n'est pas modifiée : à vous de le fusionner, ou de vous en "
@@ -397,6 +401,13 @@ TRANSLATIONS = {
         # Texte attaché : face retrouvée
         "face_relinked": "TextSurface : {label} – erreur ci-dessus corrigée automatiquement, "
                          "la face support a été retrouvée ({face} de {src}). Rien à faire.\n",
+        "face_vanished": "la face du texte n'existe plus sur {src} : le texte est retiré, et "
+                         "reviendra avec elle",
+        "face_too_small": "la face du texte est devenue trop petite sur {src} : le texte est "
+                          "retiré, et reviendra quand il aura la place",
+        "text_shrunk": "TextSurface : {label} – la face est trop petite pour le texte : lettres "
+                       "réduites à {percent} % pour tenir. La taille réglée est gardée et "
+                       "reviendra s'il y a de nouveau la place.\n",
         "text_refitted": "TextSurface : {label} – la face a rétréci sous le texte : il a été "
                          "ramené dessus, au plus près de sa place.\n",
         "wrap_fuse_failed": "le texte n'a pas pu être combiné avec la pièce. Il dépasse sans doute "
@@ -601,6 +612,10 @@ TRANSLATIONS = {
         "step_union": "Union with the part",
         "alone_checkbox": "Text alone (no fuse, no cut)",
         "alone_checkbox_sketch": "Drawing alone (no fuse, no cut)",
+        "alone_edit_tooltip": "Checked: this text is a separate solid. Unchecked: it is fused "
+                              "with the part, or cut into it.\n"
+                              "This choice is made when the text is created: to change it, "
+                              "create a new text.",
         "alone_tooltip": "Checked: the text (or the sketch drawing) is delivered as a separate solid that follows the "
                          "face (on a PartDesign Body face: a Part workbench object, kept outside "
                          "the Body). The part is not changed: fuse it yourself, use it as a cutting "
@@ -739,6 +754,13 @@ TRANSLATIONS = {
         # Attached text: face found again
         "face_relinked": "TextSurface: {label} – error above fixed automatically, "
                          "the support face was found again ({face} of {src}). Nothing to do.\n",
+        "face_vanished": "the face of the text no longer exists on {src}: the text is removed, "
+                         "and will come back with it",
+        "face_too_small": "the face of the text has become too small on {src}: the text is "
+                          "removed, and will come back when there is room",
+        "text_shrunk": "TextSurface: {label} – the face is too small for the text: letters "
+                       "reduced to {percent}% to fit. The size you set is kept and will come "
+                       "back when there is room again.\n",
         "text_refitted": "TextSurface: {label} – the face shrank under the text: it was moved "
                          "back onto it, as close as possible to its place.\n",
         "wrap_fuse_failed": "the text could not be combined with the part. It probably extends far "
@@ -1312,6 +1334,32 @@ def isFreeForm(surface):
     """Surface de forme libre (BSpline, Bézier) : pas de déroulé exact, le
     texte est posé par une grille mesurée sur la surface (GridDevelopment)."""
     return isinstance(surface, FREEFORM_SURFACES)
+
+
+def wrapSurface(face):
+    """Surface de la face, pour y poser un texte. Une surface de forme libre
+    qui fait le tour (Loft de cercles…) est fermée, mais souvent pas déclarée
+    périodique : rendue périodique (même forme), pour qu'un texte puisse
+    passer sur sa couture, comme sur un cylindre."""
+    surface = face.Surface
+    if not isinstance(surface, Part.BSplineSurface):
+        return surface
+    try:
+        lim, rng = surface.bounds(), face.ParameterRange
+        full = [abs(rng[i] - lim[i]) + abs(rng[i + 1] - lim[i + 1]) < 1e-6 * (lim[i + 1] - lim[i])
+                for i in (0, 2)]
+        around_u = full[0] and surface.isUClosed() and not surface.isUPeriodic()
+        around_v = full[1] and surface.isVClosed() and not surface.isVPeriodic()
+        if around_u or around_v:
+            periodic = surface.copy()
+            if around_u:
+                periodic.setUPeriodic()
+            if around_v:
+                periodic.setVPeriodic()
+            return periodic
+    except Exception:
+        pass
+    return surface
 
 
 def isWrappable(face):
@@ -1906,7 +1954,7 @@ def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
     """Fonction (x, y) du texte à plat -> (u, v) sur la face, réglages
     appliqués. Sur une face de forme libre, elle lève une exception pour un
     point hors de la face (voir freeFormFits)."""
-    surface = face.Surface
+    surface = wrapSurface(face)
     u0, v0 = anchor_u, anchor_v
     k = outwardSign(face, u0, v0)
 
@@ -1950,8 +1998,15 @@ def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
         domain = outerFace(face)
         # Face découpée dans sa surface (contour qui n'est pas le rectangle
         # (u, v)) : chaque point doit aussi être dans le contour
-        trimmed = (hasattr(domain, "isPartOfDomain") and None not in limits
-                   and not _uvRectangle(domain))
+        trimmed = hasattr(domain, "isPartOfDomain") and not _uvRectangle(domain)
+
+        def in_domain(u, v):
+            # Au-delà de la couture : même point, un tour plus tôt ou plus tard
+            if limits[0] is None:
+                u = fu0 + (u - fu0) % surface.UPeriod()
+            if limits[1] is None:
+                v = fv0 + (v - fv0) % surface.VPeriod()
+            return domain.isPartOfDomain(u, v)
 
     def to_uv(x, y):
         if mirror:
@@ -1964,10 +2019,16 @@ def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
             for value, lim in zip(uv, limits):
                 if lim is not None and not lim[0] <= value <= lim[1]:
                     raise ValueError(tr("freeform_outside_msg"))
-            if trimmed and not domain.isPartOfDomain(uv[0], uv[1]):
+            if trimmed and not in_domain(uv[0], uv[1]):
                 raise ValueError(tr("freeform_outside_msg"))
         return uv
     return to_uv
+
+
+def freeFormCheckPoints(text_shape):
+    """Points (x, y) des contours des lettres où vérifier qu'elles tiennent."""
+    return [(p.x, p.y) for e in text_shape.Edges
+            for p in e.discretize(Number=max(4, int(e.Length / 1.0) + 1))]
 
 
 def freeFormFits(face, text_shape, anchor_u, anchor_v, up_axis, offset_x=0.0, offset_y=0.0,
@@ -1977,9 +2038,8 @@ def freeFormFits(face, text_shape, anchor_u, anchor_v, up_axis, offset_x=0.0, of
     try:
         to_uv = textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x,
                           offset_y, angle, mirror)
-        for e in text_shape.Edges:
-            for p in e.discretize(Number=max(4, int(e.Length / 1.0) + 1)):
-                to_uv(p.x, p.y)
+        for x, y in freeFormCheckPoints(text_shape):
+            to_uv(x, y)
     except ValueError:
         return False
     return True
@@ -2094,18 +2154,52 @@ def freeFormFitHeight(face, text_shape, height, anchor_u, anchor_v, up_axis, off
         sh.scale(h / height, FreeCAD.Vector())
         return freeFormFits(face, sh, anchor_u, anchor_v, up_axis, offset_x, offset_y,
                             angle, mirror)
-    if height <= 1e-9 or fits(height):
+
+    def largest(test, hi):
+        lo = 0.0
+        for _ in range(12):
+            mid = 0.5 * (lo + hi)
+            if test(mid):
+                lo = mid
+            else:
+                hi = mid
+        return lo
+
+    def rounded(h):
+        # Un peu de marge, arrondi
+        return None if h < 0.2 else math.floor(h * 0.98 * 100.0) / 100.0
+
+    if height <= 1e-9:
         return height
-    lo, hi = 0.0, height
-    for _ in range(12):
-        mid = 0.5 * (lo + hi)
-        if fits(mid):
-            lo = mid
-        else:
-            hi = mid
-    if lo < 0.2:
-        return None
-    return math.floor(lo * 0.98 * 100.0) / 100.0  # un peu de marge, arrondi
+    # Surface mesurée une seule fois, à la taille demandée : cette grille couvre
+    # aussi toutes les tailles plus petites (mesurer est le plus long)
+    try:
+        to_uv = textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x,
+                          offset_y, angle, mirror)
+    except ValueError:
+        to_uv = None  # grille impossible à cette taille (pointe, pôle…)
+    if to_uv is not None:
+        best = height
+        for x, y in freeFormCheckPoints(text_shape):
+            def inside(h):
+                try:
+                    to_uv(x * h / height, y * h / height)
+                except ValueError:
+                    return False
+                return True
+            # Seuls les points qui sortent encore à cette taille la réduisent
+            if not inside(best):
+                best = largest(inside, best)
+                if best < 0.2:
+                    break
+        if best >= height:
+            return height
+        fit = rounded(best)
+        if fit is not None and fits(fit):
+            return fit
+    elif fits(height):
+        return height
+    return rounded(largest(fits, height))
 
 
 def wrappedTextSolid(face, text_shape, anchor_u, anchor_v, up_axis="+V",
@@ -2121,7 +2215,7 @@ def wrappedTextSolid(face, text_shape, anchor_u, anchor_v, up_axis="+V",
     if edge is not None:
         return ringTextSolid(face, edge, text_shape, anchor_u, up_axis, offset_x,
                              offset_y, lift, angle, mirror, depth, additive, past_centre)
-    surface = face.Surface
+    surface = wrapSurface(face)
     k = outwardSign(face, anchor_u, anchor_v)
     to_uv = textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
                       angle, mirror)
@@ -3333,6 +3427,11 @@ def combineWithBase(base, tool, additive, store=None, cleaned=False):
     raise ValueError(tr("wrap_fuse_failed"))
 
 
+class NoPlaceError(ValueError):
+    """Plus de place pour le texte : sa face a disparu (Loft de hauteur
+    nulle…), ou est devenue trop petite pour la moindre lettre."""
+
+
 def locateFace(src, name, point=None, axis=None, planar=False):
     """Face support d'un texte : (face, nom, renommée ?).
 
@@ -3351,7 +3450,7 @@ def locateFace(src, name, point=None, axis=None, planar=False):
 
     faces = [(i, f) for i, f in enumerate(src.Shape.Faces, 1) if good(f)]
     if not faces:
-        raise ValueError("no suitable face left on {}".format(src.Label))
+        raise NoPlaceError(tr("face_vanished").format(src=src.Label))
     if point is not None:
         vertex = Part.Vertex(point)
 
@@ -4839,6 +4938,18 @@ class WrappedText:
                     face, new_name, changed = f2, n2, True
             except Exception:
                 pass
+        if known and not ring and obj.FacePoint.Length > 0 \
+                and isFreeForm(face.Surface) != (axis is None):
+            # Surface libre (sans axe) devenue un cylindre, un cône… ou
+            # l'inverse : la face du texte a disparu (Loft de hauteur nulle), ce
+            # n'est pas elle. Le lien est gardé : le texte la retrouvera si
+            # elle revient
+            same = ["Face{}".format(i) for i, f in enumerate(src.Shape.Faces, 1)
+                    if isWrappable(f) and isFreeForm(f.Surface) == (axis is None)]
+            if not same:
+                raise NoPlaceError(tr("face_vanished").format(src=src.Label))
+            face, new_name = nearestFace(src, [obj.FacePoint], axis, n, new_name, only=same)
+            changed = True
         if changed:
             obj.Face = (src, [new_name])
             # Message simple (pas un avertissement) : le problème est réglé
@@ -4948,7 +5059,15 @@ class WrappedText:
         if not obj.Face or not obj.Text:
             return
         additive = "Additive" in obj.TypeId
-        tool = self.letters(obj, additive)
+        try:
+            tool = self.letters(obj, additive)
+        except NoPlaceError as e:
+            # Plus de place pour le texte : la pièce se calcule sans lui
+            if obj.BaseFeature is None or obj.BaseFeature.Shape.isNull():
+                raise
+            FreeCAD.Console.PrintWarning("TextSurface : {} – {}\n".format(obj.Label, e))
+            obj.Shape = obj.BaseFeature.Shape
+            return
         obj.AddSubShape = tool
         base = obj.BaseFeature.Shape if obj.BaseFeature else None
         if base is None or base.isNull():
@@ -4989,10 +5108,34 @@ class WrappedText:
                 obj.FaceName = name
         except Exception:
             pass
-        return wrappedTextSolid(
-            face, flatTextShape(obj.Text, obj.SketchHeight.Value), obj.AnchorU, obj.AnchorV, obj.UpAxis,
-            obj.OffsetX.Value, obj.OffsetY.Value, obj.Lift.Value,
-            obj.TextAngle.Value, obj.Mirror, obj.Depth.Value, additive, edge)
+        text_shape = flatTextShape(obj.Text, obj.SketchHeight.Value)
+
+        def build(shape):
+            return wrappedTextSolid(
+                face, shape, obj.AnchorU, obj.AnchorV, obj.UpAxis,
+                obj.OffsetX.Value, obj.OffsetY.Value, obj.Lift.Value,
+                obj.TextAngle.Value, obj.Mirror, obj.Depth.Value, additive, edge)
+        try:
+            return build(text_shape)
+        except ValueError:
+            # Face de forme libre devenue trop petite (pièce modifiée) : lettres
+            # réduites juste assez pour tenir, au lieu de rester à leur ancienne
+            # place. La taille réglée ne change pas : elle revient avec la place
+            if edge is not None or not isFreeForm(face.Surface):
+                raise
+            height = text_shape.BoundBox.YLength
+            fit = freeFormFitHeight(face, text_shape, height, obj.AnchorU, obj.AnchorV,
+                                    obj.UpAxis, obj.OffsetX.Value, obj.OffsetY.Value,
+                                    obj.TextAngle.Value, obj.Mirror)
+            if fit is None:
+                raise NoPlaceError(tr("face_too_small").format(src=obj.Face[0].Label))
+            if fit >= height:
+                raise
+            text_shape.scale(fit / height, FreeCAD.Vector())
+            shape = build(text_shape)
+            FreeCAD.Console.PrintWarning(tr("text_shrunk").format(
+                label=obj.Label, percent=int(round(100.0 * fit / height))))
+            return shape
 
     # Sérialisation (rien à stocker : tout est dans les propriétés)
     def dumps(self):
@@ -5118,10 +5261,18 @@ class WrappedTextShape(WrappedText):
             return  # figé : la forme enregistrée reste
         if self.newerVersion(obj):
             return  # version plus récente : la forme enregistrée reste
-        if pathLink(obj)[0] is not None:
-            shape = self.pathLetters(obj)
-        else:
-            shape = self.letters(obj, obj.Additive)
+        try:
+            if pathLink(obj)[0] is not None:
+                shape = self.pathLetters(obj)
+            else:
+                shape = self.letters(obj, obj.Additive)
+        except NoPlaceError as e:
+            # Une erreur bloquerait la Fusion, donc toute la pièce : elle se
+            # calcule sans le texte, qui revient dès qu'il a de nouveau sa place
+            if not self.noLetters(obj):
+                FreeCAD.Console.PrintWarning("TextSurface : {} – {}\n".format(obj.Label, e))
+            obj.Shape = self.emptyLetters(obj)
+            return
         # Solides orientés vers l'extérieur : la Fusion Part perd les lettres
         # dont le solide est retourné (vu sur un cône) ; le Booléen PartDesign
         # les accepte, mais la forme propre vaut partout (export, texte seul)
@@ -5140,6 +5291,22 @@ class WrappedTextShape(WrappedText):
         if obj.SourceKey != key:
             obj.SourceKey = key
         self.warnOverflow(obj)
+
+    @staticmethod
+    def noLetters(obj):
+        """Texte sans lettres, faute de place (voir emptyLetters) ?"""
+        return obj.Shape.isNull() or not obj.Shape.Solids or obj.Shape.Volume < 1e-5
+
+    @staticmethod
+    def emptyLetters(obj):
+        """Forme d'un texte qui n'a plus de place : vide, sans effet sur la
+        pièce. La Soustraction Part refuse une forme vide : un cube minuscule,
+        à côté de la pièce, n'y enlève rien."""
+        if any(o.TypeId == "Part::Cut" for o in obj.InList):
+            b = obj.Face[0].Shape.BoundBox
+            return Part.makeBox(0.01, 0.01, 0.01,
+                                FreeCAD.Vector(b.XMax + 10.0, b.YMax + 10.0, b.ZMax + 10.0))
+        return Part.Compound([])
 
     def warnOverflow(self, obj):
         """Texte sorti de la face après un recalcul (texte agrandi par le
@@ -5240,6 +5407,8 @@ class WrappedTextShape(WrappedText):
                 return True
             src, subs = obj.Face
             face = src.Shape.getElement((subs[0] if subs else "").lstrip("?"))
+            if self.noLetters(obj):
+                return True  # la face est peut-être revenue
             sketch, subs = pathLink(obj)
             if sketch is not None:
                 frame = PathFrame(face, pathWire(sketch, src, subs, obj.FacePoint)[0])
@@ -5252,7 +5421,8 @@ class WrappedTextShape(WrappedText):
                 return (C - obj.RingCenter).Length > 1e-6 or abs(R - obj.RingRadius) > 1e-6
             return (face.valueAt(obj.AnchorU, obj.AnchorV) - obj.FacePoint).Length > 1e-6
         except Exception:
-            return True  # face introuvable : le calcul la retrouvera
+            # Face introuvable : le calcul la retrouvera (sauf texte déjà sans place)
+            return not self.noLetters(obj)
 
 
 CATCH_UP_DOCS = set()
@@ -7166,7 +7336,8 @@ class TextSurfaceApp:
                 pass
             self.partBase.Visibility = False
             self.partResult = op
-        progressStep("step_union")
+        # Texte seul : pas d'union, ce recalcul construit ses lettres
+        progressStep("step_letters" if self.isAlone() else "step_union")
         self.doc.recompute()
         self.applyPendingFrozen()
 
@@ -7302,7 +7473,7 @@ class TextSurfaceApp:
             if holder is not None:
                 holder.addObject(tool)
             tool.Visibility = True
-        progressStep("step_union")
+        progressStep("step_letters")
         self.doc.recompute()
         self.applyPendingFrozen()
 
@@ -8183,7 +8354,8 @@ class TextSurfaceApp:
                 face = self.selObj.Shape.getElement(self.nomFace)
                 buildFrozen(feat, self.selObj, self.nomFace, face, ss, p, rec["additive"],
                             self.ringEdgeShape(), self.ringEdge or "")
-        progressStep("step_union")
+        # Texte seul : pas d'union, ce recalcul construit ses lettres
+        progressStep("step_letters" if self.isAlone() else "step_union")
         self.doc.recompute()
         self.applyPendingFrozen()
 
@@ -8962,14 +9134,14 @@ class TextAdjustDialog(QtGui.QDialog):
         # Sur une face plane, le Pad PartDesign suit toujours la pièce
         self.frozenCheck.setVisible(app.curved)
         # Face de l'atelier Part : texte livré seul, sans Fusion ni Soustraction
-        self.aloneCheck = QtGui.QCheckBox(tr("alone_checkbox"))
-        self.aloneCheck.setChecked(False)
-        if app.edit is None:
-            # Nouveau texte (face Part, ou face de Body : objet Part hors du Body)
-            layout.addRow(self.aloneCheck)
-            self.aloneCheck.toggled.connect(self.onUserChangedSomething)
-        else:
-            self.aloneCheck.setVisible(False)  # modification d'un texte : sans objet
+        # (face Part, ou face de Body : objet Part hors du Body). Modification
+        # d'un texte : la case dit ce qu'il est, sans pouvoir être changée
+        self.aloneCheck = QtGui.QCheckBox(
+            tr("alone_checkbox" if app.sketch is None else "alone_checkbox_sketch"))
+        self.aloneCheck.setChecked(app.edit is not None and app.editAlone)
+        self.aloneCheck.setEnabled(app.edit is None)
+        layout.addRow(self.aloneCheck)
+        self.aloneCheck.toggled.connect(self.onUserChangedSomething)
 
         # --- Raison d'un aperçu impossible (cachée tant que tout va bien) ---
         self.errorLabel = QtGui.QLabel()
@@ -9121,7 +9293,7 @@ class TextAdjustDialog(QtGui.QDialog):
             self.cavitySpin: "tip_cavity_depth",
             self.cavityCheck: "tip_cavity",
             self.frozenCheck: "frozen_tooltip",
-            self.aloneCheck: "alone_tooltip",
+            self.aloneCheck: "alone_tooltip" if self.app.edit is None else "alone_edit_tooltip",
             self.inwardCheck: "tip_ring_inward",
             self.livePreviewCheck: "tip_live",
             self.helpBtn: "tip_help",
@@ -9198,6 +9370,8 @@ class TextAdjustDialog(QtGui.QDialog):
                     else:
                         feat = app.edit["feature"] if app.edit is not None else app.bodyOfFace.Tip
                     bad = resultProblem(feat) if feat is not None else None
+                    if bad and not bad[1] and app.editAlone:
+                        bad = None  # texte seul : un solide par lettre, normal
                 except Exception:
                     bad = None
                 back = bool(bad) and not bad[1] and not askKeepResult(self, bad[0])
