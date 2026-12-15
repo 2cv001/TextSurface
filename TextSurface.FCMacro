@@ -2515,6 +2515,33 @@ def ringPoint(face, edge, angle, side="+R", offset_y=0.0):
     return C + (e1 * math.cos(angle) + e2 * math.sin(angle)) * r
 
 
+def ringTextFits(radius, text_shape, up_axis, offset_y, k=1.0):
+    """Le texte en anneau, réduit k fois (distance au bord comprise), tient-il
+    sur le cercle : moins d'un tour, sans atteindre le centre ? Au-delà, ses
+    lettres se croisent, et la fusion peut perdre la pièce sans erreur."""
+    bb = text_shape.BoundBox
+    s = -1.0 if up_axis == "-R" else 1.0
+    inner = min(radius + s * k * (y + offset_y) for y in (bb.YMin, bb.YMax))
+    middle = radius + s * k * offset_y
+    return inner > 0.1 * k * bb.YLength and k * bb.XLength < 2.0 * math.pi * middle
+
+
+def ringTextScale(radius, text_shape, up_axis, offset_y):
+    """Plus grande réduction (1 : aucune) à laquelle le texte en anneau tient,
+    ou None s'il faudrait des lettres de moins de 0,2 mm."""
+    if ringTextFits(radius, text_shape, up_axis, offset_y):
+        return 1.0
+    lo, hi = 0.0, 1.0
+    for _ in range(20):
+        mid = 0.5 * (lo + hi)
+        if ringTextFits(radius, text_shape, up_axis, offset_y, mid):
+            lo = mid
+        else:
+            hi = mid
+    lo *= 0.95  # un peu de marge
+    return lo if lo * text_shape.BoundBox.YLength >= 0.2 else None
+
+
 def ringTextSolid(face, edge, text_shape, anchor, up_axis="+R", offset_x=0.0,
                   offset_y=0.0, lift=0.0, angle=0.0, mirror=False, depth=1.0,
                   additive=True, past_centre=True):
@@ -4870,6 +4897,28 @@ def staleFrozenTexts(docs):
     return out
 
 
+def shownAnchor(obj, face=None):
+    """Place (u, v) où le texte est vraiment : la sienne, ou celle où il a été
+    ramené parce que sa face a rétréci (voir WrappedText.keepOnFace)."""
+    u, v = obj.AnchorU, obj.AnchorV
+    try:
+        if getattr(obj, "Edge", None) or pathLink(obj)[0] is not None \
+                or getattr(obj, "FitsFace", 0) != 1:
+            return u, v
+        if face is None:
+            src, subs = obj.Face
+            face = src.Shape.getElement(subs[0].lstrip("?"))
+        if isFreeForm(face.Surface) or (face.valueAt(u, v) - obj.FacePoint).Length < 1e-6:
+            return u, v
+        if face.distToShape(Part.Vertex(obj.FacePoint))[0] < 1e-6 and textOverflow(
+                face, flatTextShape(obj.Text, obj.SketchHeight.Value), u, v, obj.UpAxis,
+                obj.OffsetX.Value, obj.OffsetY.Value, obj.TextAngle.Value, obj.Mirror):
+            return face.Surface.parameter(obj.FacePoint)
+    except Exception:
+        pass
+    return u, v
+
+
 class WrappedText:
     """Proxy des objets PartDesign::FeatureAdditivePython /
     FeatureSubtractivePython « texte enroulé »."""
@@ -5040,13 +5089,14 @@ class WrappedText:
         Un texte posé en dépassant (FitsFace = -1), ou qui sort parce que le
         texte ou ses réglages ont changé (choix de l'utilisateur, la macro
         l'en avertit), n'est pas touché. Tant que le texte tient, rien ne
-        change : il suit sa face."""
+        change : il suit sa face. Retourne la place (u, v) où le construire."""
+        place = obj.AnchorU, obj.AnchorV
         if not hasattr(obj, "FitsFace") or not hasattr(obj, "FitKey"):
-            return
+            return place
         try:
             key = self.fitKey(obj)
         except Exception:
-            return
+            return place
         if key != obj.FitKey:
             # Texte ou réglages changés : l'état est refait, sans déplacer
             obj.FitsFace = 0
@@ -5060,32 +5110,13 @@ class WrappedText:
             why = textOverflow(face, text_shape, p["AnchorU"], p["AnchorV"], p["UpAxis"],
                                p["OffsetX"], p["OffsetY"], p["TextAngle"], p["Mirror"])
         except Exception:
-            return
+            return place
         if why and obj.FitsFace == 1 and fitIntoFace(obj, face, text_shape, p):
-            if abs(p["AnchorU"] - obj.AnchorU) > 1e-12:
-                obj.AnchorU = p["AnchorU"]
-            if abs(p["AnchorV"] - obj.AnchorV) > 1e-12:
-                obj.AnchorV = p["AnchorV"]
+            # Provisoire : la place choisie (AnchorU, AnchorV) est gardée, le
+            # texte y revient dès que la face est de nouveau assez grande
+            place = p["AnchorU"], p["AnchorV"]
             why = None
             FreeCAD.Console.PrintMessage(tr("text_refitted").format(label=obj.Label))
-        if obj.FitsFace == 1 and isFreeForm(face.Surface) \
-                and sourceSketch(obj.Text) is not None:
-            # Face de forme libre rétrécie, où le dessin doit tenir (textOverflow
-            # ne la juge pas : fitFrozenToFace dit s'il faut réduire) : réduit
-            # juste assez, comme un texte figé. Seulement
-            # une esquisse, par sa propre hauteur : la taille d'un texte est
-            # celle de son ShapeString, qu'on ne recalcule pas d'ici
-            try:
-                resized = fitFrozenToFace(face, obj.Text, p, None)
-            except Exception:
-                resized = None
-            if resized:
-                obj.SketchHeight = p["SketchHeight"]
-                text_shape = flatTextShape(obj.Text, p["SketchHeight"])
-                why = textOverflow(face, text_shape, p["AnchorU"], p["AnchorV"],
-                                   p["UpAxis"], p["OffsetX"], p["OffsetY"],
-                                   p["TextAngle"], p["Mirror"])
-                FreeCAD.Console.PrintMessage(tr("text_refitted").format(label=obj.Label))
         # Tient : 1. Sort sans avoir tenu (posé ainsi) : -1. Sort alors qu'il
         # tenait et ne peut être ramené : reste 1, réessayé au prochain calcul
         state = 1 if not why else (-1 if obj.FitsFace != 1 else 1)
@@ -5094,6 +5125,7 @@ class WrappedText:
         key = self.fitKey(obj)
         if obj.FitKey != key:
             obj.FitKey = key
+        return place
 
     def findEdge(self, obj, face=None):
         """Arête circulaire d'un texte en anneau (None sinon), retrouvée par sa
@@ -5139,13 +5171,32 @@ class WrappedText:
             result = result.Solids[0]
         obj.Shape = result
 
+    def ringScale(self, obj, text_shape):
+        """Réduction d'un texte en anneau dont le cercle a rétréci (1 : aucune,
+        None : plus de place). Un texte posé ainsi, plus long que le tour ou
+        passant le centre, est le choix de l'utilisateur : laissé tel quel."""
+        if not hasattr(obj, "FitsFace") or not hasattr(obj, "FitKey"):
+            return 1.0
+        key = self.fitKey(obj)
+        if key != obj.FitKey:
+            obj.FitKey = key
+            obj.FitsFace = 0
+        k = ringTextScale(obj.RingRadius, text_shape, obj.UpAxis, obj.OffsetY.Value)
+        if obj.FitsFace == 1:
+            return k
+        state = 1 if k == 1.0 else -1
+        if obj.FitsFace != state:
+            obj.FitsFace = state
+        return 1.0
+
     def letters(self, obj, additive):
         """Volume des lettres (repère du Body), sur la face retrouvée ; met à
         jour la mémoire de la face (point, axe, normale, nom)."""
         face = self.findFace(obj)
         edge = self.findEdge(obj, face)
+        u, v = obj.AnchorU, obj.AnchorV
         if edge is None:
-            self.keepOnFace(obj, face)
+            u, v = self.keepOnFace(obj, face)
         try:
             if edge is not None:
                 C, n, R, e1, e2 = ringFrame(face, edge)
@@ -5155,10 +5206,10 @@ class WrappedText:
                 obj.RingCenter = C
                 obj.RingRadius = R
             else:
-                obj.FacePoint = face.valueAt(obj.AnchorU, obj.AnchorV)
+                obj.FacePoint = face.valueAt(u, v)
                 obj.FaceAxis = surfaceAxis(face.Surface)
                 if hasattr(obj, "FaceNormal"):
-                    obj.FaceNormal = faceNormalAt(face, obj.AnchorU, obj.AnchorV)
+                    obj.FaceNormal = faceNormalAt(face, u, v)
             name = obj.Face[1][0] if obj.Face[1] else ""
             if hasattr(obj, "FaceName") and name and not name.startswith("?") \
                     and obj.FaceName != name:
@@ -5167,11 +5218,21 @@ class WrappedText:
             pass
         text_shape = flatTextShape(obj.Text, obj.SketchHeight.Value)
 
-        def build(shape):
+        def build(shape, k=1.0):
             return wrappedTextSolid(
-                face, shape, obj.AnchorU, obj.AnchorV, obj.UpAxis,
-                obj.OffsetX.Value, obj.OffsetY.Value, obj.Lift.Value,
+                face, shape, u, v, obj.UpAxis,
+                k * obj.OffsetX.Value, k * obj.OffsetY.Value, obj.Lift.Value,
                 obj.TextAngle.Value, obj.Mirror, obj.Depth.Value, additive, edge)
+        if edge is not None:
+            k = self.ringScale(obj, text_shape)
+            if k is None:
+                raise NoPlaceError(tr("face_too_small").format(src=obj.Face[0].Label))
+            if k < 1.0:
+                text_shape.scale(k, FreeCAD.Vector())
+                shape = build(text_shape, k)
+                FreeCAD.Console.PrintWarning(tr("text_shrunk").format(
+                    label=obj.Label, percent=int(round(100.0 * k))))
+                return shape
         try:
             return build(text_shape)
         except ValueError as e:
@@ -5184,7 +5245,7 @@ class WrappedText:
             if not isFreeForm(face.Surface):
                 raise
             height = text_shape.BoundBox.YLength
-            fit = freeFormFitHeight(face, text_shape, height, obj.AnchorU, obj.AnchorV,
+            fit = freeFormFitHeight(face, text_shape, height, u, v,
                                     obj.UpAxis, obj.OffsetX.Value, obj.OffsetY.Value,
                                     obj.TextAngle.Value, obj.Mirror)
             if fit is None:
@@ -5382,7 +5443,8 @@ class WrappedTextShape(WrappedText):
                 if pathOverflows(face, obj.Face[0], sketch, subs, text_shape, p):
                     why = tr("overflow_out")
             elif not getattr(obj, "Edge", None):
-                why = textOverflow(face, text_shape, obj.AnchorU, obj.AnchorV, obj.UpAxis,
+                u, v = shownAnchor(obj, face)
+                why = textOverflow(face, text_shape, u, v, obj.UpAxis,
                                    obj.OffsetX.Value, obj.OffsetY.Value, obj.TextAngle.Value,
                                    obj.Mirror)
         except Exception:
@@ -5479,7 +5541,7 @@ class WrappedTextShape(WrappedText):
                 edge = link[0].Shape.getElement(link[1][0].lstrip("?"))
                 C, n, R, e1, e2 = ringFrame(face, edge)
                 return (C - obj.RingCenter).Length > 1e-6 or abs(R - obj.RingRadius) > 1e-6
-            return (face.valueAt(obj.AnchorU, obj.AnchorV) - obj.FacePoint).Length > 1e-6
+            return (face.valueAt(*shownAnchor(obj, face)) - obj.FacePoint).Length > 1e-6
         except Exception:
             # Face introuvable : le calcul la retrouvera (sauf texte déjà sans place)
             return not self.noLetters(obj)
@@ -8327,7 +8389,9 @@ class TextSurfaceApp:
             return v
         if rec["kind"] in ("attached", "shape"):
             feat = rec.get("tool") or feat
-            return dict(AnchorU=feat.AnchorU, AnchorV=feat.AnchorV, UpAxis=feat.UpAxis,
+            # Texte ramené provisoirement sur sa face : modifié là où on le voit
+            u, v = shownAnchor(feat)
+            return dict(AnchorU=u, AnchorV=v, UpAxis=feat.UpAxis,
                         OffsetX=feat.OffsetX.Value, OffsetY=feat.OffsetY.Value,
                         Lift=feat.Lift.Value, TextAngle=feat.TextAngle.Value,
                         Mirror=feat.Mirror, Depth=feat.Depth.Value,
