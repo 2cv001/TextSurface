@@ -199,6 +199,13 @@ TRANSLATIONS = {
         "label_font": "Police :",
         "label_text_size": "Taille du texte :",
         "label_sketch_height": "Taille du dessin :",
+        "label_tilt": "Inclinaison (°, 90 = debout) :",
+        "tip_tilt": "Texte ou dessin relevé sur la face plane, en relief : 0° couché (par "
+                    "défaut), 90° debout. Il pivote autour de son bas, posé au point du "
+                    "texte, et se lit du même côté que couché ; son épaisseur part vers "
+                    "l'arrière : à 90°, sa tranche repose sur la face. La Rotation choisit "
+                    "de quel côté il est tourné. Au-delà de 90°, il se penche en avant (au "
+                    "bord d'une pièce, au-dessus du vide). Grisé pour une cavité.",
         "tip_sketch_height": "Taille du dessin enroulé, comme la taille d'un texte : la hauteur de "
                              "ses contours fermés, à plat, en mm (pas l'épaisseur du relief). "
                              "L'esquisse n'est pas modifiée : le dessin est mis à l'échelle.",
@@ -539,6 +546,13 @@ TRANSLATIONS = {
         "label_font": "Font:",
         "label_text_size": "Text size:",
         "label_sketch_height": "Drawing size:",
+        "label_tilt": "Tilt (°, 90 = standing):",
+        "tip_tilt": "Text or drawing raised up on the planar face: 0° lying (default), 90° "
+                    "standing. It pivots around its bottom, set at the text point, and "
+                    "reads from the same side as when lying; its thickness goes towards "
+                    "the back: at 90°, its edge rests on the face. Rotation chooses which "
+                    "way it faces. Beyond 90°, it leans forward (at the edge of a part, over "
+                    "empty space). Greyed out for a pocket.",
         "tip_sketch_height": "Size of the wrapped drawing, like the size of a text: the height of "
                              "its closed outlines, flat, in mm (not the thickness of the relief). "
                              "The sketch is not changed: the drawing is scaled.",
@@ -3373,6 +3387,7 @@ FLAT_PROPS = [
     ("App::PropertyFloat", "Lift"),
     ("App::PropertyFloat", "TextAngle"),
     ("App::PropertyBool", "Mirror"),
+    ("App::PropertyFloat", "Tilt"),  # inclinaison : 0 couché, 90 debout
 ]
 
 # Esquisse posée sur une face plane : mêmes réglages, plus le centre du dessin
@@ -5566,14 +5581,28 @@ def boundExpression(obj, prop):
     return None
 
 
-def userPlacement(x, y, z, angle, mirror, lift=0.0):
+TILT_BITE = 0.05  # texte incliné enfoncé de si peu dans la face : soudure franche
+
+
+def userPlacement(x, y, z, angle, mirror, lift=0.0, tilt=0.0, pivot=0.0):
     """Offsets et rotation exprimés dans le repère du texte (face plane).
     Le miroir retourne le texte (Z vers l'intérieur) ; l'extrusion est
-    ensuite inversée pour rester du bon côté."""
+    ensuite inversée pour rester du bon côté. tilt : inclinaison en degrés
+    (0 couché, 90 debout) : le dessin tourne autour de son bas (pivot : Y du
+    bas, repère du texte), posé au point du texte, enfoncé de TILT_BITE ; son
+    épaisseur part vers l'arrière (voir extrudeReversed) : à 90° sa tranche
+    repose sur la face. Angles intermédiaires : l'épaisseur plonge dans la
+    pièce (à revoir)."""
     user = FreeCAD.Placement(
         FreeCAD.Vector(x, y, z + lift),
         FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), angle)
     )
+    if tilt:
+        # Miroir : Z du texte vers l'intérieur, on se relève dans l'autre sens
+        s = -1 if mirror else 1
+        user = user.multiply(FreeCAD.Placement(
+            FreeCAD.Vector(0, 0, -s * TILT_BITE), FreeCAD.Rotation(FreeCAD.Vector(1, 0, 0), s * tilt)
+        )).multiply(FreeCAD.Placement(FreeCAD.Vector(0, -pivot, 0), FreeCAD.Rotation()))
     if mirror:
         user = user.multiply(FreeCAD.Placement(
             FreeCAD.Vector(0, 0, 0),
@@ -6451,17 +6480,59 @@ class TextSurfaceApp:
             self.baseOffset = ss.Placement.inverse().multiply(desired)
 
     def setUserOffset(self, x, y, z, angle, mirror, lift=0.0):
+        tilt = self.tiltValue()
+        pivot = self.tiltPivot() if tilt else 0.0
         if self.sketch is not None:
             # L'esquisse n'est posée qu'à la validation : on garde le réglage
-            self.userPl = userPlacement(x, y, z, angle, mirror)
+            self.userPl = userPlacement(x, y, z, angle, mirror, tilt=tilt, pivot=pivot)
             return
         self.nouvelleShapeString.AttachmentOffset = self.baseOffset.multiply(
-            userPlacement(x, y, z, angle, mirror, lift))
+            userPlacement(x, y, z, angle, mirror, lift, tilt, pivot))
+
+    def tiltValue(self):
+        """Inclinaison réglée (face plane, relief seulement), 0 sinon."""
+        d = getattr(self, "dlg", None)
+        if d is None or self.curved or not hasattr(d, "tiltSpin") or d.cavityCheck.isChecked():
+            return 0.0
+        return d.tiltSpin.value()
+
+
+    def tiltPivot(self, ss=None):
+        """Bas du dessin, dans le repère du texte : le texte incliné y pivote.
+        Les lettres rondes (o, C, S) descendent un peu sous la ligne de base :
+        on prend le bas le plus haut des lettres posées sur la ligne (bas à
+        moins de 15 % de la hauteur du plus bas), pour qu'elles s'enfoncent
+        toutes dans la face. Esquisse : son dessin centré, à l'échelle."""
+        try:
+            if self.sketch is not None:
+                shape = self.sketchShape.copy()
+                shape.translate(-self.sketchCenter)
+                shape.scale(self.sketchScale(), FreeCAD.Vector())
+            else:
+                src = ss or self.nouvelleShapeString or (self.edit or {}).get("ss")
+                recomputeIfNeeded(src)  # texte qui vient de changer : sa forme à jour
+                shape = src.Shape.copy()
+                shape.Placement = FreeCAD.Placement()
+            bb = shape.BoundBox
+            lows = [f.BoundBox.YMin for f in shape.Faces] or [bb.YMin]
+            band = 0.15 * bb.YLength
+            return max(y for y in lows if y <= bb.YMin + band)
+        except Exception:
+            return 0.0
+
+    def extrudeReversed(self, default):
+        """Sens d'un Pad / d'une Extrusion : texte incliné (relief seulement),
+        l'épaisseur part vers l'arrière des lettres (à 90° : posée sur la face)."""
+        if self.tiltValue():
+            return not self.dlg.mirrorCheck.isChecked()
+        return default
 
     def flatUserPlacement(self):
         """Décalages et rotation réglés (face plane), sans décollement d'édition."""
         p = self.flatParams()
-        return userPlacement(p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"])
+        pivot = self.tiltPivot() if p["Tilt"] else 0.0
+        return userPlacement(p["OffsetX"], p["OffsetY"], p["Lift"], p["TextAngle"], p["Mirror"],
+                             tilt=p["Tilt"], pivot=pivot)
 
     def attachFlatAtCentre(self, ss, point=None):
         """Texte validé sur face plane : passe sur l'attache au centre de la
@@ -6495,7 +6566,8 @@ class TextSurfaceApp:
         d = self.dlg
         return dict(TSKind="flat", BaseOffset=self.baseOffset, OffsetX=d.xSpin.value(),
                     OffsetY=d.ySpin.value(), Lift=d.zSpin.value(),
-                    TextAngle=d.rotSpin.value(), Mirror=d.mirrorCheck.isChecked())
+                    TextAngle=d.rotSpin.value(), Mirror=d.mirrorCheck.isChecked(),
+                    Tilt=self.tiltValue())
 
     # ------------------------------------------------
     # Effacer le preview
@@ -6737,6 +6809,10 @@ class TextSurfaceApp:
         shape_copy = self.nouvelleShapeString.Shape.copy()
         shape_copy.Placement = pl_body_global.multiply(self.nouvelleShapeString.Placement)
         normal_global = pl_body_global.Rotation.multVec(self.normalLocal)
+        if self.tiltValue():
+            # Incliné : vers l'arrière des lettres (sens du Pad, voir extrudeReversed)
+            n = shape_copy.Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+            normal_global = n if self.dlg.mirrorCheck.isChecked() else -n
         return shape_copy.extrude(normal_global * depth)
 
     def sketchTool(self, depth):
@@ -6755,6 +6831,10 @@ class TextSurfaceApp:
             # Toujours du côté de la normale sortante (le miroir n'y change rien)
             normal = pl_body_global.Rotation.multVec(self.sketchBase.Rotation.multVec(
                 FreeCAD.Vector(0, 0, 1)))
+            if self.tiltValue():
+                # Incliné : vers l'arrière du dessin (sens du Pad)
+                n = shape.Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+                normal = n if self.dlg.mirrorCheck.isChecked() else -n
             shape = shape.extrude(normal * (depth - lift))
         return shape
 
@@ -6885,12 +6965,17 @@ class TextSurfaceApp:
                 layout=lineLayout(old) if hasMultiLineProxy(old) else None,
                 attach=None if self.curved else (old.AttachmentSupport, old.MapMode,
                                                  old.MapReversed, old.AttachmentOffset),
-                visible=old.Visibility)
+                visible=old.Visibility,
+                # Décalage de base : la validation le rend relatif à l'attache au
+                # centre de la face, qu'une validation défaite retire
+                base=self.baseOffset)
         except Exception:
             return None
 
     def restoreWorkingText(self, snap):
         """Texte de travail recréé après une validation défaite."""
+        if snap is not None and snap.get("base") is not None:
+            self.baseOffset = snap["base"]  # repère de l'attache de travail (FlatFace)
         cur = self.nouvelleShapeString
         try:
             if cur is not None and self.doc.getObject(cur.Name) is not None:
@@ -6989,7 +7074,7 @@ class TextSurfaceApp:
                 feat.Label = labels["flat"]
                 ss.Label = labels["text"]
                 feat.Profile = ss
-                feat.Reversed = mirror
+                feat.Reversed = self.extrudeReversed(mirror)
                 ss.Visibility = False
             # Attache au centre de la face : le texte suit un dessin de base
             # déplacé ; décalage mémorisé dans ce nouveau repère
@@ -7065,7 +7150,7 @@ class TextSurfaceApp:
                 recomputeIfNeeded(ss)
                 n_text = ss.Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
                 outward = n_text.dot(self.normalLocal) > 0
-                tool.Reversed = outward != additive
+                tool.Reversed = self.extrudeReversed(outward != additive)
         if tool is not None and not alone:
             op = self.doc.addObject("Part::Fuse" if additive else "Part::Cut",
                                     "Fusion" if additive else "Cut")
@@ -7202,7 +7287,7 @@ class TextSurfaceApp:
                 # Relief vers l'extérieur de la face, creux vers l'intérieur
                 n_text = ss.Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
                 outward = n_text.dot(to_holder.Rotation.multVec(self.normalLocal)) > 0
-                tool.Reversed = outward != additive
+                tool.Reversed = self.extrudeReversed(outward != additive)
                 if sketch is not None:
                     values = dict(self.flatParams(), TSKind="sketch", BaseOffset=sketch_base,
                                   SketchCenter=self.sketchCenter, Additive=additive)
@@ -7345,7 +7430,7 @@ class TextSurfaceApp:
             feat.Length = d.cavitySpin.value()
         feat.Label = labels["flat"]
         feat.Profile = profile
-        feat.Reversed = mirror
+        feat.Reversed = self.extrudeReversed(mirror)
         if not copy:
             sk.Visibility = False  # profil du Pad : caché, comme le fait FreeCAD
         # Réglages mémorisés (propriétés ordinaires), pour une modification future
@@ -7979,7 +8064,7 @@ class TextSurfaceApp:
             t = rec["tool"]  # Extrusion Part : réglages gardés sur elle
             v = dict(BaseOffset=t.BaseOffset, OffsetX=t.OffsetX, OffsetY=t.OffsetY,
                      Lift=t.Lift, TextAngle=t.TextAngle, Mirror=t.Mirror,
-                     Depth=t.LengthFwd.Value)
+                     Depth=t.LengthFwd.Value, Tilt=getattr(t, "Tilt", 0.0))
             if t.TSKind == "sketch":
                 # Esquisse posée : hauteur du clone mis à l'échelle, centre du dessin
                 scale = ss.Scale.x if hasattr(ss, "Scale") else 1.0
@@ -7991,7 +8076,8 @@ class TextSurfaceApp:
         if rec["kind"] == "flat":
             if getattr(feat, "TSKind", "") in ("flat", "sketch"):
                 v = dict(BaseOffset=feat.BaseOffset, OffsetX=feat.OffsetX, OffsetY=feat.OffsetY,
-                         Lift=feat.Lift, TextAngle=feat.TextAngle, Mirror=feat.Mirror)
+                         Lift=feat.Lift, TextAngle=feat.TextAngle, Mirror=feat.Mirror,
+                         Tilt=getattr(feat, "Tilt", 0.0))
                 if feat.TSKind == "sketch":
                     # Hauteur du dessin : celle du clone mis à l'échelle (0 :
                     # celle de l'esquisse)
@@ -8072,7 +8158,7 @@ class TextSurfaceApp:
             if not isBound(feat, "Length"):
                 feat.Length = depth
             if not isBound(feat, "Reversed"):
-                feat.Reversed = params["Mirror"]
+                feat.Reversed = self.extrudeReversed(params["Mirror"])
             storeProps(feat, spec, params)
         else:
             p, _ = self.wrapParams()
@@ -8155,8 +8241,8 @@ class TextSurfaceApp:
         to_holder = frameOf(holder).inverse().multiply(self.framePlacement())
         n_text = ss.Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
         outward = n_text.dot(to_holder.Rotation.multVec(self.normalLocal)) > 0
-        if tool.Reversed != (outward != additive):
-            tool.Reversed = outward != additive
+        if tool.Reversed != self.extrudeReversed(outward != additive):
+            tool.Reversed = self.extrudeReversed(outward != additive)
         if self.sketch is not None:
             storeProps(tool, PART_SKETCH_PROPS, dict(
                 self.flatParams(), TSKind="sketch", BaseOffset=sketch_base,
@@ -8826,6 +8912,17 @@ class TextAdjustDialog(QtGui.QDialog):
         if app.pathSel is not None:
             self.rotSpin.setEnabled(False)  # le tracé oriente le texte
 
+        # --- Inclinaison (face plane) : 0 couché, 90 debout, au-delà penché ---
+        self.tiltSpin = QtGui.QDoubleSpinBox()
+        self.tiltSpin.setRange(0, 180)
+        self.tiltSpin.setValue(0)
+        self.tiltLabel = QtGui.QLabel(tr("label_tilt"))
+        layout.addRow(self.tiltLabel, self.tiltSpin)
+        self.tiltSpin.valueChanged.connect(self.onUserChangedSomething)
+        if app.curved:
+            self.tiltLabel.setVisible(False)  # enroulé : le texte épouse la face
+            self.tiltSpin.setVisible(False)
+
         # --- Pad / Cavité ---
         self.padSpin = QtGui.QDoubleSpinBox()
         self.padSpin.setRange(0.1, 1000)
@@ -8847,6 +8944,8 @@ class TextAdjustDialog(QtGui.QDialog):
 
         self.cavityCheck = QtGui.QCheckBox(tr("cavity_checkbox"))
         self.cavityCheck.toggled.connect(self.onCavityToggled)
+        # Inclinaison : pour un relief seulement
+        self.cavityCheck.toggled.connect(lambda c: self.tiltSpin.setEnabled(not c))
 
         self.padSpin.valueChanged.connect(self.onDepthChanged)
         self.cavitySpin.valueChanged.connect(self.onDepthChanged)
@@ -8938,7 +9037,7 @@ class TextAdjustDialog(QtGui.QDialog):
     # ------------------------------------------------
     def loadEdit(self, rec, values):
         self.setWindowTitle(tr("edit_window_title"))
-        widgets = (self.mirrorCheck, self.xSpin, self.ySpin, self.zSpin, self.rotSpin,
+        widgets = (self.mirrorCheck, self.xSpin, self.ySpin, self.zSpin, self.rotSpin, self.tiltSpin,
                    self.padSpin, self.cavitySpin, self.padCheck, self.cavityCheck,
                    self.frozenCheck)
         for w in widgets:
@@ -8948,6 +9047,8 @@ class TextAdjustDialog(QtGui.QDialog):
         self.ySpin.setValue(values["OffsetY"])
         self.zSpin.setValue(values["Lift"])
         self.rotSpin.setValue(values["TextAngle"])
+        self.tiltSpin.setValue(values.get("Tilt", 0.0) or 0.0)
+        self.tiltSpin.setEnabled(bool(rec["additive"]))  # (signaux de la case Cavité bloqués ici)
         additive = rec["additive"]
         self.padCheck.setChecked(additive)
         self.cavityCheck.setChecked(not additive)
@@ -9014,6 +9115,7 @@ class TextAdjustDialog(QtGui.QDialog):
             self.ySpin: "tip_offset_y",
             self.zSpin: "tip_offset_z",
             self.rotSpin: "tip_rotation",
+            self.tiltSpin: "tip_tilt",
             self.padSpin: "tip_pad_depth",
             self.padCheck: "tip_pad",
             self.cavitySpin: "tip_cavity_depth",
