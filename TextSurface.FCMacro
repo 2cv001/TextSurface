@@ -403,6 +403,8 @@ TRANSLATIONS = {
                          "la face support a été retrouvée ({face} de {src}). Rien à faire.\n",
         "face_vanished": "la face du texte n'existe plus sur {src} : le texte est retiré, et "
                          "reviendra avec elle",
+        "ring_vanished": "le cercle suivi par le texte n'existe plus sur {src} : le texte est "
+                         "retiré, et reviendra avec lui",
         "face_too_small": "la face du texte est devenue trop petite sur {src} : le texte est "
                           "retiré, et reviendra quand il aura la place",
         "text_shrunk": "TextSurface : {label} – la face est trop petite pour le texte : lettres "
@@ -756,6 +758,8 @@ TRANSLATIONS = {
                          "the support face was found again ({face} of {src}). Nothing to do.\n",
         "face_vanished": "the face of the text no longer exists on {src}: the text is removed, "
                          "and will come back with it",
+        "ring_vanished": "the circle followed by the text no longer exists on {src}: the text is "
+                         "removed, and will come back with it",
         "face_too_small": "the face of the text has become too small on {src}: the text is "
                           "removed, and will come back when there is room",
         "text_shrunk": "TextSurface: {label} – the face is too small for the text: letters "
@@ -805,6 +809,24 @@ def wrapModuleDir():
     return os.path.normpath(os.path.join(FreeCAD.getUserAppDataDir(), "Mod", WRAP_MODULE))
 
 
+def updateOpenTexts(module):
+    """Textes des documents ouverts : ils passent à la version de la macro qui
+    vient d'être chargée. Sinon, ils garderaient l'ancienne jusqu'au
+    redémarrage de FreeCAD."""
+    for doc in FreeCAD.listDocuments().values():
+        for obj in doc.Objects:
+            proxy = getattr(obj, "Proxy", None)
+            cls = type(proxy)
+            if cls.__module__ != WRAP_MODULE:
+                continue
+            new = getattr(module, cls.__name__, None)
+            if isinstance(new, type) and new is not cls:
+                try:
+                    proxy.__class__ = new
+                except TypeError:
+                    pass  # reste à l'ancienne version
+
+
 def loadWrapModule():
     """Installe et importe la copie de la macro ; None en cas d'échec."""
     src = os.path.realpath(macro_fullpath)
@@ -832,6 +854,8 @@ def loadWrapModule():
             module = importlib.util.module_from_spec(spec)
             sys.modules[WRAP_MODULE] = module
         spec.loader.exec_module(module)  # prend en compte une version mise à jour
+        module.LOADED_SOURCE = data
+        updateOpenTexts(module)
         return module
     except Exception as e:
         FreeCAD.Console.PrintWarning(
@@ -2313,7 +2337,36 @@ def circleOfEdge(edge):
         return curve
     if isinstance(curve, Part.ArcOfCircle):
         return curve.Circle
+    if isinstance(curve, Part.BSplineCurve):
+        return _roundCurve(edge)
     return None
+
+
+def _roundCurve(edge):
+    """Cercle d'une arête BSpline qui en est un exactement, sinon None. Le bord
+    d'un Loft entre cercles est un cercle ou une BSpline de même forme, selon
+    ses dimensions : il reste le même bord. Un arc trop court (moins de 30°)
+    ressemblerait toujours à un cercle : refusé."""
+    try:
+        t0, t1 = edge.FirstParameter, edge.LastParameter
+        pts = [edge.valueAt(t0 + (t1 - t0) * k / 12.0) for k in range(13)]
+        a, b, c = pts[0], pts[4], pts[8]
+        ab, ac = b - a, c - a
+        n = ab.cross(ac)
+        if n.Length < 1e-9:
+            return None
+        center = a + (n.cross(ab) * ac.dot(ac) + ac.cross(n) * ab.dot(ab)) * (
+            0.5 / n.dot(n))
+        n.normalize()
+        radius = (a - center).Length
+        tol = max(1e-6, 1e-6 * radius)
+        if edge.Length < math.radians(30.0) * radius or any(
+                abs((p - center).Length - radius) > tol or abs((p - center).dot(n)) > tol
+                for p in pts):
+            return None
+        return Part.Circle(center, n, radius)
+    except Exception:
+        return None
 
 
 def ringFrame(face, edge):
@@ -3193,28 +3246,32 @@ def pathTextSolid(face, wire, text_shape, anchor, up_axis="+P", offset_x=0.0,
     return Part.makeCompound(solids) if len(solids) > 1 else solids[0]
 
 
-def locateCircleEdge(src, name, center=None, radius=None):
+def locateCircleEdge(src, name, center=None, radius=None, face=None):
     """Arête circulaire suivie par un texte en anneau : (arête, nom, renommée ?).
     Si son nom ne désigne plus un cercle (référence perdue par FreeCAD), elle
-    est cherchée par sa position : même centre, même rayon (mémorisés)."""
+    est cherchée par sa position : même centre, même rayon (mémorisés). face :
+    face plane du texte, où le cercle doit être posé (celui d'un autre niveau
+    de la pièce ne convient pas)."""
+    def suits(e):
+        return circleOfEdge(e) is not None and (face is None or ringFrame(face, e) is not None)
     try:
-        edge = src.Shape.getElement(name)
-        if circleOfEdge(edge) is not None:
-            return edge, name, False
+        edge = src.Shape.getElement(name.lstrip("?") if face is not None else name)
+        if suits(edge):
+            return edge, name.lstrip("?"), name.startswith("?")
     except Exception:
         pass
     if center is None:
         raise ValueError("ring edge {} lost, select it again".format(name))
     best = None
     for i, e in enumerate(src.Shape.Edges, 1):
-        c = circleOfEdge(e)
-        if c is None:
+        if not suits(e):
             continue
+        c = circleOfEdge(e)
         d = (c.Location - center).Length + abs(c.Radius - (radius or 0.0))
         if best is None or d < best[0]:
             best = (d, i, e)
     if best is None:
-        raise ValueError("no circular edge left on {}".format(src.Label))
+        raise NoPlaceError(tr("ring_vanished").format(src=src.Label))
     return best[2], "Edge{}".format(best[1]), True
 
 
@@ -5038,7 +5095,7 @@ class WrappedText:
         if obj.FitKey != key:
             obj.FitKey = key
 
-    def findEdge(self, obj):
+    def findEdge(self, obj, face=None):
         """Arête circulaire d'un texte en anneau (None sinon), retrouvée par sa
         position si FreeCAD a perdu sa référence."""
         link = getattr(obj, "Edge", None)
@@ -5048,7 +5105,7 @@ class WrappedText:
         known = obj.RingRadius > 0
         edge, new_name, changed = locateCircleEdge(
             src, subs[0] if subs else "", obj.RingCenter if known else None,
-            obj.RingRadius if known else None)
+            obj.RingRadius if known else None, face)
         if changed:
             obj.Edge = (src, [new_name])
             FreeCAD.Console.PrintMessage(tr("face_relinked").format(
@@ -5086,7 +5143,7 @@ class WrappedText:
         """Volume des lettres (repère du Body), sur la face retrouvée ; met à
         jour la mémoire de la face (point, axe, normale, nom)."""
         face = self.findFace(obj)
-        edge = self.findEdge(obj)
+        edge = self.findEdge(obj, face)
         if edge is None:
             self.keepOnFace(obj, face)
         try:
@@ -5117,11 +5174,14 @@ class WrappedText:
                 obj.TextAngle.Value, obj.Mirror, obj.Depth.Value, additive, edge)
         try:
             return build(text_shape)
-        except ValueError:
+        except ValueError as e:
             # Face de forme libre devenue trop petite (pièce modifiée) : lettres
             # réduites juste assez pour tenir, au lieu de rester à leur ancienne
             # place. La taille réglée ne change pas : elle revient avec la place
-            if edge is not None or not isFreeForm(face.Surface):
+            if edge is not None:
+                # Cercle devenu trop petit pour le texte ou le dessin
+                raise NoPlaceError(str(e))
+            if not isFreeForm(face.Surface):
                 raise
             height = text_shape.BoundBox.YLength
             fit = freeFormFitHeight(face, text_shape, height, obj.AnchorU, obj.AnchorV,
@@ -10211,8 +10271,7 @@ def updateStaleFrozen():
 
 def syncWrapModule():
     """Si la copie de la macro (textes attachés) est déjà installée, la met à
-    jour quand la macro a changé. Elle sert dès la prochaine ouverture d'un
-    fichier contenant des textes attachés."""
+    jour quand la macro a changé, y compris pour les textes déjà ouverts."""
     dst = os.path.join(wrapModuleDir(), WRAP_MODULE + ".py")
     if not os.path.exists(dst):
         return
@@ -10226,6 +10285,10 @@ def syncWrapModule():
                 f.write(data)
             FreeCAD.Console.PrintMessage(
                 "TextSurface : module mis à jour dans {}\n".format(wrapModuleDir()))
+        # Déjà chargée par FreeCAD dans une autre version : rechargée
+        loaded = sys.modules.get(WRAP_MODULE)
+        if loaded is not None and getattr(loaded, "LOADED_SOURCE", None) != data:
+            loadWrapModule()
     except Exception as e:
         FreeCAD.Console.PrintWarning("TextSurface : module non mis à jour ({})\n".format(e))
 
