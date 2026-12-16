@@ -8,10 +8,10 @@
 # qui ne va pas (GitHub, onglet Issues) : chaque retour aide à l'améliorer. Merci !
 
 __Name__ = "TextSurface"
-__Comment__ = "Writes raised or engraved text, or a sketch, on a face of a PartDesign part (planar, cylinder, cone, torus, sphere, revolution or free-form surface)"
+__Comment__ = "Writes raised or engraved text, or a sketch, on a planar or curved face of a part"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/13 14:14"  # YYYY/MM/DD
+__Date__ = "2026/12/16 18:05"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -103,10 +103,10 @@ TRANSLATIONS = {
         "pick_edge_wrong": "Ce n'est pas un des cercles de la face : cliquez sur un de ses "
                            "bords circulaires.",
         "non_planar_msg": "La face sélectionnée doit être plane, cylindrique, conique, torique, "
-                          "sphérique, de révolution (profil tourné autour d'un axe) ou de "
-                          "forme libre (BSpline).",
-        "freeform_outside_msg": "le texte (ou le dessin) sort de la face : sur une face de forme "
-                                 "libre (BSpline), il doit rester dessus. Réduisez sa taille ou "
+                          "sphérique, de révolution (profil tourné autour d'un axe), le côté "
+                          "d'un contour extrudé (ellipse, spline…) ou de forme libre (BSpline).",
+        "freeform_outside_msg": "le texte (ou le dessin) sort de la face : sur cette sorte de "
+                                 "face, il doit rester dessus. Réduisez sa taille ou "
                                  "déplacez-le (Offset X / Offset Y).",
         "wrap_axis_msg": "le point choisi est sur l'axe de la surface (pôle d'une sphère…) : "
                          "cliquez ailleurs sur la face.",
@@ -467,10 +467,10 @@ TRANSLATIONS = {
         "pick_edge_wrong": "This is not one of the circles of the face: click one of its "
                            "circular edges.",
         "non_planar_msg": "The selected face must be planar, cylindrical, conical, toroidal, "
-                          "spherical, of revolution (profile turned around an axis) or "
-                          "free-form (BSpline).",
-        "freeform_outside_msg": "the text (or drawing) goes off the face: on a free-form "
-                                 "(BSpline) face it must stay on it. Reduce its size or move it "
+                          "spherical, of revolution (profile turned around an axis), the side "
+                          "of an extruded outline (ellipse, spline…) or free-form (BSpline).",
+        "freeform_outside_msg": "the text (or drawing) goes off the face: on this kind of "
+                                 "face it must stay on it. Reduce its size or move it "
                                  "(Offset X / Offset Y).",
         "wrap_axis_msg": "the chosen point is on the axis of the surface (pole of a sphere…): "
                          "click elsewhere on the face.",
@@ -1360,12 +1360,26 @@ def isFreeForm(surface):
     return isinstance(surface, FREEFORM_SURFACES)
 
 
+def isExtruded(surface):
+    """Côté d'un contour extrudé (ellipse, spline…). Le cercle extrudé est un
+    cylindre, le trait extrudé un plan : FreeCAD les distingue."""
+    return isinstance(surface, Part.SurfaceOfExtrusion)
+
+
+def mustStayOn(surface):
+    """Surface qui n'est sûre que sur la face : au-delà, FreeCAD la prolonge
+    au hasard. Le texte doit y tenir en entier."""
+    return isFreeForm(surface) or isExtruded(surface)
+
+
 def wrapSurface(face):
     """Surface de la face, pour y poser un texte. Une surface de forme libre
     qui fait le tour (Loft de cercles…) est fermée, mais souvent pas déclarée
     périodique : rendue périodique (même forme), pour qu'un texte puisse
     passer sur sa couture, comme sur un cylindre."""
     surface = face.Surface
+    if isExtruded(surface):
+        return closedExtrusion(surface)
     if not isinstance(surface, Part.BSplineSurface):
         return surface
     try:
@@ -1386,14 +1400,35 @@ def wrapSurface(face):
     return surface
 
 
+def closedExtrusion(surface):
+    """Contour extrudé fermé sans coin, mais pas déclaré périodique (fichier
+    importé…) : rendu périodique, même forme, pour passer sur sa couture."""
+    try:
+        curve = surface.BasisCurve
+        if surface.isUPeriodic() or not surface.isUClosed() \
+                or not isinstance(curve, Part.BSplineCurve):
+            return surface
+        a, b = curve.tangent(curve.FirstParameter)[0], curve.tangent(curve.LastParameter)[0]
+        if a.getAngle(b) > 1e-4:
+            return surface  # coin à la couture : une lettre ne peut pas y passer
+        curve = curve.copy()
+        curve.setPeriodic()
+        periodic = surface.copy()
+        periodic.BasisCurve = curve
+        return periodic if periodic.isUPeriodic() else surface
+    except Exception:
+        return surface
+
+
 def isWrappable(face):
-    return isinstance(face.Surface, (Part.Cylinder, Part.Cone) + REVOLUTION_SURFACES
-                      + FREEFORM_SURFACES)
+    return isinstance(face.Surface, (Part.Cylinder, Part.Cone, Part.SurfaceOfExtrusion)
+                      + REVOLUTION_SURFACES + FREEFORM_SURFACES)
 
 
 def surfaceAxis(surface):
-    """Axe de la surface (cylindre, cône, tore, sphère, révolution) ; vecteur
-    nul pour une surface de forme libre, qui n'en a pas."""
+    """Axe de la surface (cylindre, cône, tore, sphère, révolution), direction
+    d'un contour extrudé ; vecteur nul pour une surface de forme libre, qui
+    n'en a pas."""
     axis = getattr(surface, "Axis", None)
     if axis is None:
         axis = getattr(surface, "Direction", None)
@@ -1414,6 +1449,8 @@ def developmentFor(surface, u0, v0):
     """Déroulé de la surface autour du point d'ancrage (u0, v0)."""
     if isinstance(surface, REVOLUTION_SURFACES):
         return RevolutionDevelopment(surface, u0, v0)
+    if isExtruded(surface):
+        return ExtrusionDevelopment(surface, u0, v0)
     return Development(surface)
 
 
@@ -1486,6 +1523,58 @@ class RevolutionDevelopment:
 
     def jacobian(self, u, v):
         return (1.0, 0.0), (0.0, 1.0)
+
+
+class ExtrusionDevelopment:
+    """Déroulé exact du côté d'un contour extrudé (ellipse, spline…) :
+    P(u, v) = C(u) + v D.
+        X = longueur de la section droite (perpendiculaire à D) depuis u0
+        Y = distance le long de D depuis le point d'ancrage
+    Juste aussi quand l'extrusion est de biais."""
+
+    SAMPLES = 2000
+
+    def __init__(self, surface, u0, v0):
+        self.v0 = v0
+        self.D = FreeCAD.Vector(surface.Direction).normalize()
+        if surface.isUPeriodic():
+            period = surface.UPeriod()
+            lo, hi = u0 - period, u0 + period
+        else:
+            lo, hi = surface.bounds()[:2]
+        n = self.SAMPLES
+        self.us = [lo + (hi - lo) * i / n for i in range(n + 1)]
+        pts = [surface.value(u, 0.0) for u in self.us]
+        hs = [p.dot(self.D) for p in pts]  # avance du contour le long de D
+        ls = [0.0]
+        for a, b, ha, hb in zip(pts, pts[1:], hs, hs[1:]):
+            ls.append(ls[-1] + math.sqrt(max(0.0, (b - a).Length ** 2 - (hb - ha) ** 2)))
+        interp = RevolutionDevelopment._interp
+        l0, h0 = interp(u0, self.us, ls), interp(u0, self.us, hs)
+        self.ls, self.hs = [x - l0 for x in ls], [h - h0 for h in hs]
+
+    def axes(self, surface, u0, v0):
+        """Directions 3D de +X et +Y au point d'ancrage."""
+        h = 1e-5
+        x = surface.value(u0 + h, v0) - surface.value(u0 - h, v0)
+        x = x - self.D * x.dot(self.D)
+        if x.Length < 1e-12:
+            raise ValueError(tr("wrap_axis_msg"))
+        return x.normalize(), self.D
+
+    def dev(self, u, v):
+        interp = RevolutionDevelopment._interp
+        return interp(u, self.us, self.ls), v - self.v0 + interp(u, self.us, self.hs)
+
+    def inv(self, X, Y, psi_ref):
+        interp = RevolutionDevelopment._interp
+        if not self.ls[0] <= X <= self.ls[-1]:
+            raise ValueError(tr("freeform_outside_msg"))  # après le bout du contour
+        u = interp(X, self.ls, self.us)
+        return u, self.v0 + Y - interp(u, self.us, self.hs)
+
+    def psi(self, u):
+        return 0.0
 
 
 class Development:
@@ -2015,11 +2104,19 @@ def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
         Tx, Ty = (1.0, 0.0), (0.0, 1.0)
     else:
         D = developmentFor(surface, u0, v0)
-        ja, jb = D.jacobian(u0, v0)
+        if isExtruded(surface):
+            # u et v ne se croisent pas à angle droit si l'extrusion est de biais
+            ex, ey = D.axes(surface, u0, v0)
+            x3.normalize()
 
-        def to_dev(t):
-            a, b = t.dot(tu), t.dot(tv)
-            return (a * ja[0] + b * jb[0], a * ja[1] + b * jb[1])
+            def to_dev(t):
+                return (t.dot(ex), t.dot(ey))
+        else:
+            ja, jb = D.jacobian(u0, v0)
+
+            def to_dev(t):
+                a, b = t.dot(tu), t.dot(tv)
+                return (a * ja[0] + b * jb[0], a * ja[1] + b * jb[1])
 
         Tx, Ty = to_dev(x3), to_dev(up3)
     X0, Y0 = D.dev(u0, v0)
@@ -2030,11 +2127,23 @@ def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
     # la prolonge au hasard et fabrique un volume faux, sans le signaler.
     limits = None
     trimmed = False
-    if isFreeForm(surface):
+    if mustStayOn(surface):
         fu0, fu1, fv0, fv1 = face.ParameterRange
         tol_u, tol_v = 1e-3 * (fu1 - fu0), 1e-3 * (fv1 - fv0)
         limits = (None if surface.isUPeriodic() else (fu0 - tol_u, fu1 + tol_u),
                   None if surface.isVPeriodic() else (fv0 - tol_v, fv1 + tol_v))
+        # Morceau d'un contour fermé (arc d'ellipse…) : limité aussi, valeurs
+        # ramenées au tour de la face
+        part_turn = None
+        if isExtruded(surface) and surface.isUPeriodic() \
+                and fu1 - fu0 < surface.UPeriod() * (1 - 1e-6):
+            part_turn = surface.UPeriod()
+        elif isExtruded(surface) and surface.isUPeriodic():
+            # Plus d'un tour : les lettres se recouvrent, la pièce serait abîmée
+            xs = [(-x if mirror else x, y) for x, y in freeFormCheckPoints(text_shape)]
+            xs = [(x * ca - y * sa) * Tx[0] + (x * sa + y * ca) * Ty[0] for x, y in xs]
+            if xs and max(xs) - min(xs) > 0.999 * D.ls[-1]:
+                raise ValueError(tr("overflow_turns").format((max(xs) - min(xs)) / D.ls[-1]))
         # Seul le bord extérieur compte : les trous (lettres d'un texte déjà
         # posé sur la face) rendent le test des points très lent (0,13 s par
         # point avec 58 contours), et un texte peut passer dessus
@@ -2061,6 +2170,11 @@ def textUVMap(face, text_shape, anchor_u, anchor_v, up_axis, offset_x, offset_y,
         if limits is not None:
             for value, lim in zip(uv, limits):
                 if lim is not None and not lim[0] <= value <= lim[1]:
+                    raise ValueError(tr("freeform_outside_msg"))
+            if part_turn is not None:
+                mid = 0.5 * (fu0 + fu1)
+                value = uv[0] + round((mid - uv[0]) / part_turn) * part_turn
+                if not fu0 - tol_u <= value <= fu1 + tol_u:
                     raise ValueError(tr("freeform_outside_msg"))
             if trimmed and not in_domain(uv[0], uv[1]):
                 raise ValueError(tr("freeform_outside_msg"))
@@ -2094,7 +2208,7 @@ def textOverflow(face, text_shape, anchor_u, anchor_v, up_axis, offset_x=0.0, of
     de la face, ou en fait-il plus d'un tour (lettres qui se recouvrent) ?
     Vérifié sur les contours des lettres, sans construire de volume (rapide).
     Retourne la raison (texte), ou None."""
-    surface = face.Surface
+    surface = wrapSurface(face)
     if isFreeForm(surface):
         return None
     try:
@@ -2107,6 +2221,8 @@ def textOverflow(face, text_shape, anchor_u, anchor_v, up_axis, offset_x=0.0, of
                 us.append(u)
                 vs.append(v)
     except Exception:
+        if isExtruded(surface):
+            return tr("overflow_out")
         return None  # pas de jugement possible : l'aperçu dira le reste
     if not us:
         return None
@@ -4770,7 +4886,7 @@ def fitFrozenToFace(face, ss, p, edge=None):
     comme à l'ouverture de la fenêtre. Texte : la taille du ShapeString est
     changée (sauf si une expression la fixe) ; esquisse : SketchHeight dans p.
     Retourne (ancienne, nouvelle) hauteur, ou None si rien n'a changé."""
-    if edge is not None or not isFreeForm(face.Surface):
+    if edge is not None or not mustStayOn(face.Surface):
         return None
     sketch = sourceSketch(ss)
     if sketch is None and any(path.lstrip(".") == "Size" for path, _ in ss.ExpressionEngine):
@@ -5261,8 +5377,12 @@ class WrappedText:
             if edge is not None:
                 # Cercle devenu trop petit pour le texte ou le dessin
                 raise NoPlaceError(str(e))
-            if not isFreeForm(face.Surface):
+            if not mustStayOn(face.Surface):
                 raise
+            if isExtruded(face.Surface):
+                # Ne tient nulle part à sa taille (keepOnFace) : au milieu de la
+                # hauteur, là où il est le moins réduit
+                v = 0.5 * sum(face.ParameterRange[2:4])
             height = text_shape.BoundBox.YLength
             fit = freeFormFitHeight(face, text_shape, height, u, v,
                                     obj.UpAxis, obj.OffsetX.Value, obj.OffsetY.Value,
@@ -5466,6 +5586,8 @@ class WrappedTextShape(WrappedText):
                 why = textOverflow(face, text_shape, u, v, obj.UpAxis,
                                    obj.OffsetX.Value, obj.OffsetY.Value, obj.TextAngle.Value,
                                    obj.Mirror)
+                if why == tr("overflow_out") and isExtruded(face.Surface):
+                    why = None  # lettres déjà réduites pour tenir, et annoncé
         except Exception:
             why = None
         name = obj.Document.Name + "#" + obj.Name
@@ -8501,6 +8623,29 @@ class TextSurfaceApp:
         progressStep("step_letters" if self.isAlone() else "step_union")
         self.doc.recompute()
         self.applyPendingFrozen()
+        self.showEdited()
+
+    def showEdited(self):
+        """Texte modifié et validé : on voit le résultat, pas la pièce d'avant
+        ni le texte plat qui sert de modèle (affichage changé à la main)."""
+        rec = self.edit
+        feat, ss = rec["feature"], rec["ss"]
+        try:
+            if sourceSketch(ss) is None and ss.Visibility:
+                ss.Visibility = False
+            if self.editAlone:
+                last = rec["tool"]
+            elif self.partMode:
+                # Seulement s'il est le résultat final, pas repris par une autre opération
+                last = None if feat.InList else feat
+            else:
+                last = feat if self.bodyOfFace.Tip is feat else None
+            if last is not None and not last.Visibility:
+                last.Visibility = True
+                if self.partMode and not self.editAlone:
+                    feat.Base.Visibility = False
+        except Exception:
+            pass  # affichage seulement
 
     def applyPartFlatEdit(self, rec, ss, depth):
         """Validation de la modification d'un texte plat Part (Extrusion) : le
@@ -8969,7 +9114,7 @@ class TextSurfaceApp:
             return None
         try:
             face = self.selObj.Shape.getElement(self.nomFace)
-            if not isFreeForm(face.Surface):
+            if not mustStayOn(face.Surface):
                 return None
             p, _ = self.wrapParams()
             shape = flatTextShape(self.wrapSource(), p["SketchHeight"])
@@ -8992,7 +9137,7 @@ class TextSurfaceApp:
         good) ou si rien de mieux que good n'est trouvé."""
         try:
             face = self.selObj.Shape.getElement(self.nomFace)
-            if not isFreeForm(face.Surface):
+            if not mustStayOn(face.Surface):
                 return None
             p, _ = self.wrapParams()
             shape = flatTextShape(self.wrapSource(), p["SketchHeight"])
@@ -9644,7 +9789,7 @@ class TextAdjustDialog(QtGui.QDialog):
         if app.ringEdge:
             return app.sketch is not None
         try:
-            return isFreeForm(app.selObj.Shape.getElement(app.nomFace).Surface)
+            return mustStayOn(app.selObj.Shape.getElement(app.nomFace).Surface)
         except Exception:
             return False
 
