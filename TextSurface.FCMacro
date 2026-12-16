@@ -11,7 +11,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a planar or curved face of a part"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/16 18:05"  # YYYY/MM/DD
+__Date__ = "2026/12/16 22:42"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -1362,8 +1362,19 @@ def isFreeForm(surface):
 
 def isExtruded(surface):
     """Côté d'un contour extrudé (ellipse, spline…). Le cercle extrudé est un
-    cylindre, le trait extrudé un plan : FreeCAD les distingue."""
-    return isinstance(surface, Part.SurfaceOfExtrusion)
+    cylindre, le trait extrudé un plan : FreeCAD les distingue. Comprend ses
+    parois décalées (coque, décalage 3D), qui gardent la même direction."""
+    return isinstance(basisSurface(surface), Part.SurfaceOfExtrusion)
+
+
+def basisSurface(surface):
+    """Surface d'origine d'une paroi décalée (coque, décalage 3D) ; les autres
+    surfaces sont rendues telles quelles."""
+    if not isinstance(surface, Part.OffsetSurface):
+        return surface
+    while isinstance(surface, (Part.OffsetSurface, Part.RectangularTrimmedSurface)):
+        surface = surface.BasisSurface
+    return surface
 
 
 def mustStayOn(surface):
@@ -1379,6 +1390,8 @@ def wrapSurface(face):
     passer sur sa couture, comme sur un cylindre."""
     surface = face.Surface
     if isExtruded(surface):
+        if isinstance(surface, Part.OffsetSurface):
+            return offsetExtrusion(face)
         return closedExtrusion(surface)
     if not isinstance(surface, Part.BSplineSurface):
         return surface
@@ -1398,6 +1411,37 @@ def wrapSurface(face):
     except Exception:
         pass
     return surface
+
+
+def offsetExtrusion(face):
+    """Paroi décalée d'un contour extrudé (coque, décalage 3D) : contour
+    extrudé équivalent, mêmes points pour les mêmes (u, v). FreeCAD ne sait pas
+    en donner le contour : il est repris point par point, assez serré pour
+    s'en écarter de moins de 0,005 mm."""
+    surface = face.Surface
+    u0, u1 = face.ParameterRange[:2]
+    periodic = surface.isUPeriodic()
+    if periodic:
+        u0 = surface.bounds()[0]
+        u1 = u0 + surface.UPeriod()
+    elif (surface.value(u0, 0.0) - surface.value(u1, 0.0)).Length < 1e-6:
+        # Fermé sans coin : un texte peut passer sur la couture
+        periodic = surface.normal(u0, 0.0).getAngle(surface.normal(u1, 0.0)) < 1e-4
+    direction = surface.value(u0, 1.0) - surface.value(u0, 0.0)
+    n = 200
+    while True:
+        n *= 2
+        us = [u0 + (u1 - u0) * i / n for i in range(n + 1)]
+        pts = [surface.value(u, 0.0) for u in us]
+        curve = Part.BSplineCurve()
+        if periodic:
+            curve.interpolate(Points=pts[:-1], Parameters=us, PeriodicFlag=True)
+        else:
+            curve.interpolate(Points=pts, Parameters=us)
+        gap = max((curve.value(u) - surface.value(u, 0.0)).Length
+                  for u in (0.5 * (a + b) for a, b in zip(us, us[1:])))
+        if gap < 0.005 or n >= 3200:
+            return Part.SurfaceOfExtrusion(curve, direction)
 
 
 def closedExtrusion(surface):
@@ -1421,14 +1465,16 @@ def closedExtrusion(surface):
 
 
 def isWrappable(face):
-    return isinstance(face.Surface, (Part.Cylinder, Part.Cone, Part.SurfaceOfExtrusion)
-                      + REVOLUTION_SURFACES + FREEFORM_SURFACES)
+    surface = face.Surface
+    return isExtruded(surface) or isinstance(
+        surface, (Part.Cylinder, Part.Cone) + REVOLUTION_SURFACES + FREEFORM_SURFACES)
 
 
 def surfaceAxis(surface):
     """Axe de la surface (cylindre, cône, tore, sphère, révolution), direction
     d'un contour extrudé ; vecteur nul pour une surface de forme libre, qui
     n'en a pas."""
+    surface = basisSurface(surface)
     axis = getattr(surface, "Axis", None)
     if axis is None:
         axis = getattr(surface, "Direction", None)
@@ -2269,6 +2315,20 @@ def askKeepResult(parent, what):
     return box.clickedButton() is keep
 
 
+def volumeUnsure(before, after, additive):
+    """FreeCAD calcule mal le volume d'une pièce qui a une paroi de coque ou
+    décalée (erreur plus grande que le texte) : la matière perdue par une
+    union, ou gagnée par une gravure, est alors mesurée elle-même. True si
+    c'était une fausse alerte."""
+    try:
+        if not any(isinstance(f.Surface, Part.OffsetSurface) for f in before.Faces):
+            return False
+        wrong = before.cut(after) if additive else after.cut(before)
+        return sum(abs(s.Volume) for s in wrong.Solids) < 1e-3
+    except Exception:
+        return False
+
+
 def resultProblem(feat):
     """Pièce obtenue après l'union d'un texte : None si elle est plausible,
     sinon (ce qui ne va pas, grave ?). Grave : forme invalide ou volume qui va
@@ -2291,7 +2351,8 @@ def resultProblem(feat):
                 additive = "Additive" in feat.TypeId or feat.TypeId == "PartDesign::Pad"
             change = shape.Volume - base_shape.Volume
             tol = 1e-6 * base_shape.Volume + 1e-3
-            if (change < -tol) if additive else (change > tol):
+            if ((change < -tol) if additive else (change > tol)) \
+                    and not volumeUnsure(base_shape, shape, additive):
                 return tr("result_volume"), True
         if not shape.isValid():
             return tr("result_invalid"), True
