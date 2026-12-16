@@ -1879,11 +1879,30 @@ def _loopOrient(edges, ccw):
     return edges
 
 
+def _uvScale(edges, surface, h=1e-5):
+    """Longueur (mm) d'une unité de u et d'une unité de v au milieu des arêtes."""
+    us = [p[0] for pts in edges for p in pts]
+    vs = [p[1] for pts in edges for p in pts]
+    u, v = 0.5 * (min(us) + max(us)), 0.5 * (min(vs) + max(vs))
+    try:
+        a = (surface.value(u + h, v) - surface.value(u - h, v)).Length / (2 * h)
+        b = (surface.value(u, v + h) - surface.value(u, v - h)).Length / (2 * h)
+    except Exception:
+        return 1.0, 1.0
+    return (a, b) if a > 1e-9 and b > 1e-9 else (1.0, 1.0)
+
+
 def _wireOnSurface(edges, surface):
+    # Courbes calculées en vraies distances : sur un cylindre, u est un angle et
+    # v des mm ; mélangés, la courbe d'une lettre tournée ondule entre ses
+    # points, le contour se recoupe et l'union avec la pièce peut être fausse
+    ku, kv = _uvScale(edges, surface)
     out = []
     for pts in edges:
         c2d = Part.Geom2d.BSplineCurve2d()
-        c2d.interpolate([FreeCAD.Base.Vector2d(u, v) for (u, v) in pts])
+        c2d.interpolate([FreeCAD.Base.Vector2d(u * ku, v * kv) for (u, v) in pts])
+        for i, p in enumerate(c2d.getPoles(), 1):
+            c2d.setPole(i, FreeCAD.Base.Vector2d(p.x / ku, p.y / kv))
         out.append(c2d.toShape(surface, c2d.FirstParameter, c2d.LastParameter))
     w = Part.Wire(out)
     w.fixTolerance(1e-6)
@@ -9085,7 +9104,9 @@ class TextAdjustDialog(QtGui.QDialog):
 
         self.setWindowTitle(tr("window_title"))
 
-        layout = QtGui.QFormLayout()
+        # Rattaché tout de suite : une case montrée avant d'être dans la fenêtre
+        # s'ouvrirait un instant comme une fenêtre à part
+        layout = QtGui.QFormLayout(self)
 
         # --- Source : texte, ou esquisse du document ---
         self.sourceCombo = QtGui.QComboBox()
@@ -9289,7 +9310,7 @@ class TextAdjustDialog(QtGui.QDialog):
         btnLayout.addWidget(self.livePreviewCheck)
         btnLayout.addStretch()
 
-        self.applyBtn = QtGui.QPushButton(tr("btn_apply"))
+        self.applyBtn = QtGui.QPushButton(tr("btn_apply"), self)
         self.applyBtn.clicked.connect(self.updatePreview)
         btnLayout.addWidget(self.applyBtn)
         # Coché d'office : le bouton Aperçu est inutile tant que c'est coché
@@ -9308,8 +9329,6 @@ class TextAdjustDialog(QtGui.QDialog):
         btnLayout.addWidget(self.cancelBtn)
 
         layout.addRow(btnLayout)
-
-        self.setLayout(layout)
         # Entrée ne déclenche pas un bouton au hasard (Qt prend sinon le premier
         # de la fenêtre : Choisir la police) ; voir keyPressEvent
         for btn in self.findChildren(QtGui.QPushButton):
