@@ -6,7 +6,7 @@
 
 > ⚠️ **Beta version**: it works well in our tests, but it is still young. Save a copy of your file before trying it, and tell us what goes wrong ([Issues](https://github.com/2cv001/TextSurface/issues)): every report helps make it better. Thank you!
 
-FreeCAD macro that writes raised or engraved text, on one or several lines, on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere, a surface of revolution or a free-form surface (loft, imported B-spline). On a planar face, the text can also follow a circle, in a ring, or a line drawn in a sketch. On any of these faces, the text can be replaced by a sketch (logo, shapes, Sketcher text).
+FreeCAD macro that writes raised or engraved text, on one or several lines, on a face of a PartDesign part: a planar face, a cylinder, a cone, a torus, a sphere, a surface of revolution or a free-form surface (loft, imported B-spline). On a planar face, the text can also follow a circle, in a ring, or a line drawn in a sketch. On any of these faces, the text can be replaced by a sketch (logo, shapes, Sketcher text). It also works on a solid of the Part workbench: the macro then makes a Part Fusion or Cut, and the **Text alone** box gives the text as a separate solid, neither fused with the part nor cut into it, that stays linked to the face and is recomputed if it changes.
 
 Select a face, run the macro, adjust the text in the window (live preview available), and click OK.
 
@@ -40,7 +40,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 
 ## 2. Usage
 
-1. In a PartDesign Body, click the face to write on: a planar face, or a curved face (cylinder, cone, torus, sphere, surface of revolution, free-form surface).
+1. Click the face to write on, in a PartDesign Body or on a Part workbench solid: a planar face, or a curved face (cylinder, cone, torus, sphere, surface of revolution, free-form surface).
    - The text is centred **where you click**.
    - To write **in a ring** on a planar face, also select (Ctrl+click) one of its circular edges, or click only that edge: see [Text in a ring](#text-in-a-ring-along-a-circular-edge). On a round face (disc, ring), the macro asks anyway.
    - To write **along a line** drawn in a sketch, click that line: see [Text along a path](#text-along-a-path-sketch-line).
@@ -69,6 +69,7 @@ Every box and button of the window has a tooltip (hover the mouse over it).
 | Offset Y | Moves the text towards the top of the letters (mm), following the surface if it is curved. |
 | Offset Z | Lifts the text off the face (positive) or sinks it (negative), in mm. |
 | Rotation | Rotates the text on the face, in degrees. Used to correct the automatically chosen direction (90°, 180°…). |
+| Tilt | Planar face, raised text only: stands the text or the sketch up on the face, from 0° (lying) to 90° (standing), and up to 180° (leaning over the other way). |
 | Pad | Raised text, with its height in mm. Checked by default. |
 | Pocket | Engraved text, with its depth in mm. |
 | Frozen | Curved faces, ring and path only: the letters are no longer recomputed. See [section 7](#7-text-that-follows-the-part-or-frozen-text). |
@@ -368,7 +369,7 @@ Texts **attached** with older versions of the macro (`Wrap_Pad_Text`) are the ex
 
 > ⚠️ **Version bêta** : elle fonctionne bien dans nos essais, mais elle est encore jeune. Gardez une copie de votre fichier avant de l'essayer, et dites-nous ce qui ne va pas ([Issues](https://github.com/2cv001/TextSurface/issues)) : chaque retour aide à l'améliorer. Merci !
 
-Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère, surface de révolution ou surface libre (lissage, B-spline importée). Sur une face plane, le texte peut aussi suivre un cercle, en anneau, ou un trait dessiné dans une esquisse. Sur toutes ces faces, le texte peut être remplacé par une esquisse (logo, formes, texte du Sketcher).
+Macro FreeCAD qui écrit un texte d'une ou plusieurs lignes en relief ou en gravure sur une face d'une pièce PartDesign : face plane, cylindre, cône, tore, sphère, surface de révolution ou surface libre (lissage, B-spline importée). Sur une face plane, le texte peut aussi suivre un cercle, en anneau, ou un trait dessiné dans une esquisse. Sur toutes ces faces, le texte peut être remplacé par une esquisse (logo, formes, texte du Sketcher). Elle marche aussi sur un solide de l'atelier Part : la macro fait alors une Fusion ou une Soustraction Part, et la case **Texte seul** livre le texte comme un solide à part, ni fusionné avec la pièce ni découpé dedans, qui reste lié à la face et se recalcule si elle change.
 
 On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre (aperçu en direct possible), et on valide.
 
@@ -402,7 +403,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 
 ## 2. Utilisation
 
-1. Dans un Body PartDesign, cliquer sur la face où écrire : une face plane, ou une face courbe (cylindre, cône, tore, sphère, surface de révolution, surface libre).
+1. Cliquer sur la face où écrire, dans un Body PartDesign ou sur un solide de l'atelier Part : une face plane, ou une face courbe (cylindre, cône, tore, sphère, surface de révolution, surface libre).
    - Le texte est centré **à l'endroit du clic**.
    - Pour écrire **en anneau** sur une face plane, sélectionner aussi (Ctrl+clic) une de ses arêtes circulaires, ou cliquer seulement cette arête : voir [Texte en anneau](#texte-en-anneau-le-long-dune-arête-circulaire). Sur une face ronde (disque, anneau), la macro pose de toute façon la question.
    - Pour écrire **le long d'un trait** dessiné dans une esquisse, cliquer ce trait : voir [Texte le long d'un tracé](#texte-le-long-dun-tracé-trait-desquisse).
@@ -431,6 +432,7 @@ Chaque case et chaque bouton de la fenêtre a une bulle d'aide (laisser la souri
 | Offset Y | Décale le texte vers le haut des lettres (mm), en suivant la surface si elle est courbe. |
 | Offset Z | Décolle le texte de la face (positif) ou l'enfonce (négatif), en mm. |
 | Rotation | Fait tourner le texte sur la face, en degrés. Sert à corriger le sens choisi automatiquement (90°, 180°…). |
+| Inclinaison | Face plane, texte en relief uniquement : redresse le texte ou l'esquisse sur la face, de 0° (couché) à 90° (debout), et jusqu'à 180° (penché de l'autre côté). |
 | Pad | Texte en relief, avec sa hauteur en mm. Coché par défaut. |
 | Cavité | Texte gravé, avec sa profondeur en mm. |
 | Figé | Faces courbes, anneau et tracé uniquement : les lettres ne sont plus recalculées. Voir la [section 7](#7-texte-qui-suit-la-pièce-ou-texte-figé). |
