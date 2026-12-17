@@ -357,8 +357,6 @@ Texts **attached** with older versions of the macro (`Wrap_Pad_Text`) are the ex
 ## 10. Known limitations
 
 - On a free-form surface, or on the side of an extruded ellipse or spline, the text must stay on the clicked face: it is made smaller if needed.
-- A text longer than the circumference of a cylinder, or than the circle of a text in a ring, overlaps itself.
-- The direction of the text is chosen from the view when the macro is run: rotate the view before running it, or use the Rotation setting.
 
 ---
 
@@ -721,5 +719,3 @@ Les textes **attachés** avec les anciennes versions de la macro (`Wrap_Pad_Text
 ## 10. Limites connues
 
 - Sur une surface libre, ou sur le côté d'une ellipse ou d'une spline extrudée, le texte doit rester sur la face cliquée : il est réduit si besoin.
-- Un texte plus long que le tour d'un cylindre, ou que le cercle d'un texte en anneau, se chevauche lui-même.
-- Le sens du texte est choisi d'après la vue au lancement de la macro : tourner la vue avant de lancer, ou utiliser le réglage Rotation.
