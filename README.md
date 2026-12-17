@@ -43,6 +43,7 @@ Select a face, run the macro, adjust the text in the window (live preview availa
 1. Click the face to write on, in a PartDesign Body or on a Part workbench solid: a planar face, or a curved face (cylinder, cone, torus, sphere, surface of revolution, side of an extruded ellipse or spline, free-form surface).
    - The text is centred **where you click**.
    - To write **in a ring** on a planar face, also select (Ctrl+click) one of its circular edges, or click only that edge: see [Text in a ring](#text-in-a-ring-along-a-circular-edge). On a round face (disc, ring), the macro asks anyway.
+   - To write **along the edge** of a planar face when it is not a circle (ellipse, spline…), click that edge too, or only that edge. On an oval face, the macro asks anyway.
    - To write **along a line** drawn in a sketch, click that line: see [Text along a path](#text-along-a-path-sketch-line).
    - To put a **sketch** on the face instead of a text, choose it in the **Source** list of the window, or also select it (Ctrl+click): see [A sketch instead of a text](#a-sketch-instead-of-a-text).
 2. Run the macro. The text (or its preview on a curved face) appears, together with the settings window.
@@ -326,7 +327,7 @@ A text can only be moved to a face of the same type:
 
 - from a planar face to another planar face;
 - from a curved face to another curved face;
-- a text in a ring: select the text, the planar face **and** the circular edge to follow. To change only the edge (from the outer edge to the inner edge, for example), select the text and the new edge.
+- a text in a ring or along an edge: select the text, the planar face **and** the edge to follow. To change only the edge (from the outer edge to the inner edge, for example), select the text and the new edge.
 
 To go from a planar face to a curved one, or the other way round, create a new text.
 
@@ -406,6 +407,7 @@ On sélectionne une face, on lance la macro, on règle le texte dans la fenêtre
 1. Cliquer sur la face où écrire, dans un Body PartDesign ou sur un solide de l'atelier Part : une face plane, ou une face courbe (cylindre, cône, tore, sphère, surface de révolution, côté d'une ellipse ou d'une spline extrudée, surface libre).
    - Le texte est centré **à l'endroit du clic**.
    - Pour écrire **en anneau** sur une face plane, sélectionner aussi (Ctrl+clic) une de ses arêtes circulaires, ou cliquer seulement cette arête : voir [Texte en anneau](#texte-en-anneau-le-long-dune-arête-circulaire). Sur une face ronde (disque, anneau), la macro pose de toute façon la question.
+   - Pour écrire **le long du bord** d'une face plane quand ce n'est pas un cercle (ellipse, spline…), cliquer aussi ce bord, ou seulement lui. Sur une face ovale, la macro pose de toute façon la question.
    - Pour écrire **le long d'un trait** dessiné dans une esquisse, cliquer ce trait : voir [Texte le long d'un tracé](#texte-le-long-dun-tracé-trait-desquisse).
    - Pour poser une **esquisse** sur la face à la place d'un texte, la choisir dans la liste **Source** de la fenêtre, ou la sélectionner aussi (Ctrl+clic) : voir [Une esquisse à la place du texte](#une-esquisse-à-la-place-du-texte).
 2. Lancer la macro. Le texte (ou son aperçu sur une face courbe) apparaît, avec la fenêtre de réglages.
@@ -689,7 +691,7 @@ Le déplacement n'est possible que vers une face du même type :
 
 - d'une face plane vers une autre face plane ;
 - d'une face courbe vers une autre face courbe ;
-- un texte en anneau : sélectionner le texte, la face plane **et** l'arête circulaire à suivre. Pour ne changer que l'arête (du bord extérieur au bord intérieur, par exemple), sélectionner le texte et la nouvelle arête.
+- un texte en anneau ou le long d'un bord : sélectionner le texte, la face plane **et** l'arête à suivre. Pour ne changer que l'arête (du bord extérieur au bord intérieur, par exemple), sélectionner le texte et la nouvelle arête.
 
 Pour passer d'une face plane à une face courbe, ou l'inverse, il faut créer un nouveau texte.
 
