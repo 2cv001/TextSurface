@@ -11,7 +11,7 @@ __Name__ = "TextSurface"
 __Comment__ = "Writes raised or engraved text, or a sketch, on a planar or curved face of a part"
 __Author__ = "2cv001"
 __Title__ = "Macro TextSurface"
-__Date__ = "2026/12/17 15:52"  # YYYY/MM/DD
+__Date__ = "2026/12/20 10:26"  # YYYY/MM/DD
 __Version__ = __Date__
 __Icon__ = "https://raw.githubusercontent.com/2cv001/TextSurface/main/TextSurface.svg"
 __Wiki__ = "https://github.com/2cv001/TextSurface#readme"
@@ -426,7 +426,9 @@ TRANSLATIONS = {
 
         # Dialogue de police
         "font_dialog_title": "Choisir une police TrueType",
-        "font_dialog_filter": "Polices (*.ttf *.otf);;Tous les fichiers (*.*)",
+        "font_dialog_filter": "Polices (*.ttf *.otf *.TTF *.OTF);;Tous les fichiers (*)",
+        "font_missing_msg": "Fichier de police introuvable : choisissez une police avec le "
+                            "bouton « Choisir… ».",
 
         # Texte par défaut
         "default_text": "Text",
@@ -790,7 +792,9 @@ TRANSLATIONS = {
 
         # Font dialog
         "font_dialog_title": "Choose a TrueType font",
-        "font_dialog_filter": "Fonts (*.ttf *.otf);;All files (*.*)",
+        "font_dialog_filter": "Fonts (*.ttf *.otf *.TTF *.OTF);;All files (*)",
+        "font_missing_msg": "Font file not found: choose a font with the \"Browse…\" "
+                            "button.",
 
         # Default text
         "default_text": "Text",
@@ -915,10 +919,62 @@ def writeIniValue(key, value):
         pass
 
 
+# --- Police par défaut ---
+# Polices grasses courantes, par ordre de préférence
+DEFAULT_FONT_NAMES = ("DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf", "Arial Bold.ttf",
+                      "arialbd.ttf", "NotoSans-Bold.ttf", "FreeSansBold.ttf",
+                      "FreeSansBold.otf", "Ubuntu-B.ttf")
+
+
+def fontDirs():
+    """Dossiers de polices de Linux (Flatpak et Snap compris) et de macOS."""
+    home = os.path.expanduser("~")
+    data_home = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
+    data_dirs = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    dirs = ["/usr/share/fonts", "/usr/local/share/fonts"]
+    dirs += [os.path.join(d, "fonts") for d in data_dirs + [data_home] if d]
+    dirs += [os.path.join(home, ".fonts"),
+             "/run/host/fonts", "/run/host/user-fonts",  # Flatpak
+             "/var/lib/snapd/hostfs/usr/share/fonts",  # Snap
+             "/run/current-system/sw/share/X11/fonts",  # NixOS
+             "/System/Library/Fonts", "/Library/Fonts",  # macOS
+             os.path.join(home, "Library", "Fonts")]
+    return list(dict.fromkeys(dirs))
+
+
+def findDefaultFont():
+    """Police par défaut : l'emplacement habituel, sinon une police courante
+    cherchée dans les dossiers du système, sinon celle fournie avec FreeCAD.
+    Chaîne vide si rien n'est trouvé."""
+    if os.name == 'nt':
+        usual = "C:/Windows/Fonts/arialbd.ttf"
+        dirs = [os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts")]
+    else:
+        usual = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+        dirs = fontDirs()
+    if os.path.isfile(usual):
+        return usual
+    wanted = {name.lower(): rank for rank, name in enumerate(DEFAULT_FONT_NAMES)}
+    best = None
+    for folder in dirs:
+        for root, _, files in os.walk(folder):
+            for name in files:
+                rank = wanted.get(name.lower())
+                if rank is not None and (best is None or rank < best[0]):
+                    path = os.path.join(root, name)
+                    if os.path.isfile(path):  # pas un lien cassé
+                        best = (rank, path)
+    if best is not None:
+        return best[1]
+    bundled = os.path.join(FreeCAD.getResourceDir(), "Mod", "TechDraw", "Resources",
+                           "fonts", "osifont-lgpl3fe.ttf")
+    return bundled if os.path.isfile(bundled) else ""
+
+
 # --- Charger la police depuis le INI si présent ---
-def loadFontFromIni(default_font):
+def loadFontFromIni():
     font = readIni().get("font", "")
-    return font if font and os.path.exists(font) else default_font
+    return font if font and os.path.isfile(font) else findDefaultFont()
 
 
 # --- Sauvegarder la police dans le INI ---
@@ -9187,15 +9243,8 @@ class TextSurfaceApp:
         modifier, restée sélectionnée en quittant le Sketcher : pas une
         demande de la poser."""
 
-        # --- Déterminer la police par défaut selon OS ---
-        if os.name == 'nt':
-            DefaultFont = "C:/Windows/Fonts/arialbd.ttf"
-        elif os.name == 'posix':
-            DefaultFont = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-        else:
-            DefaultFont = ""
-
-        self.FichierPoliceDeCaracteres = loadFontFromIni(DefaultFont)
+        # --- Police mémorisée, sinon police par défaut du système ---
+        self.FichierPoliceDeCaracteres = loadFontFromIni()
 
         # --- Analyse de la sélection : faces, et texte existant éventuel ---
         texts, faces, edges, sketches = self.analyseSelection(after_update)
@@ -9592,6 +9641,7 @@ class TextSurfaceApp:
         if self.pendingSketch is not None:
             # Esquisse sélectionnée avec la face : choisie d'office
             textsurfdialog.selectSource(self.pendingSketch)
+        textsurfdialog.refreshErrorLabel()  # police introuvable : dite dès l'ouverture
         # Affichée après le premier aperçu : un message rouge éventuel est déjà
         # dans la fenêtre, qui s'ouvre à la bonne hauteur
         textsurfdialog.show()
@@ -10116,6 +10166,11 @@ class TextAdjustDialog(QtGui.QDialog):
             QtGui.QMessageBox.information(self, tr("window_title"), tr(
                 "need_operation_sketch_msg" if sketch else "need_operation_msg"))
             return
+        if self.lettersMissing():
+            # La fenêtre reste ouverte pour choisir une police
+            self.refreshErrorLabel()
+            QtGui.QMessageBox.warning(self, tr("window_title"), self.fontProblem())
+            return
         if not self.finished_:
             # Réglage changé juste avant : son aperçu ne doit pas partir pendant
             # le calcul final (la fenêtre d'avancement laisse passer la minuterie)
@@ -10292,12 +10347,29 @@ class TextAdjustDialog(QtGui.QDialog):
         except Exception:
             return False
 
+    def fontProblem(self):
+        """Message si le fichier de police n'existe pas (None sinon)."""
+        if self.app.sketch is not None or self.shape is None:
+            return None
+        path = self.fontEdit.text().strip()
+        if path.startswith(".") and self.app.doc.FileName:
+            # Chemin relatif au fichier FreeCAD, comme le fait ShapeString
+            path = os.path.join(os.path.dirname(self.app.doc.FileName), path)
+        return None if os.path.isfile(path) else tr("font_missing_msg")
+
+    def lettersMissing(self):
+        """Police introuvable et aucune lettre à poser (un texte déjà calculé
+        garde ses lettres, même sans sa police)."""
+        return self.fontProblem() is not None and self.shape.Shape.isNull()
+
     def refreshErrorLabel(self):
-        """Message rouge : l'aperçu impossible, sinon la taille maximale atteinte."""
+        """Message rouge : la police introuvable, sinon l'aperçu impossible,
+        sinon la taille maximale atteinte."""
         label = getattr(self, "errorLabel", None)
         if label is None:
             return
-        msg = getattr(self, "previewErrorMsg", None) or getattr(self, "guardMsg", None) \
+        msg = self.fontProblem() or getattr(self, "previewErrorMsg", None) \
+            or getattr(self, "guardMsg", None) \
             or getattr(self, "overflowMsg", None)
         if msg == (label.text() if label.isVisible() else None):
             return
@@ -10386,6 +10458,7 @@ class TextAdjustDialog(QtGui.QDialog):
 
         if font_path:
             self.fontEdit.setText(font_path)
+            self.refreshErrorLabel()
             self.onUserChangedSomething()
 
     # ------------------------------------------------
@@ -10442,6 +10515,7 @@ class TextAdjustDialog(QtGui.QDialog):
         if font_path and font_path != self.shape.FontFile:
             self.shape.FontFile = font_path
             saveFontToIni(font_path)
+        self.refreshErrorLabel()
 
         if abs(self.shape.Size.Value - self.sizeSpin.value()) > 1e-9:
             # Réécrire la même valeur marquerait le texte « à recalculer »
@@ -10451,7 +10525,9 @@ class TextAdjustDialog(QtGui.QDialog):
             # Les réglages sont lus directement par l'aperçu / la fonction finale
             if self.livePreviewCheck.isChecked() or forcePreview:
                 recomputeIfNeeded(self.shape)
-                if self.padCheck.isChecked():
+                if self.lettersMissing():
+                    self.app.clearPreview()
+                elif self.padCheck.isChecked():
                     self.app.showPadPreview()
                 elif self.cavityCheck.isChecked():
                     self.app.showPocketPreview()
@@ -10473,7 +10549,9 @@ class TextAdjustDialog(QtGui.QDialog):
 
         recomputeIfNeeded(self.shape)
 
-        if self.padCheck.isChecked():
+        if self.lettersMissing():
+            self.app.clearPreview()
+        elif self.padCheck.isChecked():
             self.app.showPadPreview()
         elif self.cavityCheck.isChecked():
             self.app.showPocketPreview()
@@ -10485,6 +10563,7 @@ class TextAdjustDialog(QtGui.QDialog):
         volume, le dessin seul est montré à sa place (comme le texte qui suit
         les réglages). Face courbe : comme un texte, seul l'aperçu montre le
         dessin enroulé."""
+        self.refreshErrorLabel()
         if self.app.curved:
             if self.livePreviewCheck.isChecked() or forcePreview:
                 if self.padCheck.isChecked():
