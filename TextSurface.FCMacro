@@ -2384,7 +2384,7 @@ def askKeepResult(parent, what):
     keep = box.addButton(tr("result_ask_keep"), QtGui.QMessageBox.AcceptRole)
     box.setDefaultButton(back)
     box.setEscapeButton(back)
-    box.exec_()
+    box.exec()
     return box.clickedButton() is keep
 
 
@@ -6945,7 +6945,7 @@ def askWriteMode(sketch=False, oval=False):
     cancel = box.addButton(tr("btn_cancel"), QtGui.QMessageBox.RejectRole)
     box.setDefaultButton(ring)
     box.setEscapeButton(cancel)
-    (getattr(box, "exec", None) or box.exec_)()
+    box.exec()
     clicked = box.clickedButton()
     if clicked is straight:
         return "flat"
