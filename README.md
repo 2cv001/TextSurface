@@ -1,4 +1,4 @@
-# TextOnSurface
+            # TextOnSurface
 
 <img src="TextOnSurface.svg" width="64" alt="TextOnSurface icon">
 
@@ -52,7 +52,7 @@ The text reads from where you are looking at the part. If it is not the right wa
 
 ## Settings
 
-<img src="images/dialog_en.png" width="480" alt="The macro window">
+<img src="images/dialog_en.png" width="720" alt="The macro window">
 
 From top to bottom (every setting also has a tooltip: hover the mouse over it):
 
@@ -161,7 +161,7 @@ Le texte se lit depuis l'endroit d'où l'on regarde la pièce. S'il n'est pas da
 
 ## Les réglages
 
-<img src="images/dialog_fr.png" width="480" alt="La fenêtre de la macro">
+<img src="images/dialog_fr.png" width="720" alt="La fenêtre de la macro">
 
 De haut en bas (chaque réglage a aussi une bulle d'aide : laisser la souris dessus) :
 
