@@ -1,4 +1,4 @@
-            # TextOnSurface
+# TextOnSurface
 
 <img src="TextOnSurface.svg" width="64" alt="TextOnSurface icon">
 
