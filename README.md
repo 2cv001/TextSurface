@@ -50,23 +50,43 @@ The text reads from where you are looking at the part. If it is not the right wa
   <img src="images/path.png" width="380" alt="Text along a wavy sketch line on a plate">
 </p>
 
-## Useful settings
+## Settings
 
 <img src="images/dialog_en.png" width="480" alt="The macro window">
 
-Every setting has a tooltip: hover the mouse over it. The least obvious ones:
+From top to bottom (every setting also has a tooltip: hover the mouse over it):
 
 | Setting | Purpose |
 |---|---|
+| Source | What to write: a text, or a sketch of the document. Greyed out if there is no usable sketch, or when editing a text. |
 | Text | **Enter** starts a new line. |
 | Alignment | The text starts at the chosen point (Left), is centered on it, or ends there (Right). |
-| Offset X, Offset Y | Move the text on the face. |
-| Offset Z | Lifts the text off the face, or sinks it. |
+| Line spacing | Distance between lines, as a multiple of the text size. Only for a text on several lines. |
+| Font | Font file (.ttf or .otf). The last choice is remembered. |
+| Text size | Height of the capital letters, in mm. For a sketch, **Drawing size**: its total height. |
 | Mirror | Reversed text, for a stamp or a mould. |
+| Centered on the face | Places the text in the middle of the face, and keeps it there when the face changes. Otherwise, the text is where you clicked. |
+| Pick a point… | Press this button, then click one of the orange points in the 3D view: the text is placed on it. |
+| Offset X, Offset Y | Move the text on the face, in mm. |
+| Offset Z | Lifts the text off the face, or sinks it, in mm. |
+| Rotation | Turns the text on the face, in degrees. |
 | Tilt | Raises the text from a planar face: 0° lying, 90° standing (not along a curved edge). |
-| Text alone | Keeps the text as a separate solid, neither fused with the part nor cut into it. |
+| Pad | Raised text, and its height in mm. |
+| Pocket | Engraved text, and its depth in mm. |
 | Frozen | Except for a straight text on a planar face. The text no longer follows the part: faster on a large part. |
-| Show result | Shows the part as it will be after OK. |
+| Text alone | Keeps the text as a separate solid, neither fused with the part nor cut into it. |
+| Live preview | Updates the preview at each change. Unticked, a **Preview** button does it on request. |
+| Show result | Shows the part as it will be after OK. Nothing is created yet. |
+
+Some settings appear only when they are useful:
+
+| Setting | Shown when… | Purpose |
+|---|---|---|
+| Anchored to the point | a point has been chosen | The text follows this point when it moves. Unticked, the point is only used to place the text. |
+| Top towards the centre | the text goes around a circle | Turns the top of the letters towards the centre of the circle, instead of the outside. |
+| Flip the text | the text follows an edge or a sketch line | Makes the text read the other way. Along a sketch line, it also moves to the other side of the line. |
+| Come out on the other side | the surface has no solid | Brings the text out on the other side of the surface. |
+| Relief height | the surface has no solid | Replaces **Pad** and **Pocket**: the text is always raised, as a separate solid. |
 
 <img src="images/tilt.png" width="480" alt="Tilt: the same kind of text standing (90°) and lying (0°) on a plate">
 
@@ -139,23 +159,43 @@ Le texte se lit depuis l'endroit d'où l'on regarde la pièce. S'il n'est pas da
   <img src="images/path.png" width="380" alt="Texte le long d'un trait d'esquisse ondulé sur une plaque">
 </p>
 
-## Les réglages utiles
+## Les réglages
 
 <img src="images/dialog_fr.png" width="480" alt="La fenêtre de la macro">
 
-Chaque réglage a une bulle d'aide : laisser la souris dessus. Les moins évidents :
+De haut en bas (chaque réglage a aussi une bulle d'aide : laisser la souris dessus) :
 
 | Réglage | Rôle |
 |---|---|
+| Source | Ce qu'il faut écrire : un texte, ou une esquisse du document. Grisé s'il n'y a pas d'esquisse utilisable, ou quand on modifie un texte. |
 | Texte | **Entrée** passe à la ligne. |
 | Alignement | Le texte commence au point choisi (Gauche), y est centré, ou y finit (Droite). |
-| Offset X, Offset Y | Déplacent le texte sur la face. |
-| Offset Z | Décolle le texte de la face, ou l'enfonce. |
+| Interligne | Distance entre les lignes, en multiple de la taille du texte. Seulement pour un texte sur plusieurs lignes. |
+| Police | Fichier de police (.ttf ou .otf). Le dernier choix est retenu. |
+| Taille du texte | Hauteur des majuscules, en mm. Pour une esquisse, **Taille du dessin** : sa hauteur totale. |
 | Miroir | Texte à l'envers, pour un tampon ou un moule. |
+| Centré sur la face | Place le texte au milieu de la face, et l'y garde quand la face change. Sinon, le texte est là où l'on a cliqué. |
+| Choisir un point… | Appuyer sur ce bouton, puis cliquer un des points orange dans la vue 3D : le texte s'y place. |
+| Offset X, Offset Y | Déplacent le texte sur la face, en mm. |
+| Offset Z | Décolle le texte de la face, ou l'enfonce, en mm. |
+| Rotation | Tourne le texte sur la face, en degrés. |
 | Inclinaison | Redresse le texte sur une face plane : 0° couché, 90° debout (pas le long d'un bord courbe). |
-| Texte seul | Garde le texte comme un solide séparé, ni fusionné avec la pièce ni découpé dedans. |
+| Pad | Texte en relief, et sa hauteur en mm. |
+| Cavité | Texte gravé, et sa profondeur en mm. |
 | Figé | Sauf pour un texte droit sur une face plane. Le texte ne suit plus la pièce : plus rapide sur une grosse pièce. |
-| Voir le résultat | Montre la pièce telle qu'elle sera après Valider. |
+| Texte seul | Garde le texte comme un solide séparé, ni fusionné avec la pièce ni découpé dedans. |
+| Aperçu en temps réel | Met l'aperçu à jour à chaque changement. Décoché, un bouton **Aperçu** le fait à la demande. |
+| Voir le résultat | Montre la pièce telle qu'elle sera après Valider. Rien n'est encore créé. |
+
+Certains réglages n'apparaissent que lorsqu'ils sont utiles :
+
+| Réglage | Affiché quand… | Rôle |
+|---|---|---|
+| Ancré au point | un point a été choisi | Le texte suit ce point quand il bouge. Décoché, le point sert seulement à placer le texte. |
+| Haut vers le centre | le texte fait le tour d'un cercle | Tourne le haut des lettres vers le centre du cercle, au lieu de l'extérieur. |
+| Retourner le texte | le texte suit un bord ou un trait d'esquisse | Fait lire le texte dans l'autre sens. Le long d'un trait d'esquisse, il passe aussi de l'autre côté du trait. |
+| Sortir de l'autre côté | la surface est sans solide | Fait sortir le texte de l'autre côté de la surface. |
+| Hauteur du relief | la surface est sans solide | Remplace **Pad** et **Cavité** : le texte est toujours en relief, en solide séparé. |
 
 <img src="images/tilt.png" width="480" alt="Inclinaison : un texte debout (90°) et un texte couché (0°) sur une plaque">
 
